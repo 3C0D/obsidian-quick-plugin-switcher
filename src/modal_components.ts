@@ -563,7 +563,7 @@ async function updateUnofficialPlugin(
 				}
 			}
 
-			// The external release manifest remains the version reference in both install paths.
+			// Always use the external release manifest for the version and tag metadata.
 			if (useReleaseZip) {
 				if (!archiveFiles) throw new Error('The release ZIP was not prepared.');
 				if (wasEnabled) await modal.app.plugins.disablePluginAndSave(pluginItem.id);

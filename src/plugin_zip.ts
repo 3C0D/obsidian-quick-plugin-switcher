@@ -249,7 +249,7 @@ async function restoreCorePluginFiles(
 	return errors;
 }
 
-/** Extracts validated release files and keeps the release manifest as the version source. */
+/** Extracts validated release files into the plugin directory and restores the release manifest. */
 export async function extractPluginReleaseArchive(
 	app: App,
 	manifest: PluginManifest,
