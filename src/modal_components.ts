@@ -26,7 +26,7 @@ import {
 	focusSearchInput,
 	delayedReEnable
 } from './modal_utils.ts';
-import { getSelectedContent, hasKeyStartingWith, isEnabled } from './utils.ts';
+import { getSelectedContent, hasKeyStartingWith, isEnabled, withHint } from './utils.ts';
 import {
 	CPModal,
 	getManifest,
@@ -51,7 +51,6 @@ import {
 	addDelayToGroup
 } from './groups.ts';
 import type QuickPluginSwitcher from './main.ts';
-import slug from 'slug';
 import { translation } from './translate.ts';
 import { normalize } from 'path';
 
@@ -621,7 +620,7 @@ const pluginFeatureSubmenu = async (
 	const id = pluginItem.id;
 	submenu.addItem((item) =>
 		item
-			.setTitle('Short info (i)')
+			.setTitle(withHint('Short info', 'ctrl/i'))
 			.setIcon('text')
 			.onClick(() => {
 				new DescriptionModal(
@@ -634,7 +633,15 @@ const pluginFeatureSubmenu = async (
 
 	submenu.addItem((item) =>
 		item
-			.setTitle('Plugin github (g)')
+			.setTitle(withHint('Community page', 'c'))
+			.setIcon('globe')
+			.setDisabled(!Object.hasOwn(settings.commPlugins, id))
+			.onClick(() => openCommunityPage(id))
+	);
+
+	submenu.addItem((item) =>
+		item
+			.setTitle(withHint('Plugin GitHub', 'g'))
 			.setIcon('github')
 			.onClick(async () => {
 				await openGitHubRepo(evt, modal, installed[id]);
@@ -644,7 +651,7 @@ const pluginFeatureSubmenu = async (
 	const hasSettingsTab = modal.app.setting.openTabById(id);
 	submenu.addItem((item) =>
 		item
-			.setTitle('Plugin settings (s)')
+			.setTitle(withHint('Plugin settings', 's'))
 			.setIcon('settings')
 			.setDisabled(!hasSettingsTab)
 			.onClick(async () => {
@@ -656,7 +663,7 @@ const pluginFeatureSubmenu = async (
 	const condition = await getHkeyCondition(modal, pluginItem);
 	submenu.addItem((item) =>
 		item
-			.setTitle('Modify hotkeys (h)')
+			.setTitle(withHint('Modify hotkeys', 'h'))
 			.setIcon('plus-circle')
 			.setDisabled(!condition)
 			.onClick(async () => {
@@ -694,6 +701,14 @@ export const openGitHubRepo = async (
 	window.open(repoURL, '_blank'); // open
 };
 
+/** Opens the official community page for a plugin id. */
+export function openCommunityPage(id: string): void {
+	window.open(
+		`https://community.obsidian.md/plugins/${encodeURIComponent(id)}`,
+		'_blank'
+	);
+}
+
 export const searchDivButtons = (modal: QPSModal, contentEl: HTMLElement): void => {
 	// toggle plugin options
 	contentEl.createEl(
@@ -708,12 +723,6 @@ export const searchDivButtons = (modal: QPSModal, contentEl: HTMLElement): void 
 		}
 	);
 };
-
-export function showStats(pluginItem: PluginCommInfo): void {
-	const idSlug = slug(pluginItem.id);
-	const URL = `https://www.moritzjung.dev/obsidian-stats/plugins/${idSlug}#plugin-download-chart`;
-	window.open(URL, '_blank');
-}
 
 export const searchCommDivButton = (modal: CPModal, contentEl: HTMLElement): void => {
 	// toggle plugin options
@@ -822,6 +831,8 @@ let element: HTMLElement;
  * Single tap → context menu, double tap → dblclick handler.
  */
 export function handleTouchStart(evt: TouchEvent, modal: QPSModal | CPModal): void {
+	const touch = evt.changedTouches[0];
+	if (touch) modal.mousePosition = { x: touch.clientX, y: touch.clientY };
 	touchCount++;
 	if (touchCount === 1) {
 		element = evt.target as HTMLElement;
@@ -995,24 +1006,52 @@ export function contextMenuCPM(
 			})
 		);
 		menu.addItem((item) =>
-			item.setTitle('Translate (t)').onClick(async () => {
+			item.setTitle(withHint('Translate', 't')).onClick(async () => {
 				await translation(modal.app, selectedContent);
 			})
 		);
 		menu.addSeparator();
 	}
-	if (Platform.isMobile) {
-		menu.addItem((item) => {
-			item.setTitle('View stats')
-				.setIcon('stats')
-				.onClick(async () => {
-					showStats(matchingItem);
-				});
-		});
-		menu.addSeparator();
-	}
+
+	menu.addItem((item) =>
+		item
+			.setTitle(withHint('Community page', 'i'))
+			.setIcon('globe')
+			.onClick(() => openCommunityPage(id))
+	);
+	menu.addItem((item) =>
+		item
+			.setTitle(withHint('Plugin GitHub', 'g'))
+			.setIcon('github')
+			.onClick(async () => {
+				await openGitHubRepo(evt, modal, matchingItem);
+			})
+	);
+	menu.addItem((item) =>
+		item
+			.setTitle(
+				Platform.isDesktop
+					? withHint('Readme', 'ctrl / dbl-click')
+					: 'Readme (dbl touch)'
+			)
+			.setIcon('book-open')
+			.onClick(() => {
+				new ReadMeModal(modal.app, modal, matchingItem).open();
+			})
+	);
+	menu.addItem((item) =>
+		item
+			.setTitle(withHint('Plugin notes', 'n'))
+			.setIcon('sticky-note')
+			.onClick(async () => {
+				await handleNote(evt, modal, matchingItem);
+			})
+	);
+
+	menu.addSeparator();
 	menu.addItem((item) => {
-		item.setTitle('Install plugin')
+		item
+			.setTitle('Install plugin')
 			.setDisabled(isInstalled(modal.app, id) || id === 'quick-plugin-switcher')
 			.setIcon('log-in')
 			.onClick(async () => {
@@ -1031,25 +1070,74 @@ export function contextMenuCPM(
 			});
 	});
 
+	const enabled = isEnabled(modal, id);
 	menu.addItem((item) => {
-		const isenabled = isEnabled(modal, id);
-		item.setTitle(isenabled ? 'Disable plugin' : 'Enable plugin')
+		item
+			.setTitle(enabled ? 'Disable plugin' : 'Enable plugin')
 			.setDisabled(!isInstalled(modal.app, id) || id === 'quick-plugin-switcher')
-			.setIcon(isenabled ? 'poweroff' : 'power')
+			.setIcon(enabled ? 'poweroff' : 'power')
 			.onClick(async () => {
-				isEnabled(modal, id)
+				enabled
 					? await modal.app.plugins.disablePluginAndSave(id)
 					: await modal.app.plugins.enablePluginAndSave(id);
 
-				const msg = isenabled ? 'disabled' : 'enabled';
+				const msg = enabled ? 'disabled' : 'enabled';
 				new Notice(`${matchingItem.name} ${msg}`, 2500);
 				await reOpenModal(modal, false, false);
 			});
 	});
+
+	menu.addSeparator();
+	if (modal.app.isMobile) {
+		addToGroupSubMenu(menu, matchingItem, modal);
+		menu.addSeparator();
+		addRemoveItemGroupMenuItems(modal, menu, matchingItem);
+		menu.addItem((item) =>
+			item
+				.setTitle('Remove all groups')
+				.setIcon('user-minus')
+				.setDisabled(matchingItem.groupCommInfo.groupIndices.length === 0)
+				.onClick(async () => {
+					await rmvAllGroupsFromPlugin(modal, matchingItem);
+				})
+		);
+	} else {
+		menu.addItem((item) => {
+			item.setTitle(
+				withHint(
+					'Add to group',
+					`1-${modal.plugin.settings.numberOfGroupsComm}`
+				)
+			).setIcon('user');
+			const submenu = (item as MenuItem).setSubmenu() as Menu;
+			addToGroupSubMenu(submenu, matchingItem, modal);
+		});
+		menu.addItem((item) => {
+			item
+				.setTitle(withHint('Remove from group', '0'))
+				.setIcon('user-minus')
+				.setDisabled(matchingItem.groupCommInfo.groupIndices.length === 0);
+			const submenu = (item as MenuItem).setSubmenu() as Menu;
+			submenu.addItem((subitem) =>
+				subitem
+					.setTitle('All groups')
+					.setDisabled(matchingItem.groupCommInfo.groupIndices.length === 0)
+					.onClick(async () => {
+						await rmvAllGroupsFromPlugin(modal, matchingItem);
+					})
+			);
+			submenu.addSeparator();
+			addRemoveItemGroupMenuItems(modal, submenu, matchingItem);
+		});
+	}
+
+	menu.addSeparator();
 	menu.addItem((item) => {
-		item.setTitle('Uninstall plugin')
+		item
+			.setTitle('Uninstall plugin')
 			.setDisabled(!isInstalled(modal.app, id) || id === 'quick-plugin-switcher')
 			.setIcon('log-out')
+			.setWarning(true)
 			.onClick(async () => {
 				try {
 					await modal.app.plugins.uninstallPlugin(id);
@@ -1065,41 +1153,16 @@ export function contextMenuCPM(
 				}
 			});
 	});
-	if (modal.app.isMobile) {
-		menu.addSeparator();
-		menu.addItem((item) => {
-			item.setTitle('Plugin github')
-				.setIcon('github')
-				.onClick(async (_evt) => {
-					await openGitHubRepo(_evt, modal, matchingItem);
-				});
-		});
 
-		menu.addItem((item) =>
-			item
-				.setTitle('open Readme (dbl touch)')
-				.setIcon('sticky-note')
-				.onClick(() => {
-					new ReadMeModal(modal.app, modal, matchingItem).open();
-				})
-		);
-
-		menu.addSeparator();
-		addToGroupSubMenu(menu, matchingItem, modal, true);
-		menu.addSeparator();
-		addRemoveItemGroupMenuItems(modal, menu, matchingItem, true);
-		menu.addItem((item) => {
-			item.setTitle('Remove All groups')
-				.setDisabled(matchingItem.groupCommInfo.groupIndices.length === 0)
-				.onClick(async () => {
-					await rmvAllGroupsFromPlugin(modal, matchingItem);
-				});
-		});
-	}
 	if (evt instanceof MouseEvent) {
 		menu.showAtMouseEvent(evt);
 	} else {
-		menu.showAtPosition(modal.mousePosition);
+		const touch = evt.changedTouches[0];
+		menu.showAtPosition(
+			touch
+				? { x: touch.clientX, y: touch.clientY }
+				: modal.mousePosition
+		);
 	}
 }
 
@@ -1112,16 +1175,6 @@ async function contextMenuQPS(
 	const menu = new Menu();
 
 	if (!modal.app.isMobile) {
-		menu.addItem((item) =>
-			item
-				.setTitle('Plugin folder (f)')
-				.setIcon('folder-open')
-				.onClick(async () => {
-					await openDirectoryInFileManager(modal, matchingItem);
-				})
-		);
-	}
-	if (!modal.app.isMobile) {
 		menu.addItem(async (item) => {
 			item.setTitle('Plugin features').setIcon('package-plus');
 			const submenu = (item as MenuItem).setSubmenu() as Menu;
@@ -1130,14 +1183,24 @@ async function contextMenuQPS(
 	} else {
 		await pluginFeatureSubmenu(evt, menu, matchingItem, modal);
 	}
+	if (!modal.app.isMobile) {
+		menu.addItem((item) =>
+			item
+				.setTitle(withHint('Plugin folder', 'f'))
+				.setIcon('folder-open')
+				.onClick(async () => {
+					await openDirectoryInFileManager(modal, matchingItem);
+				})
+		);
+	}
 
 	menu.addSeparator();
 	menu.addItem((item) => {
 		if (Platform.isDesktop) {
 			const text =
 				matchingItem.target !== undefined
-					? `run on ${TargetPlatform[matchingItem.target as unknown as keyof typeof TargetPlatform]}`
-					: 'run on Both';
+					? `Run on ${TargetPlatform[matchingItem.target as unknown as keyof typeof TargetPlatform]}`
+					: 'Run on Both';
 			item.setTitle(text);
 		}
 		const submenu = Platform.isMobile
@@ -1149,7 +1212,7 @@ async function contextMenuQPS(
 			.forEach((key) => {
 				let text = key;
 				if (Platform.isMobile) {
-					text = `run on ${key}`;
+					text = `Run on ${key}`;
 				}
 				submenu.addItem((sub) => {
 					sub.setTitle(text).onClick(async () => {
@@ -1219,32 +1282,11 @@ async function contextMenuQPS(
 			disabled = matchingItem.id === 'quick-plugin-switcher' || isDevPlugin;
 
 			const { commPlugins } = plugin.settings;
-			item.setTitle('Update plugin!')
+			item.setTitle('Update plugin')
 				.setDisabled(disabled)
 				.setIcon('rocket')
 				.onClick(async () => {
 					await updatePlugin(modal, matchingItem, commPlugins);
-				});
-		});
-
-		menu.addItem((item) => {
-			item.setTitle('Uninstall plugin')
-				.setDisabled(matchingItem.id === 'quick-plugin-switcher')
-				.setIcon('log-out')
-				.onClick(async () => {
-					try {
-						await modal.app.plugins.uninstallPlugin(matchingItem.id);
-						new Notice(`${matchingItem.name} uninstalled`, 2500);
-						await modal.plugin.installedUpdate();
-						await reOpenModal(modal);
-					} catch (error: unknown) {
-						const message =
-							error instanceof Error ? error.message : String(error);
-						new Notice(
-							`Failed to uninstall ${matchingItem.name}: ${message}`,
-							3500
-						);
-					}
 				});
 		});
 
@@ -1278,17 +1320,24 @@ async function contextMenuQPS(
 		menu.addSeparator();
 		if (!modal.app.isMobile) {
 			menu.addItem((item) => {
-				item.setTitle('Add to group').setIcon('user');
+				item
+					.setTitle(
+						withHint('Add to group', `1-${plugin.settings.numberOfGroups}`)
+					)
+					.setIcon('user');
 				const submenu = (item as MenuItem).setSubmenu() as Menu;
 				addToGroupSubMenu(submenu, matchingItem, modal);
 			});
 		} else {
-			addToGroupSubMenu(menu, matchingItem, modal, true);
+			addToGroupSubMenu(menu, matchingItem, modal);
 		}
 
 		if (!modal.app.isMobile) {
 			menu.addItem((item) => {
-				item.setTitle('Remove from group').setIcon('user-minus');
+				item
+					.setTitle(withHint('Remove from group', '0'))
+					.setIcon('user-minus')
+					.setDisabled(matchingItem.groupInfo.groupIndices.length === 0);
 				const submenu = (item as MenuItem).setSubmenu() as Menu;
 				submenu.addItem((subitem) => {
 					subitem
@@ -1303,9 +1352,10 @@ async function contextMenuQPS(
 			});
 		} else {
 			menu.addSeparator();
-			addRemoveItemGroupMenuItems(modal, menu, matchingItem, true);
+			addRemoveItemGroupMenuItems(modal, menu, matchingItem);
 			menu.addItem((item) => {
-				item.setTitle('Remove All groups')
+				item
+					.setTitle('Remove all groups')
 					.setDisabled(matchingItem.groupInfo.groupIndices.length === 0)
 					.onClick(async () => {
 						// matchingItem.groupInfo.groupIndices;
@@ -1314,6 +1364,33 @@ async function contextMenuQPS(
 			});
 		}
 	}
+
+	if (isInstalled(modal.app, matchingItem.id)) {
+		menu.addSeparator();
+		menu.addItem((item) =>
+			item
+				.setTitle('Uninstall plugin')
+				.setDisabled(matchingItem.id === 'quick-plugin-switcher')
+				.setIcon('log-out')
+				.setWarning(true)
+				.onClick(async () => {
+					try {
+						await modal.app.plugins.uninstallPlugin(matchingItem.id);
+						new Notice(`${matchingItem.name} uninstalled`, 2500);
+						await modal.plugin.installedUpdate();
+						await reOpenModal(modal);
+					} catch (error: unknown) {
+						const message =
+							error instanceof Error ? error.message : String(error);
+						new Notice(
+							`Failed to uninstall ${matchingItem.name}: ${message}`,
+							3500
+						);
+					}
+				})
+		);
+	}
+
 	if (evt instanceof MouseEvent) {
 		menu.showAtMouseEvent(evt);
 	} else {

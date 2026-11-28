@@ -30,10 +30,7 @@ there are buttons, context menus, dropdown menus, search menus, and you can doub
 
 ## New: 
 
-- see downloads stats for each community plugin using (s) or in the context menu on mobile.  Using this site [obsidian stats](https://www.moritzjung.dev/obsidian-stats)
-
-![addcmd](gif/show_stats.gif)
-
+- open a plugin's official community page from either window
 - option in setting to keep last value in dropdown menus (true by default)
 - switch a plugin via command. 
 
@@ -103,20 +100,24 @@ in community plugin the behaviour is the same with some different options
 
 In the first window
 ![search](img/shortcuts.png)
-Shortcut that you can press over a plugin name:  
-here we have 4 groups so we can press 1,2,3,4 over a plugin to add a group.  
-0/del/suppr to delete group(s).   
-f to open the plugin folder  
-g to open the github repo
-ctrl to open short plugin description  
-s plugin settings  
-h plugin hotkeys
-double click to add a delay on start to a plugin.  
+Shortcuts you can press while pointing at a plugin:
+- `1`–`4` to add it to a group (up to six groups are supported)
+- `0`, `Delete`, or `Backspace` to remove it from a group
+- `f` to open the plugin folder
+- `g` to open the GitHub repository
+- `ctrl` or `i` to open short plugin information
+- `c` to open the official community page
+- `s` to open plugin settings
+- `h` to open plugin hotkeys
+- double-click to add or remove a startup delay
 
-in commmunity plugins
+In Community plugins:
 ![search](img/comshortcuts.png)
-n to add a note of description. useful to remember things  
-ctrl/dbl click to open the github readme.
+- `n` to open the plugin notes
+- `i` to open the official community page
+- `g` to open the GitHub repository
+- `t` to translate selected text
+- `ctrl` or double-click to open the GitHub Readme.
 
 ## plugin items
 
