@@ -200,50 +200,69 @@ export const getFilters = (modal: CPModal, contentEl: HTMLElement): void => {
 		});
 };
 
-export const Check4UpdatesButton = (modal: QPSModal, el: HTMLSpanElement): void => {
-	const { plugin } = modal;
-	const button = new ButtonComponent(el).setIcon('rocket').setCta();
-
-	const toUpdate = Object.values(modal.plugin.settings.installed).filter(
-		(item) => item['toUpdate']
+function getPendingPluginUpdates(modal: QPSModal): PluginInstalled[] {
+	const settings = modal.plugin.settings;
+	return Object.values(settings.installed).filter(
+		(item) => item.toUpdate === true && !isUnofficialPlugin(modal.app, item, settings)
 	);
-	if (toUpdate.length) button.setClass('red');
+}
 
-	button
+export const Check4UpdatesButton = (modal: QPSModal, el: HTMLSpanElement): void => {
+	new ButtonComponent(el)
+		.setIcon('rocket')
+		.setCta()
 		.setClass('update-button')
-		.setTooltip('Search for updates')
-		.buttonEl.addEventListener('click', async (evt: MouseEvent) => {
-			if (toUpdate.length) {
-				const menu = new Menu();
-				menu.addItem((item) =>
-					item
-						.setTitle('Update plugin(s)')
-						.setIcon('book-copy')
-						.onClick(async () => {
-							await Promise.allSettled(
-								toUpdate.map(async (item) => {
-									item['toUpdate'] = false;
-									await updatePlugin(
-										modal,
-										item,
-										plugin.settings.commPlugins
-									);
-								})
-							);
-						})
-				);
-				menu.addItem((item) =>
-					item
-						.setTitle('Search for updates again')
-						.setIcon('rocket')
-						.onClick(async () => {
-							searchUpdates(modal);
-						})
-				);
-				menu.showAtMouseEvent(evt);
-			} else {
-				searchUpdates(modal);
-			}
+		.setTooltip('Manage official plugin updates')
+		.buttonEl.addEventListener('click', (evt: MouseEvent) => {
+			const pendingUpdates = getPendingPluginUpdates(modal);
+			const menu = new Menu();
+
+			menu.addItem((item) =>
+				item
+					.setTitle('Search for official plugin updates')
+					.setIcon('search')
+					.onClick(async () => {
+						await searchUpdates(modal);
+					})
+			);
+			menu.addSeparator();
+			menu.addItem((item) =>
+				item
+					.setTitle('Cancel pending official plugin updates')
+					.setIcon('cross')
+					.setDisabled(pendingUpdates.length === 0)
+					.onClick(async () => {
+						for (const pluginItem of getPendingPluginUpdates(modal)) {
+							pluginItem.toUpdate = false;
+						}
+						await reOpenModal(modal);
+						new Notice('Pending official plugin updates cleared.', 2500);
+					})
+			);
+			menu.addItem((item) =>
+				item
+					.setTitle(
+						pendingUpdates.length
+							? `Apply official plugin updates (${pendingUpdates.length})`
+							: 'Apply official plugin updates'
+					)
+					.setIcon('checkmark')
+					.setDisabled(pendingUpdates.length === 0)
+					.onClick(async () => {
+						const updatesToApply = getPendingPluginUpdates(modal);
+						await Promise.allSettled(
+							updatesToApply.map((pluginItem) =>
+								updatePlugin(
+									modal,
+									pluginItem,
+									modal.plugin.settings.commPlugins
+								)
+							)
+						);
+					})
+			);
+
+			menu.showAtMouseEvent(evt);
 		});
 };
 
@@ -291,15 +310,20 @@ export const checkbox = (
 };
 
 /**
- * Scans all installed plugins for available updates, skipping dev plugins (those with package.json).
- * Sets toUpdate flag on plugins that have a newer version available.
+ * Scans official installed plugins for available updates, skipping dev plugins (those with package.json).
+ * Sets toUpdate flag on official plugins that have a newer version available.
  */
 async function searchUpdates(modal: QPSModal): Promise<void> {
-	const { installed } = modal.plugin.settings;
+	const settings = modal.plugin.settings;
+	const { installed } = settings;
+	const installedPlugins = Object.values(installed).filter(
+		(item) => !isUnofficialPlugin(modal.app, item, settings)
+	);
+	installedPlugins.forEach((item) => (item.toUpdate = false));
 	let open = false;
 	let count = 0;
 	let failedChecks = 0;
-	for (const item of Object.values(installed)) {
+	for (const item of installedPlugins) {
 		// is dev ?
 		if (!item.dir) continue;
 		const filePath = modal.app.vault.adapter.getFullPath(item.dir);
@@ -340,15 +364,17 @@ async function searchUpdates(modal: QPSModal): Promise<void> {
 	}
 	if (open) {
 		const notice = failedChecks
-			? `${count} plugins to update; could not check ${failedChecks} other plugin${failedChecks === 1 ? '' : 's'}.`
-			: `${count} plugins to update`;
+			? `${count} official plugins to update; could not check ${failedChecks} other official plugin${failedChecks === 1 ? '' : 's'}.`
+			: `${count} official plugins to update`;
 		new Notice(notice, 3000);
-		await reOpenModal(modal);
 	} else if (failedChecks > 0) {
-		new Notice(`Could not check updates for ${failedChecks} plugin${failedChecks === 1 ? '' : 's'}.`);
+		new Notice(
+			`Could not check updates for ${failedChecks} official plugin${failedChecks === 1 ? '' : 's'}.`
+		);
 	} else {
-		new Notice('All plugins are up to date');
+		new Notice('All official plugins are up to date');
 	}
+	await reOpenModal(modal);
 }
 
 export const vertDotsButton = (el: HTMLElement): void => {
