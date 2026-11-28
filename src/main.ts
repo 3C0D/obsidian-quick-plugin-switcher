@@ -24,6 +24,8 @@ export default class QuickPluginSwitcher extends Plugin {
 	lengthEnabled = 0;
 	reset = false;
 	private scheduledTimeouts = new Set<number>();
+	private delayedPluginTimeouts = new Map<string, number>();
+	private immediatePluginEnables = new Set<string>();
 	private communityInfoUpdate: Promise<boolean> | null = null;
 	private unloading = false;
 
@@ -35,6 +37,7 @@ export default class QuickPluginSwitcher extends Plugin {
 				window.clearTimeout(timeoutId);
 			}
 			this.scheduledTimeouts.clear();
+			this.delayedPluginTimeouts.clear();
 		});
 		await this.loadSettings();
 		this.app.workspace.onLayoutReady(() => {
@@ -119,9 +122,20 @@ export default class QuickPluginSwitcher extends Plugin {
 	}
 
 	/** Run delayed tasks only while this plugin is loaded and report async failures. */
-	private scheduleTimeout(callback: () => Promise<void>, delayMs: number): void {
+	private scheduleTimeout(
+		callback: () => Promise<void>,
+		delayMs: number,
+		delayedPluginId?: string
+	): void {
+		if (delayedPluginId) this.cancelDelayedPluginEnable(delayedPluginId);
 		const timeoutId = window.setTimeout(() => {
 			this.scheduledTimeouts.delete(timeoutId);
+			if (
+				delayedPluginId &&
+				this.delayedPluginTimeouts.get(delayedPluginId) === timeoutId
+			) {
+				this.delayedPluginTimeouts.delete(delayedPluginId);
+			}
 			if (this.unloading) return;
 
 			void callback().catch((error: unknown) => {
@@ -129,6 +143,27 @@ export default class QuickPluginSwitcher extends Plugin {
 			});
 		}, delayMs);
 		this.scheduledTimeouts.add(timeoutId);
+		if (delayedPluginId) this.delayedPluginTimeouts.set(delayedPluginId, timeoutId);
+	}
+
+	/** Cancels a pending startup delay when a user explicitly enables the plugin. */
+	cancelDelayedPluginEnable(pluginId: string): void {
+		const timeoutId = this.delayedPluginTimeouts.get(pluginId);
+		if (timeoutId === undefined) return;
+		window.clearTimeout(timeoutId);
+		this.scheduledTimeouts.delete(timeoutId);
+		this.delayedPluginTimeouts.delete(pluginId);
+	}
+
+	/** Enables a plugin immediately, bypassing its configured startup delay. */
+	async enablePluginNow(pluginId: string): Promise<void> {
+		this.cancelDelayedPluginEnable(pluginId);
+		this.immediatePluginEnables.add(pluginId);
+		try {
+			await this.app.plugins.enablePluginAndSave(pluginId);
+		} finally {
+			this.immediatePluginEnables.delete(pluginId);
+		}
 	}
 
 	/**
@@ -171,7 +206,7 @@ export default class QuickPluginSwitcher extends Plugin {
 							return;
 						}
 						await this.app.plugins.enablePlugin(id);
-					}, delay);
+					}, delay, id);
 				} else {
 					await this.app.plugins.enablePlugin(id);
 				}
@@ -255,7 +290,11 @@ export default class QuickPluginSwitcher extends Plugin {
 				return async function (this: typeof manager, pluginId: string) {
 					const pluginItem = plugin.settings.installed[pluginId];
 
-					if (pluginItem?.delayed && pluginItem.time > 0) {
+					if (
+						pluginItem?.delayed &&
+						pluginItem.time > 0 &&
+						!plugin.immediatePluginEnables.has(pluginId)
+					) {
 						await manager.enablePlugin(pluginId);
 						pluginItem.enabled = true;
 						await plugin.saveSettings();

@@ -22,6 +22,7 @@ import {
 } from 'obsidian';
 import {
 	conditionalEnable,
+	enablePluginImmediately,
 	isCommunityPluginCatalogLoaded,
 	isInstalled,
 	openDirectoryInFileManager,
@@ -857,15 +858,15 @@ export const powerButton = (modal: QPSModal, el: HTMLSpanElement): void => {
 								await reOpenModal(modal);
 								new Notice('All plugins disabled', 2500);
 							} else if (settings.wasEnabled.length > 0) {
-								for (const i of settings.wasEnabled) {
-									//check plugin not deleted between
-									const toUpdate = Object.keys(installed).find(
-										(id) => id === i
-									);
-									if (toUpdate) {
-										await conditionalEnable(modal, toUpdate);
-										installed[toUpdate].enabled = true;
-									}
+								const pluginIdsToRestore = [...settings.wasEnabled];
+								// Cancel all pending startup timers before restoring any plugin.
+								for (const id of pluginIdsToRestore) {
+									plugin.cancelDelayedPluginEnable(id);
+								}
+								for (const id of pluginIdsToRestore) {
+									if (!installed[id]) continue;
+									await enablePluginImmediately(modal, id);
+									installed[id].enabled = true;
 								}
 							// Clear this before rendering so the action returns to "Disable all plugins".
 							settings.wasEnabled = [];

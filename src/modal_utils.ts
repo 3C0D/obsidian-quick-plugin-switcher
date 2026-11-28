@@ -80,7 +80,9 @@ export const delayedReEnable = async (modal: QPSModal, id: string): Promise<void
  * so the delay logic in onload can handle it — otherwise uses enablePluginAndSave.
  */
 export const conditionalEnable = async (modal: QPSModal, id: string): Promise<void> => {
-	const { installed } = modal.plugin.settings;
+	const plugin = modal.plugin;
+	plugin.cancelDelayedPluginEnable(id);
+	const { installed } = plugin.settings;
 	if (installed[id].delayed && installed[id].time > 0) {
 		await modal.app.plugins.enablePlugin(id);
 		await modal.plugin.saveSettings();
@@ -88,6 +90,25 @@ export const conditionalEnable = async (modal: QPSModal, id: string): Promise<vo
 		installed[id].switched++; // besoin que là?
 		await modal.app.plugins.enablePluginAndSave(id);
 	}
+};
+
+/** Immediately restores a plugin from a user action, bypassing its startup delay. */
+export const enablePluginImmediately = async (
+	modal: QPSModal,
+	id: string
+): Promise<void> => {
+	const plugin = modal.plugin;
+	const pluginItem = plugin.settings.installed[id];
+	if (!pluginItem) return;
+
+	const hasStartupDelay = pluginItem.delayed && pluginItem.time > 0;
+	if (hasStartupDelay) {
+		// Keep the configured delay for the next startup, but bypass it for this restore.
+		await plugin.enablePluginNow(id);
+		return;
+	}
+
+	await conditionalEnable(modal, id);
 };
 
 /** Selects all text in an input, used to make it easy to replace the current value. */
