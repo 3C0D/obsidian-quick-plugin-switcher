@@ -40,17 +40,25 @@ import {
 } from './modal_utils.ts';
 import { getSelectedContent, hasKeyStartingWith, isEnabled, withHint } from './utils.ts';
 import {
+	extractPluginReleaseArchive,
+	MAX_RELEASE_ZIP_SIZE,
+	preparePluginReleaseArchive
+} from './plugin_zip.ts';
+import {
 	CPModal,
+	fetchGitHubBinary,
 	formatGitHubRequestFailure,
 	formatManifestFetchFailure,
+	formatPluginReleaseFailure,
 	getManifestResult,
 	getPluginsList,
 	getLatestPluginRelease,
+	getPluginReleaseZipAsset,
 	getReleaseVersion,
-	type PluginReleaseResult,
 	handleNote,
 	installFromList,
-	installPluginFromOtherVault
+	installPluginFromOtherVault,
+	isGitHubReleaseAssetUrl
 } from './community-plugins_modal.ts';
 import { Filters, Groups, SortBy, TargetPlatform } from './types/variables.ts';
 import {
@@ -449,26 +457,6 @@ async function searchUpdates(modal: QPSModal): Promise<void> {
 	await reOpenModal(modal);
 }
 
-function formatPluginReleaseFailure(result: PluginReleaseResult, pluginId: string): string {
-	switch (result.kind) {
-		case 'success':
-			return '';
-		case 'missing-repository':
-			return `No GitHub repository is configured for ${pluginId}.`;
-		case 'no-release':
-			return `No published stable GitHub release was found for ${pluginId}.`;
-		case 'invalid-release':
-			return `Could not read the latest GitHub release for ${pluginId}.`;
-		case 'invalid-manifest':
-			return `The latest GitHub release for ${pluginId} has no valid manifest.json.`;
-		default:
-			return formatGitHubRequestFailure(
-				result,
-				`Could not fetch the latest GitHub release for ${pluginId}.`
-			);
-	}
-}
-
 async function updateUnofficialPlugin(
 	modal: QPSModal,
 	pluginItem: PluginInstalled,
@@ -497,7 +485,8 @@ async function updateUnofficialPlugin(
 				return;
 			}
 
-			const { repository, tagName, manifest } = releaseResult.data;
+			const release = releaseResult.data;
+			const { repository, tagName, manifest } = release;
 			const installedVersion =
 				modal.app.plugins.manifests[pluginItem.id]?.version ?? pluginItem.version;
 			const versionComparison = comparePluginVersions(manifest.version, installedVersion);
@@ -517,8 +506,47 @@ async function updateUnofficialPlugin(
 				return;
 			}
 
-			// Obsidian downloads main.js, manifest.json, and styles.css from this exact release tag.
+			let archiveFiles: ReturnType<typeof preparePluginReleaseArchive> | undefined;
+			if (modal.plugin.settings.unofficialPluginZipMode?.[pluginItem.id]) {
+				const zipAsset = getPluginReleaseZipAsset(release);
+				if (!zipAsset) {
+					new Notice(
+						`No unambiguous .zip asset was found in the latest release of ${repository}.`,
+						5000
+					);
+					return;
+				}
+				if (!isGitHubReleaseAssetUrl(zipAsset.browserDownloadUrl)) {
+					new Notice('The release ZIP URL is not a trusted GitHub download URL.', 5000);
+					return;
+				}
+				if (zipAsset.size !== undefined && zipAsset.size > MAX_RELEASE_ZIP_SIZE) {
+					new Notice('The release ZIP exceeds the 100 MB safety limit.', 5000);
+					return;
+				}
+
+				const zipResult = await fetchGitHubBinary(zipAsset.browserDownloadUrl);
+				if (zipResult.kind !== 'success') {
+					new Notice(
+						formatGitHubRequestFailure(zipResult, `Could not download ${zipAsset.name}.`),
+						5000
+					);
+					return;
+				}
+				try {
+					archiveFiles = preparePluginReleaseArchive(zipResult.data, manifest);
+				} catch (error: unknown) {
+					const message = error instanceof Error ? error.message : String(error);
+					new Notice(`Could not use ${zipAsset.name}: ${message}`, 5000);
+					return;
+				}
+			}
+
+			// Always use the external release manifest for the version and tag metadata.
 			await modal.app.plugins.installPlugin(repository, tagName, manifest);
+			if (archiveFiles) {
+				await extractPluginReleaseArchive(modal.app, manifest, archiveFiles);
+			}
 			try {
 				await modal.plugin.installedUpdate();
 			} catch (error) {

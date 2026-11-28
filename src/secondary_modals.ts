@@ -13,12 +13,17 @@ import {
 import type QuickPluginSwitcher from './main.ts';
 import type { CPModal } from './community-plugins_modal.ts';
 import {
+	fetchGitHubBinary,
 	fetchGitHubJson,
 	formatGitHubRequestFailure,
 	formatManifestFetchFailure,
+	formatPluginReleaseFailure,
+	getLatestPluginReleaseForRepository,
 	getManifestResult,
+	getPluginReleaseZipAsset,
 	getReadMe,
-	handleNote
+	handleNote,
+	isGitHubReleaseAssetUrl
 } from './community-plugins_modal.ts';
 import {
 	isInstalled,
@@ -32,6 +37,11 @@ import {
 	uninstallPluginAndClearSource
 } from './modal_utils.ts';
 import { base64ToUint8Array, getSelectedContent, isEnabled } from './utils.ts';
+import {
+	extractPluginReleaseArchive,
+	MAX_RELEASE_ZIP_SIZE,
+	preparePluginReleaseArchive
+} from './plugin_zip.ts';
 import {
 	getCommandPaletteName,
 	getHkeyCondition,
@@ -198,6 +208,7 @@ export class AddGitHubPluginModal extends Modal {
 		let repositoryAddress = '';
 		let publisher = '';
 		let pluginName = '';
+		let useReleaseZip = false;
 
 		new Setting(contentEl)
 			.setName('Repository URL')
@@ -225,6 +236,18 @@ export class AddGitHubPluginModal extends Modal {
 		contentEl.createEl('p', {
 			text: 'Only install plugins from sources you trust.'
 		});
+		new Setting(contentEl)
+			.setName('Advanced mode: install the release ZIP')
+			.setDesc(
+				'Downloads the latest release ZIP, checks for the matching plugin manifest, and extracts the files into the plugin folder. Future updates will also use the ZIP; the separate release manifest remains the version source.'
+			)
+			.addToggle((toggle) =>
+				toggle.setValue(false).onChange((value) => (useReleaseZip = value))
+			);
+		contentEl.createEl('p', {
+				text: 'This mode is reserved for users who know what they are doing. It can execute additional code and overwrite plugin files; use it only with releases you trust.',
+				cls: 'qps-advanced-install-warning'
+			});
 		new Setting(contentEl).addButton((button) => {
 			button
 				.setButtonText('Install plugin')
@@ -235,7 +258,8 @@ export class AddGitHubPluginModal extends Modal {
 						await this.installFromRepository(
 							repositoryAddress,
 							publisher,
-							pluginName
+							pluginName,
+							useReleaseZip
 						);
 					} finally {
 						button.setDisabled(false).setButtonText('Install plugin');
@@ -247,7 +271,8 @@ export class AddGitHubPluginModal extends Modal {
 	private async installFromRepository(
 		repositoryAddress: string,
 		publisher: string,
-		pluginName: string
+		pluginName: string,
+		useReleaseZip: boolean
 	): Promise<void> {
 		const repository = normalizeGitHubRepository(
 			repositoryAddress.trim() || `${publisher.trim()}/${pluginName.trim()}`
@@ -271,26 +296,92 @@ export class AddGitHubPluginModal extends Modal {
 			return;
 		}
 
-		const manifestData = manifestResult.data;
-		if (!isPluginManifest(manifestData)) {
+		const branchManifest = manifestResult.data;
+		if (!isPluginManifest(branchManifest)) {
 			new Notice(`No valid Obsidian manifest.json found in ${repository}.`, 5000);
 			return;
+		}
+
+		let manifest = branchManifest;
+		let releaseTag: string | undefined;
+		let archiveFiles: ReturnType<typeof preparePluginReleaseArchive> | undefined;
+		if (useReleaseZip) {
+			const releaseResult = await getLatestPluginReleaseForRepository(
+				repository,
+				branchManifest.id
+			);
+			if (releaseResult.kind !== 'success') {
+				new Notice(formatPluginReleaseFailure(releaseResult, branchManifest.id), 5000);
+				return;
+			}
+
+			const release = releaseResult.data;
+			const zipAsset = getPluginReleaseZipAsset(release);
+			if (!zipAsset) {
+				new Notice(
+					`No unambiguous .zip asset was found in the latest release of ${repository}.`,
+					5000
+				);
+				return;
+			}
+			if (!isGitHubReleaseAssetUrl(zipAsset.browserDownloadUrl)) {
+				new Notice('The release ZIP URL is not a trusted GitHub download URL.', 5000);
+				return;
+			}
+			if (zipAsset.size !== undefined && zipAsset.size > MAX_RELEASE_ZIP_SIZE) {
+				new Notice('The release ZIP exceeds the 100 MB safety limit.', 5000);
+				return;
+			}
+
+			const zipResult = await fetchGitHubBinary(zipAsset.browserDownloadUrl);
+			if (zipResult.kind !== 'success') {
+				new Notice(
+					formatGitHubRequestFailure(zipResult, `Could not download ${zipAsset.name}.`),
+					5000
+				);
+				return;
+			}
+			try {
+				archiveFiles = preparePluginReleaseArchive(zipResult.data, release.manifest);
+			} catch (error: unknown) {
+				const message = error instanceof Error ? error.message : String(error);
+				new Notice(`Could not use ${zipAsset.name}: ${message}`, 5000);
+				return;
+			}
+			manifest = release.manifest;
+			releaseTag = release.tagName;
 		}
 
 		try {
 			const installed = await installPluginFromRepository(
 				{ app: this.app, plugin: this.plugin },
 				repository,
-				manifestData,
-				'unofficial'
+				manifest,
+				'unofficial',
+				{ releaseTag, useReleaseZip }
 			);
 			if (!installed) {
-				new Notice(`${manifestData.name} is already installed.`, 3500);
+				new Notice(`${manifest.name} is already installed.`, 3500);
 				return;
+			}
+			if (archiveFiles) {
+				try {
+					await extractPluginReleaseArchive(this.app, manifest, archiveFiles);
+				} catch (error: unknown) {
+					try {
+						await uninstallPluginAndClearSource(
+							{ app: this.app, plugin: this.plugin },
+							manifest.id
+						);
+					} catch (rollbackError) {
+						console.error('Could not roll back the failed ZIP installation:', rollbackError);
+					}
+					throw error;
+				}
 			}
 		} catch (error: unknown) {
 			const message = error instanceof Error ? error.message : String(error);
-			new Notice(`Failed to install ${manifestData.name}: ${message}`, 5000);
+			new Notice(`Failed to install ${manifest.name}: ${message}`, 5000);
 			return;
 		}
 
@@ -300,7 +391,12 @@ export class AddGitHubPluginModal extends Modal {
 		} catch (error: unknown) {
 			console.error('Failed to refresh the installed-plugins window:', error);
 		}
-		new Notice(`${manifestData.name} installed from GitHub.`, 3500);
+		new Notice(
+			useReleaseZip
+				? `${manifest.name} installed from the GitHub release ZIP.`
+				: `${manifest.name} installed from GitHub.`,
+			3500
+		);
 	}
 
 	onClose(): void {

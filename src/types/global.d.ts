@@ -60,6 +60,7 @@ declare global {
 		plugins: string[];
 		commPlugins: Record<string, PluginCommInfo>;
 		unofficialPluginRepos: Record<string, string>;
+		unofficialPluginZipMode: Record<string, boolean>;
 		filtersComm: keyof typeof CommFilters;
 		selectedGroupComm: string;
 		numberOfGroupsComm: number;

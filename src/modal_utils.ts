@@ -370,12 +370,18 @@ export async function withPluginOperation<T>(
 	}
 }
 
-/** Installs a plugin while persisting or clearing its repository identity first. */
+interface PluginInstallOptions {
+	releaseTag?: string;
+	useReleaseZip?: boolean;
+}
+
+/** Installs a plugin while persisting its repository and optional ZIP-install mode. */
 export async function installPluginFromRepository(
 	context: PluginOperationContext,
 	repositoryAddress: string,
 	manifest: PluginManifest,
-	source: 'community' | 'unofficial'
+	source: 'community' | 'unofficial',
+	options: PluginInstallOptions = {}
 ): Promise<boolean> {
 	const repository = normalizeGitHubRepository(repositoryAddress);
 	if (!repository) throw new Error('Invalid GitHub repository.');
@@ -385,33 +391,45 @@ export async function installPluginFromRepository(
 		if (context.app.plugins.manifests[manifest.id]) return false;
 
 		const repositories = context.plugin.settings.unofficialPluginRepos;
+		const zipModes = (context.plugin.settings.unofficialPluginZipMode ??= {});
 		const previousRepository = repositories[manifest.id];
+		const previousZipMode = zipModes[manifest.id];
+		const restoreSourceSettings = (): void => {
+			if (previousRepository === undefined) delete repositories[manifest.id];
+			else repositories[manifest.id] = previousRepository;
+			if (previousZipMode === undefined) delete zipModes[manifest.id];
+			else zipModes[manifest.id] = previousZipMode;
+		};
+
 		if (source === 'unofficial') {
 			repositories[manifest.id] = repository;
+			if (options.useReleaseZip) zipModes[manifest.id] = true;
+			else delete zipModes[manifest.id];
 		} else {
 			delete repositories[manifest.id];
+			delete zipModes[manifest.id];
 		}
 
 		try {
 			await context.plugin.saveSettings();
 		} catch (error) {
-			if (previousRepository === undefined) {
-				delete repositories[manifest.id];
-			} else {
-				repositories[manifest.id] = previousRepository;
-			}
+			restoreSourceSettings();
 			throw error;
 		}
 
 		try {
-			await context.app.plugins.installPlugin(repository, manifest.version, manifest);
+			await context.app.plugins.installPlugin(
+				repository,
+				options.releaseTag ?? manifest.version,
+				manifest
+			);
 		} catch (error) {
-			if (source === 'unofficial' && !context.app.plugins.manifests[manifest.id]) {
-				delete repositories[manifest.id];
+			if (!context.app.plugins.manifests[manifest.id]) {
+				restoreSourceSettings();
 				try {
 					await context.plugin.saveSettings();
 				} catch (saveError) {
-					console.error('Failed to clean up a plugin repository after install failure:', saveError);
+					console.error('Failed to restore plugin source settings after install failure:', saveError);
 				}
 			}
 			throw error;
@@ -437,6 +455,7 @@ export async function uninstallPluginAndClearSource(
 		}
 
 		delete context.plugin.settings.unofficialPluginRepos[pluginId];
+		delete context.plugin.settings.unofficialPluginZipMode[pluginId];
 		try {
 			await context.plugin.installedUpdate();
 		} catch (error) {

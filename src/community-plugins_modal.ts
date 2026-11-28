@@ -677,10 +677,17 @@ export type ReleaseCheckResult =
 	| GitHubRequestResult<boolean>
 	| { kind: 'missing-repository' };
 
+export interface GitHubPluginReleaseAsset {
+	name: string;
+	browserDownloadUrl: string;
+	size?: number;
+}
+
 export interface GitHubPluginRelease {
 	repository: string;
 	tagName: string;
 	manifest: PluginManifest;
+	assets: GitHubPluginReleaseAsset[];
 }
 
 export type PluginReleaseResult =
@@ -715,6 +722,18 @@ export async function fetchGitHubJson(url: string): Promise<GitHubRequestResult<
 	} catch (error) {
 		return { kind: 'invalid-json', error };
 	}
+}
+
+/** Fetches a binary release asset while preserving HTTP and transport failures. */
+export async function fetchGitHubBinary(
+	url: string
+): Promise<GitHubRequestResult<ArrayBuffer>> {
+	const result = await requestGitHubResponse(url);
+	if (result.kind === 'network-error') return result;
+	if (result.response.status !== 200) {
+		return { kind: 'http-error', status: result.response.status };
+	}
+	return { kind: 'success', data: result.response.arrayBuffer };
 }
 
 /** Generic fetch wrapper — returns parsed JSON or null on error. */
@@ -758,6 +777,29 @@ export function formatManifestFetchFailure(
 		return `No valid Obsidian manifest was found for ${pluginId}.`;
 	}
 	return formatGitHubRequestFailure(result, `Could not fetch the manifest for ${pluginId}.`);
+}
+
+export function formatPluginReleaseFailure(
+	result: PluginReleaseResult,
+	pluginId: string
+): string {
+	switch (result.kind) {
+		case 'success':
+			return '';
+		case 'missing-repository':
+			return `No GitHub repository is configured for ${pluginId}.`;
+		case 'no-release':
+			return `No published stable GitHub release was found for ${pluginId}.`;
+		case 'invalid-release':
+			return `Could not read the latest GitHub release for ${pluginId}.`;
+		case 'invalid-manifest':
+			return `The latest GitHub release for ${pluginId} has no valid manifest.json.`;
+		default:
+			return formatGitHubRequestFailure(
+				result,
+				`Could not fetch the latest GitHub release for ${pluginId}.`
+			);
+	}
 }
 
 /** Tries README.md then README.org from the GitHub API. Returns the raw API response or null. */
@@ -842,6 +884,7 @@ export async function getReleaseVersion(
 interface GitHubReleaseAsset {
 	name: string;
 	browser_download_url: string;
+	size?: number;
 }
 
 interface GitHubReleaseData {
@@ -864,13 +907,15 @@ function isGitHubReleaseData(value: unknown): value is GitHubReleaseData {
 			(asset) =>
 				typeof asset === 'object' &&
 					asset !== null &&
-				typeof (asset as Record<string, unknown>).name === 'string' &&
-				typeof (asset as Record<string, unknown>).browser_download_url === 'string'
+					typeof (asset as Record<string, unknown>).name === 'string' &&
+				typeof (asset as Record<string, unknown>).browser_download_url === 'string' &&
+				((asset as Record<string, unknown>).size === undefined ||
+					typeof (asset as Record<string, unknown>).size === 'number')
 		)
 	);
 }
 
-function isGitHubReleaseAssetUrl(url: string): boolean {
+export function isGitHubReleaseAssetUrl(url: string): boolean {
 	try {
 		const parsed = new URL(url);
 		return parsed.protocol === 'https:' && parsed.hostname === 'github.com';
@@ -913,15 +958,12 @@ async function getReleaseManifest(
 	return { kind: 'success', data: rawResult.data };
 }
 
-/** Reads the latest stable GitHub release and its manifest for an installed plugin. */
-export async function getLatestPluginRelease(
-	modal: CPModal | QPSModal,
-	id: string
+/** Fetches the latest stable release and its external manifest from a repository. */
+export async function getLatestPluginReleaseForRepository(
+	repositoryAddress: string,
+	pluginId: string
 ): Promise<PluginReleaseResult> {
-	const configuredRepository = getPluginRepositoryForModal(modal, id);
-	const repository = configuredRepository
-		? normalizeGitHubRepository(configuredRepository)
-		: null;
+	const repository = normalizeGitHubRepository(repositoryAddress);
 	if (!repository) return { kind: 'missing-repository' };
 
 	const [owner, name] = repository.split('/');
@@ -941,7 +983,7 @@ export async function getLatestPluginRelease(
 		repository,
 		releaseResult.data.tag_name,
 		releaseResult.data.assets,
-		id
+		pluginId
 	);
 	if (manifestResult.kind !== 'success') return manifestResult;
 
@@ -950,9 +992,37 @@ export async function getLatestPluginRelease(
 		data: {
 			repository,
 			tagName: releaseResult.data.tag_name,
-			manifest: manifestResult.data
+			manifest: manifestResult.data,
+			assets: releaseResult.data.assets.map((asset) => ({
+				name: asset.name,
+				browserDownloadUrl: asset.browser_download_url,
+				size: asset.size
+			}))
 		}
 	};
+}
+
+/** Reads the latest stable GitHub release and its manifest for an installed plugin. */
+export async function getLatestPluginRelease(
+	modal: CPModal | QPSModal,
+	id: string
+): Promise<PluginReleaseResult> {
+	const repository = getPluginRepositoryForModal(modal, id);
+	if (!repository) return { kind: 'missing-repository' };
+	return getLatestPluginReleaseForRepository(repository, id);
+}
+
+/** Selects the single ZIP asset or an unambiguous repository-named ZIP asset. */
+export function getPluginReleaseZipAsset(
+	release: GitHubPluginRelease
+): GitHubPluginReleaseAsset | undefined {
+	const zipAssets = release.assets.filter((asset) => asset.name.toLowerCase().endsWith('.zip'));
+	if (zipAssets.length === 1) return zipAssets[0];
+	const repositoryName = release.repository.split('/')[1]?.toLowerCase();
+	const matchingAssets = zipAssets.filter((asset) =>
+		asset.name.toLowerCase().includes(repositoryName ?? '')
+	);
+	return matchingAssets.length === 1 ? matchingAssets[0] : undefined;
 }
 
 /** Sorts by the active sortBy setting, respecting the invertFiltersComm toggle. */
