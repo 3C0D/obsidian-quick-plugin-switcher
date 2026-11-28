@@ -1,5 +1,11 @@
 import { QPSModal } from './main_modal.ts';
-import { ReadMeModal, confirm } from './secondary_modals.ts';
+import {
+	DescriptionModal,
+	PluginCommandAddedModal,
+	PluginCommandsModal,
+	ReadMeModal,
+	confirm
+} from './secondary_modals.ts';
 import type { SearchComponent, MenuItem } from 'obsidian';
 import {
 	ButtonComponent,
@@ -13,7 +19,6 @@ import {
 	prepareSimpleSearch,
 	setTooltip
 } from 'obsidian';
-import { DescriptionModal } from './secondary_modals.ts';
 import {
 	conditionalEnable,
 	isInstalled,
@@ -734,11 +739,20 @@ export const searchDivButtons = (modal: QPSModal, contentEl: HTMLElement): void 
 			cls: 'qps-toggle-plugins'
 		},
 		(el) => {
+			pluginCommandsButton(modal, el);
 			powerButton(modal, el);
 			commButton(modal, el);
 			Check4UpdatesButton(modal, el);
 		}
 	);
+};
+
+/** Opens the modal for managing commands added to the command palette. */
+export const pluginCommandsButton = (modal: QPSModal, el: HTMLSpanElement): void => {
+	new ButtonComponent(el)
+		.setButtonText('⋮')
+		.setTooltip('Manage plugin commands')
+		.onClick(() => new PluginCommandsModal(modal.app, modal.plugin).open());
 };
 
 export const searchCommDivButton = (modal: CPModal, contentEl: HTMLElement): void => {
@@ -1359,15 +1373,21 @@ async function contextMenuQPS(
 					.setIcon('arrow-right-left')
 					.setDisabled(disabled)
 					.onClick(async () => {
-						if (matchingItem.commandified) {
-							delete matchingItem.commandified;
-							await removeCommandFromPlugin(modal, matchingItem);
-							await plugin.saveSettings();
-						} else {
+						const addingCommand = !matchingItem.commandified;
+						if (addingCommand) {
 							matchingItem.commandified = true;
 							await addCommandToPlugin(modal, matchingItem);
+						} else {
+							delete matchingItem.commandified;
+							await removeCommandFromPlugin(modal, matchingItem);
 						}
 						await plugin.saveSettings();
+						if (addingCommand) {
+							new PluginCommandAddedModal(
+								modal.app,
+								getCommandPaletteName(plugin, matchingItem)
+							).open();
+						}
 					});
 			});
 		}
@@ -1584,6 +1604,19 @@ export function clearAllGroups(submenu: Menu, modal: CPModal | QPSModal): void {
 	});
 }
 
+/** Returns the command name as registered with Obsidian (without the plugin prefix). */
+export function getPluginCommandName(pluginItem: PluginInstalled): string {
+	return '⇔ switch ' + pluginItem.name.toLocaleLowerCase();
+}
+
+/** Returns the full command label as it appears in Obsidian's command palette. */
+export function getCommandPaletteName(
+	plugin: QuickPluginSwitcher,
+	pluginItem: PluginInstalled
+): string {
+	return `${plugin.manifest.name}: ${getPluginCommandName(pluginItem)}`;
+}
+
 /**
  * Registers a toggle command for the plugin in Obsidian's command palette.
  * The command is disabled (with notice) if the plugin targets a different platform.
@@ -1599,7 +1632,7 @@ export async function addCommandToPlugin(
 		(Platform.isMobile && pluginItem.target === TargetPlatform.Desktop);
 	plugin.addCommand({
 		id: pluginItem.id + '-switcher',
-		name: '⇔ switch ' + pluginItem.name.toLocaleLowerCase(),
+		name: getPluginCommandName(pluginItem),
 		callback: async () => {
 			const isLoaded = modal.app.plugins.getPlugin(pluginItem.id);
 			if (disabled) {
@@ -1619,10 +1652,10 @@ export async function addCommandToPlugin(
 
 // removeCommandFromPlugin
 export async function removeCommandFromPlugin(
-	modal: QPSModal,
+	modal: QPSModal | QuickPluginSwitcher,
 	pluginItem: PluginInstalled
 ): Promise<void> {
-	const QPSname = modal.plugin.manifest.id + ':';
-	const pluginId = pluginItem.id + '-switcher';
-	modal.app.commands.removeCommand(QPSname + pluginId);
+	const plugin = modal instanceof QPSModal ? modal.plugin : modal;
+	const commandId = `${plugin.manifest.id}:${pluginItem.id}-switcher`;
+	plugin.app.commands.removeCommand(commandId);
 }
