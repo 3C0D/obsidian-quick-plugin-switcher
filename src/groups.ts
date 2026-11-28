@@ -380,7 +380,9 @@ export function addRemoveItemGroupMenuItems(
 					groupIndex
 				) !== -1;
 		if (groupKey !== 'SelectGroup' && lengthGroup && getGroup) {
-			const value = alt ? `remove ${groupValue}` : `${groupValue}`;
+			const value = alt
+				? `Remove from ${groupValue} (0/Delete/Backspace)`
+				: `${groupValue} (${groupIndex})`;
 			submenu.addItem((subitem) => {
 				subitem.setTitle(value).onClick(async () => {
 					const indexes = isQPS
@@ -501,24 +503,33 @@ export const addToGroupSubMenu = (
 				: (pluginItem as PluginCommInfo).groupCommInfo.groupIndices;
 		const groupIndex = getIndexFromSelectedGroup(key);
 		if (key !== 'SelectGroup') {
-			if (alt) {
-				value = `add to ${value}`;
-			}
-			const { groups, installed } = modal.plugin.settings;
+			const title = alt
+				? `Add to ${value} (${groupIndex})`
+				: `${value} (${groupIndex})`;
 			if (
 				Platform.isDesktop ||
 				(Platform.isMobile && groupIndices.indexOf(groupIndex) === -1)
 			) {
 				submenu.addItem((item) =>
 					item
-						.setTitle(value)
+						.setTitle(title)
 						.setDisabled(groupIndices.indexOf(groupIndex) !== -1)
 						.onClick(async () => {
 							if (groupIndices.length === 6) return;
 							groupIndices?.push(groupIndex);
-							if (groups[groupIndex].hidden)
-								installed[pluginItem.id].groupInfo.hidden = true;
-							await reOpenModal(modal);
+							const { settings } = modal.plugin;
+						const groupIsHidden =
+							modal instanceof QPSModal
+								? settings.groups[groupIndex]?.hidden
+								: settings.groupsComm[groupIndex]?.hidden;
+						if (groupIsHidden) {
+							if (modal instanceof QPSModal) {
+								(pluginItem as PluginInstalled).groupInfo.hidden = true;
+							} else {
+							(pluginItem as PluginCommInfo).groupCommInfo.hidden = true;
+							}
+						}
+						await reOpenModal(modal);
 						})
 				);
 			}

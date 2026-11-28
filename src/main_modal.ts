@@ -13,6 +13,7 @@ import {
 	mostSwitchedResetButton,
 	itemToggleClass,
 	itemTextComponent,
+	openCommunityPage,
 	openGitHubRepo,
 	searchDivButtons,
 	handleContextMenu,
@@ -248,7 +249,7 @@ export class QPSModal extends Modal {
 		const numberOfGroups = this.plugin.settings.numberOfGroups;
 		this.hotkeysDesc.createSpan(
 			{
-				text: `(1-${numberOfGroups})➕ (0)❌ (f)📁 `
+				text: `(1-${numberOfGroups})➕ (0/Delete/Backspace)❌ (f)📁 `
 			},
 			(el) => {
 				el.createSpan({ text: '(g)' }, (el) => {
@@ -256,7 +257,7 @@ export class QPSModal extends Modal {
 					setIcon(gitHubIcon, 'github');
 				});
 				el.createSpan({
-					text: ` (ctrl)ℹ️ (s)⚙️ (h)⌨️ `
+					text: ` (ctrl/i)ℹ️ (s)⚙️ (h)⌨️ (c)🌐 `
 				});
 				el.createSpan({
 					cls: 'qps-hk-desc-last-part',
@@ -452,8 +453,8 @@ export const toggleVisibility = async (
 
 /**
  * Handles keyboard shortcuts over a plugin item:
- * number keys add to group, 0/Del removes, f/g/s/h open folder/github/settings/hotkeys,
- * ctrl/meta opens the description modal.
+ * number keys add to group, 0/Delete/Backspace removes, c/f/g/s/h open community/folder/GitHub/settings/hotkeys,
+ * i or ctrl/meta opens the description modal.
  */
 const handleHotkeysQPS = async (
 	modal: QPSModal,
@@ -466,6 +467,12 @@ const handleHotkeysQPS = async (
 	const numberOfGroups = settings.numberOfGroups;
 
 	const KeyToSettingsMap: KeyToSettingsMapType = {
+		i: () => new DescriptionModal(plugin.app, plugin, pluginItem).open(),
+		c: () => {
+			if (Object.hasOwn(settings.commPlugins, pluginItem.id)) {
+				openCommunityPage(pluginItem.id);
+			}
+		},
 		g: async () => await openGitHubRepo(evt, modal, pluginItem),
 		s: async () => await openPluginSettings(modal, pluginItem),
 		h: async () => await showHotkeysFor(modal, pluginItem)

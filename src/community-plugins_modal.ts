@@ -40,7 +40,7 @@ import {
 	notesButton,
 	openGitHubRepo,
 	searchCommDivButton,
-	showStats,
+	openCommunityPage,
 	vertDotsButton
 } from './modal_components.ts';
 import { ReadMeModal, SeeNoteModal } from './secondary_modals.ts';
@@ -288,7 +288,7 @@ export class CPModal extends Modal {
 		const numberOfGroups = this.plugin.settings.numberOfGroupsComm;
 		this.hotkeysDesc.createSpan(
 			{
-				text: `(1-${numberOfGroups})➕ (0)❌ `
+				text: `(1-${numberOfGroups})➕ (0/Delete/Backspace)❌ `
 			},
 			(el) => {
 				el.createSpan({ text: '(g)' }, (el) => {
@@ -299,7 +299,7 @@ export class CPModal extends Modal {
 					text: ` (🖱️x2/ctrl)Readme `
 				});
 				el.createSpan({ text: '(n)📝 ' });
-				el.createSpan({ text: '(s)📊 ' });
+				el.createSpan({ text: '(i)🌐 ' });
 				el.createSpan({ text: '(t)translate' });
 			}
 		);
@@ -427,17 +427,15 @@ export class CPModal extends Modal {
 		});
 		itemContainer.setAttribute('data-plugin-id', item);
 
-		if (this.app.isMobile) {
-			itemContainer.createEl(
-				'div',
-				{
-					cls: 'button-container'
-				},
-				(el) => {
-					vertDotsButton(el);
-				}
-			);
-		}
+		itemContainer.createEl(
+			'div',
+			{
+				cls: 'button-container'
+			},
+			(el) => {
+				vertDotsButton(el);
+			}
+		);
 
 		const notesButtonContainer = itemContainer.createEl(
 			'div',
@@ -727,7 +725,7 @@ const handleKeyDown = async (event: KeyboardEvent, modal: CPModal): Promise<void
 
 /**
  * Handles keyboard shortcuts over a community plugin block:
- * number keys add to group, 0/Del removes, g/n/s/t open github/note/stats/translate,
+ * number keys add to group, 0/Delete/Backspace removes, g/n/i/t open GitHub/note/community page/translate,
  * ctrl/meta opens the README modal.
  */
 const handleHotkeysCPM = async (
@@ -748,10 +746,10 @@ const handleHotkeysCPM = async (
 	const KeyToSettingsMap: KeyToSettingsMapType = {
 		g: async () => await openGitHubRepo(evt, modal, pluginItem),
 		n: async () => await handleNote(evt, modal, pluginItem),
-		s: async () => showStats(pluginItem),
+		i: () => openCommunityPage(pluginItem.id),
 		t: async () => {
-			const selectedContent = getSelectedContent() ?? '';
-			await translation(modal.app, selectedContent);
+			const selectedContent = getSelectedContent();
+			if (selectedContent) await translation(modal.app, selectedContent);
 		}
 	};
 
