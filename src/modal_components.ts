@@ -625,10 +625,9 @@ export const itemToggleClass = (
 	if (pluginItem.id === 'quick-plugin-switcher') {
 		itemContainer.toggleClass('qps-quick-plugin-switcher', true);
 	}
-	itemContainer.toggleClass(
-		'qps-unofficial-plugin',
-		isUnofficialPlugin(modal.app, pluginItem, settings)
-	);
+	const isUnofficial = isUnofficialPlugin(modal.app, pluginItem, settings);
+	itemContainer.toggleClass('qps-unofficial-plugin', isUnofficial);
+	itemContainer.toggleClass('qps-official-plugin', !isUnofficial);
 	if (pluginItem.isDesktopOnly === true) {
 		itemContainer.addClass('qps-desktop-only');
 	}
@@ -789,6 +788,7 @@ export const searchDivButtons = (modal: QPSModal, contentEl: HTMLElement): void 
 export const pluginActionsButton = (modal: QPSModal, el: HTMLSpanElement): void => {
 	new ButtonComponent(el)
 		.setButtonText('⋮')
+		.setClass('qps-actions-menu-button')
 		.setTooltip('More plugin actions')
 		.onClick((event: MouseEvent) => {
 			const menu = new Menu();

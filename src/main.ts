@@ -13,7 +13,7 @@ import {
 	SortBy,
 	TargetPlatform
 } from './types/variables.ts';
-import { focusSearchInput } from './modal_utils.ts';
+import { focusSearchInput, reOpenModal } from './modal_utils.ts';
 import { addCommandToPlugin, removeCommandFromPlugin } from './modal_components.ts';
 
 // note: if the notes file doesn't exist, the green class on noted plugins should be removed
@@ -24,7 +24,7 @@ export default class QuickPluginSwitcher extends Plugin {
 	lengthEnabled = 0;
 	reset = false;
 	private scheduledTimeouts = new Set<number>();
-	private communityInfoUpdate: Promise<void> | null = null;
+	private communityInfoUpdate: Promise<boolean> | null = null;
 	private unloading = false;
 
 	async onload(): Promise<void> {
@@ -203,9 +203,15 @@ export default class QuickPluginSwitcher extends Plugin {
 			this.settings.filtersComm = CommFilters.all;
 		}
 		await this.installedUpdate();
-		new QPSModal(this.app, this).open();
+		const modal = new QPSModal(this.app, this);
+		modal.open();
 		focusSearchInput(10);
-		await this.exeAfterDelay(this.pluginsCommInfo.bind(this));
+		const communityInfoUpdated = await this.exeAfterDelay(
+			this.pluginsCommInfo.bind(this)
+		);
+		if (communityInfoUpdated && modal.containerEl.isConnected) {
+			await reOpenModal(modal, false, false);
+		}
 		this.scheduleTimeout(async () => {
 			await updateNotes(this);
 		}, 700);
@@ -403,19 +409,16 @@ export default class QuickPluginSwitcher extends Plugin {
 	}
 
 	/** Throttles community data refreshes for two minutes and coalesces concurrent requests. */
-	exeAfterDelay = async (func: () => Promise<boolean>): Promise<void> => {
-		if (this.communityInfoUpdate) {
-			await this.communityInfoUpdate;
-			return;
-		}
+	exeAfterDelay = async (func: () => Promise<boolean>): Promise<boolean> => {
+		if (this.communityInfoUpdate) return this.communityInfoUpdate;
 
 		const currentTime = Date.now();
 		if (currentTime - this.settings.lastFetchExe < 120000) {
 			console.log('Skipping fetch: less than 2 minutes since last update');
-			return;
+			return false;
 		}
 
-		const update = (async (): Promise<void> => {
+		const update = (async (): Promise<boolean> => {
 			const success = await func();
 			if (success) {
 				this.settings.lastFetchExe = Date.now();
@@ -423,11 +426,12 @@ export default class QuickPluginSwitcher extends Plugin {
 			} else {
 				console.warn('Community plugins update failed, please check your connection');
 			}
+			return success;
 		})();
 		this.communityInfoUpdate = update;
 
 		try {
-			await update;
+			return await update;
 		} finally {
 			if (this.communityInfoUpdate === update) this.communityInfoUpdate = null;
 		}
