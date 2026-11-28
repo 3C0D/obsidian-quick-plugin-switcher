@@ -48,15 +48,15 @@
 }
 
 .qps-item-line.qps-unofficial-plugin {
-  border-color: rgba(58, 130, 139, 0.56);
-  border-left-color: rgba(75, 154, 162, 0.82);
-  background-color: rgba(45, 113, 122, 0.09);
+  border-color: rgba(76, 143, 180, 0.62);
+  border-left-color: rgba(100, 178, 215, 0.86);
+  background-color: rgba(58, 132, 174, 0.12);
 }
 
 .qps-unofficial-plugin input {
   background-color: transparent;
   border-color: transparent;
-  color: rgba(94, 165, 169, 0.98);
+  color: rgba(130, 197, 224, 0.99);
 }
 
 .qps-item-line .checkbox-container {
