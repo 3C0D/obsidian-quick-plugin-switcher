@@ -618,7 +618,7 @@ export const getCirclesItem = (indices: number[]): string => {
 	} else if (len === 2) {
 		const { color: color1 } = getEmojiForGroup(indices[len - 2]);
 		const { color: color2 } = getEmojiForGroup(indices[len - 1]);
-		background = `background: linear-gradient(90deg, ${color1} 50%, ${color2} 50%);`;
+		background = `background: linear-gradient(270deg, ${color1} 50%, ${color2} 50%);`;
 	}
 
 	const content = `<div

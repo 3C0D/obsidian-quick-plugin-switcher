@@ -25,6 +25,10 @@
 
 .qps-item-line {
   position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
 }
 
 .qps-item-line.qps-official-plugin,
@@ -36,9 +40,9 @@
 }
 
 .qps-item-line.qps-official-plugin {
-  border-color: rgba(129, 146, 179, 0.56);
-  border-left-color: rgba(129, 146, 179, 0.82);
-  background-color: rgba(129, 146, 179, 0.08);
+  border-color: rgba(129, 146, 179, 0.44);
+  border-left-color: rgba(129, 146, 179, 0.72);
+  background-color: rgba(129, 146, 179, 0.03);
 }
 
 .qps-official-plugin input {
@@ -48,19 +52,50 @@
 }
 
 .qps-item-line.qps-unofficial-plugin {
-  border-color: rgba(76, 143, 180, 0.62);
-  border-left-color: rgba(100, 178, 215, 0.86);
-  background-color: rgba(58, 132, 174, 0.12);
+  border-color: rgba(58, 130, 139, 0.42);
+  border-left-color: rgba(75, 154, 162, 0.7);
+  background-color: rgba(45, 113, 122, 0.05);
 }
 
 .qps-unofficial-plugin input {
   background-color: transparent;
   border-color: transparent;
-  color: rgba(130, 197, 224, 0.99);
+  color: rgba(94, 165, 169, 0.98);
 }
 
 .qps-item-line .checkbox-container {
-  margin-right: 2px;
+  flex: 0 0 auto;
+  margin-right: 0;
+}
+
+.qps-plugin-label {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.qps-item-line .qps-plugin-name {
+  flex: 1 1 0;
+  width: 0;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 1.25em 0 1.25em 0.5em !important;
+  margin: 2px 0;
+}
+
+.qps-plugin-groups {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: row-reverse;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+}
+
+.qps-plugin-groups .qps-item-line-group {
+  flex: 0 0 auto;
 }
 
 .qps-desktop-only input {
@@ -95,16 +130,6 @@
   width: 1.15em;
   height: 1.15em;
   border-radius: 50%;
-}
-
-.qps-item-line input {
-  width: 62%;
-  padding: 1.25em 0 1.25em 0.5em !important;
-  margin: 2px 0
-}
-
-.qps-item-line.qps-no-groups input {
-  width: 80%;
 }
 
 .toggle-bullet-color .checkbox-container::after {
@@ -196,6 +221,18 @@
   word-spacing: 0.5rem
 }
 
+.qps-hide-groups-icon {
+  display: inline-flex;
+  width: 1em;
+  height: 1em;
+  margin: 0 0.15em;
+  align-items: center;
+  justify-content: center;
+  vertical-align: middle;
+  line-height: 1;
+  font-size: 1em;
+}
+
 .qps-hk-desc-last-part {
   white-space: nowrap;
 }
@@ -221,9 +258,23 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  min-width: 30px;
+  min-height: 30px;
+  padding: 0;
   vertical-align: middle;
   line-height: 1;
+  color: var(--text-muted);
+  background-color: rgba(129, 146, 179, 0.12);
+  border: 1px solid rgba(129, 146, 179, 0.3);
+  border-radius: var(--radius-s);
   transform: translateY(-2px);
+  transition: color 120ms ease, background-color 120ms ease, border-color 120ms ease;
+}
+
+.qps-toggle-plugins .qps-actions-menu-button:hover {
+  color: var(--text-normal);
+  background-color: rgba(129, 146, 179, 0.22);
+  border-color: rgba(129, 146, 179, 0.5);
 }
 
 /* groups ------------------------- */

@@ -802,18 +802,18 @@ export const commOptionButton = (modal: CPModal, el: HTMLSpanElement): void => {
 			);
 			menu.addItem((item) =>
 				item
-					.setTitle('Install & enable plugins from json list')
-					.setIcon('list')
-					.onClick(async () => {
-						await installFromList(modal, true);
-					})
-			);
-			menu.addItem((item) =>
-				item
 					.setTitle('Install plugins from json list')
 					.setIcon('list')
 					.onClick(async () => {
 						await installFromList(modal);
+					})
+			);
+			menu.addItem((item) =>
+				item
+					.setTitle('Install & enable plugins from json list')
+					.setIcon('list')
+					.onClick(async () => {
+						await installFromList(modal, true);
 					})
 			);
 
@@ -1019,10 +1019,6 @@ export const itemToggleClass = (
 		catalogLoaded && isUnofficialPlugin(modal.app, pluginItem, settings);
 	itemContainer.toggleClass('qps-unofficial-plugin', catalogLoaded && isUnofficial);
 	itemContainer.toggleClass('qps-official-plugin', catalogLoaded && !isUnofficial);
-	itemContainer.toggleClass(
-		'qps-no-groups',
-		pluginItem.groupInfo.groupIndices.length === 0
-	);
 	if (pluginItem.isDesktopOnly === true) {
 		itemContainer.addClass('qps-desktop-only');
 	}
@@ -1050,9 +1046,13 @@ export const itemTextComponent = (
 	if (pluginItem.isDesktopOnly) {
 		customValue = '\u1D30' + customValue;
 	}
-	customValue = customValue + `|${pluginItem.version}`;
-	const text = new TextComponent(itemContainer).setValue(customValue);
+	customValue = customValue + ` (${pluginItem.version})`;
+	const labelContainer = document.createElement('div');
+	labelContainer.className = 'qps-plugin-label';
+	itemContainer.appendChild(labelContainer);
+	const text = new TextComponent(labelContainer).setValue(customValue);
 	const input = text.inputEl;
+	input.classList.add('qps-plugin-name');
 	input.readOnly = true;
 	setTooltip(
 		input,

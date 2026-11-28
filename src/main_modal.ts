@@ -261,15 +261,15 @@ export class QPSModal extends Modal {
 
 		if (!this.app.isMobile) {
 			contentEl.createSpan({ text: '> ' });
+			contentEl.createSpan({ text: '(h)' });
 			contentEl.createSpan(
-				{ text: '(h)👁️ ' },
+				{ cls: 'qps-hide-groups-icon', text: '🚫' },
 				(el) =>
-					setTooltip(
-						el,
-						'Over a group: hide/show its plugins.',
-						{ placement: 'top' }
-					)
+					setTooltip(el, 'Over a group: hide/show its plugins.', {
+						placement: 'top'
+					})
 			);
+			contentEl.createSpan({ text: ' ' });
 			contentEl.createSpan(
 				{ text: '(🖱️x2)name' },
 				(el) =>
@@ -351,6 +351,13 @@ export class QPSModal extends Modal {
 					)
 			);
 			el.createSpan(
+				{ text: '(c)🌐 ' },
+				(hint) =>
+					setTooltip(hint, 'Over a plugin: community page.', {
+						placement: 'top'
+					})
+			);
+			el.createSpan(
 				{ text: '(s)⚙️ ' },
 				(hint) =>
 					setTooltip(hint, 'Over a plugin: its settings.', {
@@ -361,13 +368,6 @@ export class QPSModal extends Modal {
 				{ text: '(h)⌨️ ' },
 				(hint) =>
 					setTooltip(hint, 'Over a plugin: its hotkeys.', {
-						placement: 'top'
-					})
-			);
-			el.createSpan(
-				{ text: '(c)🌐 ' },
-				(hint) =>
-					setTooltip(hint, 'Over a plugin: community page.', {
 						placement: 'top'
 					})
 			);
@@ -522,49 +522,51 @@ const itemTogglePluginButton = (
 
 /**
  * Renders colored group indicator circles next to the plugin name.
- * Up to 2 groups = 1 circle, 3-4 = 2 stacked circles, 5-6 = 3 stacked circles.
+ * Up to 2 groups = 1 circle, 3-4 = 2 circles, 5-6 = 3 circles.
+ * Markers are anchored at the far right of the plugin label.
  */
-const insertElements = (input: HTMLElement, tempDiv: HTMLDivElement): void => {
-	Array.from(tempDiv.children).forEach((child) =>
-		input.insertAdjacentElement('afterend', child)
-	);
-};
-
 const addGroupCircles = (
 	modal: QPSModal,
 	input: HTMLElement,
 	item: PluginInstalled
 ): void => {
-	const indices = item.groupInfo.groupIndices;
+	const indices = [...item.groupInfo.groupIndices].sort((left, right) => left - right);
 	if (!indices.length) return;
 
-	const makeDiv = (parts: number[]): HTMLDivElement => {
-		const div = document.createElement('div');
-		div.innerHTML = getCirclesItem(parts);
-		const indicator = div.firstElementChild as HTMLElement | null;
-		if (indicator) {
-			const groupNames = parts.map(
-				(index) =>
-					modal.plugin.settings.groups[index]?.name ||
-						Groups[`Group${index}`] ||
-						`Group ${index}`
-			);
-			setTooltip(indicator, `Group: ${groupNames.join(', ')}.`, {
-				placement: 'top'
-			});
-		}
-		return div;
+	const label = input.closest('.qps-plugin-label');
+	if (!label) return;
+
+	const indicators = document.createElement('div');
+	indicators.className = 'qps-plugin-groups';
+	label.appendChild(indicators);
+
+	const addIndicator = (parts: number[]): void => {
+		const container = document.createElement('div');
+		container.innerHTML = getCirclesItem(parts);
+		const indicator = container.firstElementChild as HTMLElement | null;
+		if (!indicator) return;
+
+		const groupNames = parts.map(
+			(index) =>
+				modal.plugin.settings.groups[index]?.name ||
+					Groups[`Group${index}`] ||
+					`Group ${index}`
+		);
+		setTooltip(indicator, `Group: ${groupNames.join(', ')}.`, {
+			placement: 'top'
+		});
+		indicators.appendChild(indicator);
 	};
 
 	if (indices.length < 3) {
-		insertElements(input, makeDiv(indices));
+		addIndicator(indices);
 	} else if (indices.length < 5) {
-		insertElements(input, makeDiv(indices.slice(0, 2)));
-		insertElements(input, makeDiv(indices.slice(2)));
+		addIndicator(indices.slice(0, 2));
+		addIndicator(indices.slice(2));
 	} else {
-		insertElements(input, makeDiv(indices.slice(0, 2)));
-		insertElements(input, makeDiv(indices.slice(2, 4)));
-		insertElements(input, makeDiv(indices.slice(4)));
+		addIndicator(indices.slice(0, 2));
+		addIndicator(indices.slice(2, 4));
+		addIndicator(indices.slice(4));
 	}
 };
 
