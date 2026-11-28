@@ -327,15 +327,17 @@ export class CPModal extends Modal {
 		}
 		if (!this.app.isMobile) {
 			contentEl.createSpan({ text: '> ' });
+			contentEl.createSpan({ text: '(h)' });
 			contentEl.createSpan(
-				{ text: '(h)👁️ ' },
-				(el) =>
-					setTooltip(
-						el,
-						'Over a group: hide/show its plugins.',
-						{ placement: 'top' }
-					)
+				{ cls: 'qps-hide-groups-icon' },
+				(el) => {
+					setIcon(el, 'ban');
+					setTooltip(el, 'Over a group: hide/show its plugins.', {
+						placement: 'top'
+					});
+				}
 			);
+			contentEl.createSpan({ text: ' ' });
 			contentEl.createSpan(
 				{ text: '(🖱️x2)name' },
 				(el) =>
@@ -1217,7 +1219,9 @@ const handleHotkeysCPM = async (
 const addGroupCircles = (modal: CPModal, el: HTMLElement, item: string): void => {
 	const { settings } = modal.plugin;
 	const { commPlugins } = settings;
-	const indices = commPlugins[item].groupCommInfo.groupIndices;
+	const indices = [...commPlugins[item].groupCommInfo.groupIndices].sort(
+		(left, right) => left - right
+	);
 	if (!indices.length) return;
 
 	const insertElements = (parts: number[]): void => {
