@@ -1,4 +1,4 @@
-import type { App, PluginManifest } from 'obsidian';
+import type { App } from 'obsidian';
 import {
 	ButtonComponent,
 	Component,
@@ -12,14 +12,24 @@ import {
 } from 'obsidian';
 import type QuickPluginSwitcher from './main.ts';
 import type { CPModal } from './community-plugins_modal.ts';
-import { fetchData, getManifest, getReadMe, handleNote } from './community-plugins_modal.ts';
+import {
+	fetchGitHubJson,
+	formatGitHubRequestFailure,
+	formatManifestFetchFailure,
+	getManifestResult,
+	getReadMe,
+	handleNote
+} from './community-plugins_modal.ts';
 import {
 	isInstalled,
+	installPluginFromRepository,
+	isPluginManifest,
 	modifyGitHubLinks,
 	normalizeGitHubRepository,
 	openPluginSettings,
 	reOpenModal,
-	showHotkeysFor
+	showHotkeysFor,
+	uninstallPluginAndClearSource
 } from './modal_utils.ts';
 import { base64ToUint8Array, getSelectedContent, isEnabled } from './utils.ts';
 import {
@@ -32,22 +42,6 @@ import { translation } from './translate.ts';
 
 interface GitHubFileResponse {
 	content: string;
-}
-
-function isPluginManifest(value: unknown): value is PluginManifest {
-	if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
-	const manifest = value as Record<string, unknown>;
-	return (
-		typeof manifest.id === 'string' &&
-		/^[A-Za-z0-9_.-]+$/.test(manifest.id) &&
-		typeof manifest.name === 'string' &&
-		manifest.name.trim().length > 0 &&
-		typeof manifest.author === 'string' &&
-		typeof manifest.version === 'string' &&
-		manifest.version.trim().length > 0 &&
-		typeof manifest.minAppVersion === 'string' &&
-		typeof manifest.description === 'string'
-	);
 }
 
 /** Modal showing a short description of an installed plugin (name, version, author, description). */
@@ -263,39 +257,41 @@ export class AddGitHubPluginModal extends Modal {
 			return;
 		}
 
-		const manifestData = await fetchData(
-			`https://raw.githubusercontent.com/${repository}/HEAD/manifest.json`,
-			`Error fetching plugin manifest from ${repository}:`
+		const manifestResult = await fetchGitHubJson(
+			`https://raw.githubusercontent.com/${repository}/HEAD/manifest.json`
 		);
+		if (manifestResult.kind !== 'success') {
+			new Notice(
+				formatGitHubRequestFailure(
+					manifestResult,
+					`Could not fetch the manifest from ${repository}.`
+				),
+				5000
+			);
+			return;
+		}
+
+		const manifestData = manifestResult.data;
 		if (!isPluginManifest(manifestData)) {
 			new Notice(`No valid Obsidian manifest.json found in ${repository}.`, 5000);
 			return;
 		}
 
-		if (this.app.plugins.manifests[manifestData.id]) {
-			new Notice(`${manifestData.name} is already installed.`, 3500);
-			return;
-		}
-
 		try {
-			await this.app.plugins.installPlugin(
+			const installed = await installPluginFromRepository(
+				{ app: this.app, plugin: this.plugin },
 				repository,
-				manifestData.version,
-				manifestData
+				manifestData,
+				'unofficial'
 			);
+			if (!installed) {
+				new Notice(`${manifestData.name} is already installed.`, 3500);
+				return;
+			}
 		} catch (error: unknown) {
 			const message = error instanceof Error ? error.message : String(error);
 			new Notice(`Failed to install ${manifestData.name}: ${message}`, 5000);
 			return;
-		}
-
-		this.plugin.settings.unofficialPluginRepos[manifestData.id] = repository;
-		let settingsError: unknown;
-		try {
-			await this.plugin.installedUpdate();
-		} catch (error: unknown) {
-			settingsError = error;
-			console.error('Plugin installed, but Quick Plugin Switcher could not save its plugin list:', error);
 		}
 
 		this.close();
@@ -304,15 +300,7 @@ export class AddGitHubPluginModal extends Modal {
 		} catch (error: unknown) {
 			console.error('Failed to refresh the installed-plugins window:', error);
 		}
-
-		if (settingsError) {
-			new Notice(
-				`${manifestData.name} installed, but Quick Plugin Switcher could not save its updated list.`,
-				5000
-			);
-		} else {
-			new Notice(`${manifestData.name} installed from GitHub.`, 3500);
-		}
+		new Notice(`${manifestData.name} installed from GitHub.`, 3500);
 	}
 
 	onClose(): void {
@@ -495,21 +483,30 @@ export class ReadMeModal extends Modal {
 				.setButtonText('Install')
 				.setCta()
 				.onClick(async () => {
-					const manifest = await getManifest(this.modal, id);
-					if (!manifest) {
-						new Notice(`Manifest ${id} not found`, 2500);
+					const manifestResult = await getManifestResult(this.modal, id);
+					if (manifestResult.kind !== 'success') {
+						new Notice(formatManifestFetchFailure(manifestResult, id), 4000);
 						return;
 					}
-					const lastVersion = manifest.version;
-					await this.app.plugins.installPlugin(
-						pluginItem.repo,
-						lastVersion ?? '',
-						manifest
-					);
-					new Notice(`${pluginItem.name} installed`, 2500);
-					await this.onOpen();
-					// refresh the modal buttons to reflect the new state
-					await reOpenModal(this.modal);
+					try {
+						const installed = await installPluginFromRepository(
+							this.modal,
+							pluginItem.repo,
+							manifestResult.data,
+							'community'
+						);
+						if (!installed) {
+							new Notice(`${pluginItem.name} is already installed.`, 2500);
+							return;
+						}
+						new Notice(`${pluginItem.name} installed`, 2500);
+						await this.onOpen();
+						// refresh the modal buttons to reflect the new state
+						await reOpenModal(this.modal);
+					} catch (error: unknown) {
+						const message = error instanceof Error ? error.message : String(error);
+						new Notice(`Failed to install ${pluginItem.name}: ${message}`, 5000);
+					}
 				});
 		} else {
 			// installed but disabled: only show Enable
@@ -559,7 +556,7 @@ export class ReadMeModal extends Modal {
 				.setDisabled(isQPS)
 				.onClick(async () => {
 					try {
-						await this.modal.app.plugins.uninstallPlugin(pluginItem.id);
+						await uninstallPluginAndClearSource(this.modal, pluginItem.id);
 						await this.onOpen();
 						new Notice(`${pluginItem.name} uninstalled`, 2500);
 						await reOpenModal(this.modal);

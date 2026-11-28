@@ -1,11 +1,17 @@
 import { DropdownComponent, Menu, Notice, Platform, setTooltip } from 'obsidian';
-import { CPModal, getManifest } from './community-plugins_modal.ts';
+import {
+	CPModal,
+	formatManifestFetchFailure,
+	getManifestResult
+} from './community-plugins_modal.ts';
 import { QPSModal } from './main_modal.ts';
 import {
 	createInput,
 	reOpenModal,
 	conditionalEnable,
-	isInstalled
+	installPluginFromRepository,
+	isInstalled,
+	uninstallPluginAndClearSource
 } from './modal_utils.ts';
 import { Filters, Groups, CommFilters, GroupsComm } from './types/variables.ts';
 import { removeItem, withHint } from './utils.ts';
@@ -261,7 +267,7 @@ async function uninstallAllPluginsInGroup(
 	for (const id of inGroup) {
 		if (!isInstalled(modal.app, id)) continue;
 		try {
-			await modal.app.plugins.uninstallPlugin(id);
+			await uninstallPluginAndClearSource(modal, id);
 			new Notice(`${commPlugins[id].name} uninstalled`, 5000);
 		} catch (error: unknown) {
 			const message = error instanceof Error ? error.message : String(error);
@@ -284,10 +290,27 @@ export async function installAllPluginsInGroup(
 			new Notice(`${commPlugins[id].name} already installed`, 5000);
 			continue;
 		}
-		const manifest = await getManifest(modal, id);
-		if (!manifest) continue;
-		const lastVersion = manifest.version;
-		await modal.app.plugins.installPlugin(commPlugins[id].repo, lastVersion, manifest);
+		const manifestResult = await getManifestResult(modal, id);
+		if (manifestResult.kind !== 'success') {
+			new Notice(formatManifestFetchFailure(manifestResult, id), 5000);
+			continue;
+		}
+		try {
+			const installed = await installPluginFromRepository(
+				modal,
+				commPlugins[id].repo,
+				manifestResult.data,
+				'community'
+			);
+			if (!installed) {
+				new Notice(`${commPlugins[id].name} already installed`, 5000);
+				continue;
+			}
+		} catch (error: unknown) {
+			const message = error instanceof Error ? error.message : String(error);
+			new Notice(`Failed to install ${commPlugins[id].name}: ${message}`, 5000);
+			continue;
+		}
 		if (enable) {
 			await modal.app.plugins.enablePluginAndSave(id);
 			new Notice(`${commPlugins[id].name} enabled`, 5000);
