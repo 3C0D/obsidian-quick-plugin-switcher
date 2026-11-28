@@ -2,8 +2,6 @@ import { TFolder, AbstractInputSuggest } from 'obsidian';
 
 /** Autocomplete suggester for vault folder paths, used in the notes folder setting. */
 export class FolderSuggest extends AbstractInputSuggest<TFolder> {
-	textInputEl: HTMLInputElement;
-
 	protected getSuggestions(query: string): TFolder[] | Promise<TFolder[]> {
 		const result: TFolder[] = [];
 		query = query.toLocaleLowerCase();
@@ -22,9 +20,8 @@ export class FolderSuggest extends AbstractInputSuggest<TFolder> {
 		el.createEl('span', { text: value.path });
 	}
 
-	selectSuggestion(value: TFolder): void {
-		this.textInputEl.value = value.path;
-		this.textInputEl.trigger('input');
+	selectSuggestion(value: TFolder, _evt: MouseEvent | KeyboardEvent): void {
+		this.setValue(value.path);
 		this.close();
 	}
 }

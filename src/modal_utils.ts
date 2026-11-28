@@ -1,6 +1,7 @@
 import type Plugin from './main.ts';
 import { QPSModal } from './main_modal.ts';
 import type { App } from 'obsidian';
+import type { HotkeysSettingTab } from 'obsidian-typings';
 import { Notice } from 'obsidian';
 import { confirm } from './secondary_modals.ts';
 import { CPModal } from './community-plugins_modal.ts';
@@ -262,7 +263,7 @@ export const showHotkeysFor = async function (
 	}
 	await modal.app.setting.open();
 	await modal.app.setting.openTabById('hotkeys');
-	const tab = modal.app.setting.activeTab as HotkeysTabLike | null;
+	const tab = modal.app.setting.activeTab as HotkeysSettingTab | null;
 	// Defensive guard: setting tab activation is async and can fail silently.
 	if (!tab) return;
 	let name = pluginItem.name;
