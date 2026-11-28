@@ -16,6 +16,7 @@ export const Filters: StringString = {
 
 export const CommFilters: StringString = {
 	all: 'all',
+	enabled: 'enabled',
 	notInstalled: 'notInstalled',
 	installed: 'installed',
 	byGroup: 'byGroup',
