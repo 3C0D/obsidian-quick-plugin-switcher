@@ -4,6 +4,7 @@ import { normalizePath, type App, type PluginManifest } from 'obsidian';
 export const MAX_RELEASE_ZIP_SIZE = 100 * 1024 * 1024;
 const MAX_UNCOMPRESSED_SIZE = 256 * 1024 * 1024;
 const MAX_ARCHIVE_ENTRIES = 10_000;
+const CORE_PLUGIN_FILES = ['main.js', 'manifest.json', 'styles.css'];
 
 export interface PluginArchiveFile {
 	relativePath: string;
@@ -17,6 +18,12 @@ interface ParsedArchiveEntry extends PluginArchiveFile {
 interface ArchiveManifestCandidate {
 	entry: ParsedArchiveEntry;
 	version: string;
+}
+
+interface PluginCoreFileBackup {
+	path: string;
+	existed: boolean;
+	data?: ArrayBuffer;
 }
 
 /** Normalizes a ZIP path and rejects absolute or parent-traversing paths. */
@@ -178,21 +185,7 @@ export function preparePluginReleaseArchive(
 	return files;
 }
 
-async function ensureDirectory(app: App, directory: string): Promise<void> {
-	const adapter = app.vault.adapter;
-	let current = '';
-	for (const segment of normalizePath(directory).split('/').filter(Boolean)) {
-		current = current ? `${current}/${segment}` : segment;
-		if (!(await adapter.exists(current))) await adapter.mkdir(current);
-	}
-}
-
-/** Extracts validated release files into the plugin directory and restores the release manifest. */
-export async function extractPluginReleaseArchive(
-	app: App,
-	manifest: PluginManifest,
-	files: PluginArchiveFile[]
-): Promise<void> {
+function getPluginFolder(app: App, manifest: PluginManifest): string {
 	const installedManifest = app.plugins.manifests[manifest.id];
 	const pluginFolder = normalizePath(
 		installedManifest?.dir ?? `${app.plugins.getPluginFolder()}/${manifest.id}`
@@ -205,25 +198,121 @@ export async function extractPluginReleaseArchive(
 	) {
 		throw new Error(`Could not determine a safe plugin folder for ${manifest.id}.`);
 	}
+	return pluginFolder;
+}
 
-	await ensureDirectory(app, pluginFolder);
-	for (const file of files) {
+async function ensureDirectory(app: App, directory: string): Promise<void> {
+	const adapter = app.vault.adapter;
+	let current = '';
+	for (const segment of normalizePath(directory).split('/').filter(Boolean)) {
+		current = current ? `${current}/${segment}` : segment;
+		if (!(await adapter.exists(current))) await adapter.mkdir(current);
+	}
+}
+
+async function backupCorePluginFiles(
+	app: App,
+	pluginFolder: string
+): Promise<PluginCoreFileBackup[]> {
+	const adapter = app.vault.adapter;
+	const backups: PluginCoreFileBackup[] = [];
+	for (const fileName of CORE_PLUGIN_FILES) {
+		const path = normalizePath(`${pluginFolder}/${fileName}`);
+		const existed = await adapter.exists(path);
+		backups.push({
+			path,
+			existed,
+			...(existed ? { data: await adapter.readBinary(path) } : {})
+		});
+	}
+	return backups;
+}
+
+async function restoreCorePluginFiles(
+	app: App,
+	backups: PluginCoreFileBackup[]
+): Promise<string[]> {
+	const adapter = app.vault.adapter;
+	const errors: string[] = [];
+	for (const backup of backups) {
+		try {
+			if (backup.existed && backup.data) {
+				await adapter.writeBinary(backup.path, backup.data);
+			} else if (await adapter.exists(backup.path)) {
+				await adapter.remove(backup.path);
+			}
+		} catch (error: unknown) {
+			const message = error instanceof Error ? error.message : String(error);
+			errors.push(`${backup.path}: ${message}`);
+		}
+	}
+	return errors;
+}
+
+/** Extracts validated release files into the plugin directory and restores the release manifest. */
+export async function extractPluginReleaseArchive(
+	app: App,
+	manifest: PluginManifest,
+	files: PluginArchiveFile[]
+): Promise<void> {
+	const adapter = app.vault.adapter;
+	const pluginFolder = getPluginFolder(app, manifest);
+	const pluginFolderExisted = await adapter.exists(pluginFolder);
+	const backups = pluginFolderExisted
+		? await backupCorePluginFiles(app, pluginFolder)
+		: [];
+	const destinations = files.map((file) => {
 		const relativePath = normalizeArchivePath(file.relativePath);
 		if (!relativePath) throw new Error(`Unsafe plugin archive path: ${file.relativePath}`);
 		const destination = normalizePath(`${pluginFolder}/${relativePath}`);
 		if (!destination.startsWith(`${pluginFolder}/`)) {
 			throw new Error(`Plugin archive path escapes its folder: ${file.relativePath}`);
 		}
+		return { file, destination };
+	});
 
-		const parentFolder = destination.slice(0, destination.lastIndexOf('/'));
-		await ensureDirectory(app, parentFolder);
-		const binary = new Uint8Array(file.data.byteLength);
-		binary.set(file.data);
-		await app.vault.adapter.writeBinary(destination, binary.buffer);
+	try {
+		await ensureDirectory(app, pluginFolder);
+		for (const { file, destination } of destinations) {
+			const parentFolder = destination.slice(0, destination.lastIndexOf('/'));
+			await ensureDirectory(app, parentFolder);
+			const binary = new Uint8Array(file.data.byteLength);
+			binary.set(file.data);
+			await adapter.writeBinary(destination, binary.buffer);
+		}
+
+		await adapter.write(
+			normalizePath(`${pluginFolder}/manifest.json`),
+			`${JSON.stringify(manifest, null, 2)}\n`
+		);
+	} catch (error: unknown) {
+		const message = error instanceof Error ? error.message : String(error);
+		if (pluginFolderExisted) {
+			const rollbackErrors = await restoreCorePluginFiles(app, backups);
+			if (rollbackErrors.length > 0) {
+				throw new Error(
+					`${message} The previous plugin files could not be fully restored: ${rollbackErrors.join('; ')}`
+				);
+			}
+		} else {
+			try {
+				if (await adapter.exists(pluginFolder)) await adapter.rmdir(pluginFolder, true);
+			} catch (rollbackError: unknown) {
+				const rollbackMessage =
+					rollbackError instanceof Error ? rollbackError.message : String(rollbackError);
+				throw new Error(`${message} The partial plugin folder could not be removed: ${rollbackMessage}`);
+			}
+		}
+		throw error;
 	}
+}
 
-	await app.vault.adapter.write(
-		normalizePath(`${pluginFolder}/manifest.json`),
-		`${JSON.stringify(manifest, null, 2)}\n`
-	);
+/** Removes the folder created by a failed ZIP-only fresh install. */
+export async function removePluginFolderAfterFailedZipInstall(
+	app: App,
+	manifest: PluginManifest
+): Promise<void> {
+	const adapter = app.vault.adapter;
+	const pluginFolder = getPluginFolder(app, manifest);
+	if (await adapter.exists(pluginFolder)) await adapter.rmdir(pluginFolder, true);
 }

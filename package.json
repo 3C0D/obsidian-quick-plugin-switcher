@@ -18,6 +18,7 @@
     "h": "tsx scripts/help.ts",
     "lint": "eslint . --ext .ts",
     "lint:fix": "eslint . --ext .ts --fix",
+    "check:plugin-ids": "tsx scripts/check-community-plugin-ids.ts",
     "prettier": "prettier --check '**/*.{ts,json}'",
     "prettier:fix": "prettier --write '**/*.{ts,json}'"
   },
