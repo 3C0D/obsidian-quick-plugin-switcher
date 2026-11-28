@@ -291,25 +291,33 @@ export class CPModal extends Modal {
 		await this.drawItemsAsync(listItems, pluginStats, value);
 	}
 
-	/** Wraps search matches in <span class="highlighted"> for visual highlighting. */
-	highlightSpan(value: string, text: string): string {
-		if (value.trim() === '') return text;
+	/** Safely renders search highlights as text nodes instead of parsing plugin metadata as HTML. */
+	private appendHighlightedText(el: HTMLElement, value: string, text: string): void {
+		const matches =
+			value.trim() === '' ? [] : (prepareSimpleSearch(value)(text)?.matches ?? []);
+		if (!matches.length) {
+			el.appendChild(document.createTextNode(text));
+			return;
+		}
 
-		const search = prepareSimpleSearch(value)(text);
-		const matches = search?.matches || [];
-		if (!matches.length) return text;
-
-		let result = '';
 		let lastIndex = 0;
-
-		matches.forEach(([start, end]) => {
-			result += text.slice(lastIndex, start);
-			result += `<span class="highlighted">${text.slice(start, end)}</span>`;
-			lastIndex = end;
-		});
-		result += text.slice(lastIndex);
-
-		return result;
+		for (const [start, end] of matches) {
+			const matchStart = Math.max(lastIndex, Math.min(text.length, start));
+			const matchEnd = Math.max(matchStart, Math.min(text.length, end));
+			if (matchStart > lastIndex) {
+				el.appendChild(document.createTextNode(text.slice(lastIndex, matchStart)));
+			}
+			if (matchEnd > matchStart) {
+				el.createSpan({
+					cls: 'highlighted',
+					text: text.slice(matchStart, matchEnd)
+				});
+			}
+			lastIndex = matchEnd;
+		}
+		if (lastIndex < text.length) {
+			el.appendChild(document.createTextNode(text.slice(lastIndex)));
+		}
 	}
 
 	/**
@@ -379,20 +387,11 @@ export class CPModal extends Modal {
 				if (commPlugins[item].hasNote) {
 					notesButtonContainer.addClass('notes-button-background');
 				}
-				// highlight search results
-				const name = this.highlightSpan(value, commPlugins[item].name);
-				const author = `by ${this.highlightSpan(value, commPlugins[item].author)}`;
-				const desc = this.highlightSpan(value, commPlugins[item].description);
-
-				// community plugin name
+				// Render community metadata as text nodes; the registry is external input.
 				itemContainer.createDiv(
 					{ cls: 'qps-community-item-name' },
 					(el: HTMLElement) => {
-						const tempDiv = document.createElement('div');
-						tempDiv.innerHTML = name;
-						while (tempDiv.firstChild) {
-							el.appendChild(tempDiv.firstChild);
-						}
+						this.appendHighlightedText(el, value, commPlugins[item].name);
 						if (isInstalled(this.app, item)) {
 							el.createSpan({ cls: 'installed-span', text: 'installed' });
 						}
@@ -403,15 +402,11 @@ export class CPModal extends Modal {
 					}
 				);
 
-				//author
+				// Author
 				itemContainer.createDiv(
 					{ cls: 'qps-community-item-author' },
 					(el: HTMLElement) => {
-						const tempDiv = document.createElement('div');
-						tempDiv.innerHTML = author;
-						while (tempDiv.firstChild) {
-							el.appendChild(tempDiv.firstChild);
-						}
+						this.appendHighlightedText(el, value, `by ${commPlugins[item].author}`);
 					}
 				);
 
@@ -446,15 +441,11 @@ export class CPModal extends Modal {
 						: 'Updated: not available yet'
 				});
 
-				// desc
+				// Description
 				itemContainer.createDiv(
 					{ cls: 'qps-community-item-desc' },
 					(el: HTMLElement) => {
-						const tempDiv = document.createElement('div');
-						tempDiv.innerHTML = desc;
-						while (tempDiv.firstChild) {
-							el.appendChild(tempDiv.firstChild);
-						}
+						this.appendHighlightedText(el, value, commPlugins[item].description);
 					}
 				);
 
@@ -932,13 +923,13 @@ export async function updateNotes(plugin: QuickPluginSwitcher): Promise<void> {
 	const name = 'Community plugins notes';
 	const dir = plugin.settings.commPluginsNotesFolder;
 	const path = normalizePath(dir ? `${dir}/${name}.md` : `${name}.md`);
-	const note = this.app.vault.getAbstractFileByPath(path) as TFile;
+	const note = plugin.app.vault.getFileByPath(path);
 
 	const { commPlugins } = plugin.settings;
 
 	if (note) {
 		// The note file exists, we update the hasNote values according to the content
-		const content = await this.app.vault.read(note);
+		const content = await plugin.app.vault.read(note);
 		const h1Titles: string[] = content
 			.split('\n')
 			.filter((line: string) => line.startsWith('# '))

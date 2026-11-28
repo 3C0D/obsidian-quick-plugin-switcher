@@ -24,6 +24,10 @@ import { base64ToUint8Array, getSelectedContent, isEnabled } from './utils.ts';
 import { openGitHubRepo, getHkeyCondition } from './modal_components.ts';
 import { translation } from './translate.ts';
 
+interface GitHubFileResponse {
+	content: string;
+}
+
 /** Modal showing a short description of an installed plugin (name, version, author, description). */
 export class DescriptionModal extends Modal {
 	constructor(

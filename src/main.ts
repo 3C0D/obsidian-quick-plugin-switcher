@@ -10,6 +10,7 @@ import {
 	CommFilters,
 	DEFAULT_SETTINGS,
 	Filters,
+	SortBy,
 	TargetPlatform
 } from './types/variables.ts';
 import { focusSearchInput } from './modal_utils.ts';
@@ -22,10 +23,25 @@ export default class QuickPluginSwitcher extends Plugin {
 	lengthDisabled = 0;
 	lengthEnabled = 0;
 	reset = false;
+	private scheduledTimeouts = new Set<number>();
+	private unloading = false;
 
 	async onload(): Promise<void> {
+		this.unloading = false;
+		this.register(() => {
+			this.unloading = true;
+			for (const timeoutId of this.scheduledTimeouts) {
+				window.clearTimeout(timeoutId);
+			}
+			this.scheduledTimeouts.clear();
+		});
 		await this.loadSettings();
-		this.app.workspace.onLayoutReady(this.initializePlugin.bind(this));
+		this.app.workspace.onLayoutReady(() => {
+			if (this.unloading) return;
+			void this.initializePlugin().catch((error: unknown) => {
+				console.error('Quick Plugin Switcher failed to initialize:', error);
+			});
+		});
 		this.addSettingTab(new QPSSettingTab(this.app, this));
 		this.addCommands();
 	}
@@ -56,11 +72,7 @@ export default class QuickPluginSwitcher extends Plugin {
 	 * and keep our enabled state in sync for delayed or platform-dependent plugins.
 	 */
 	async setupPluginWrappers(): Promise<void> {
-		const { wrapper1, wrapper2 } = this.wrapDisableEnablePluginAndSave(
-			Object.keys(this.settings.installed),
-			async () => await this.saveSettings()
-		);
-
+		const { wrapper1, wrapper2 } = this.wrapDisableEnablePluginAndSave();
 		this.register(wrapper1);
 		this.register(wrapper2);
 	}
@@ -100,6 +112,19 @@ export default class QuickPluginSwitcher extends Plugin {
 		);
 	}
 
+	/** Run delayed tasks only while this plugin is loaded and report async failures. */
+	private scheduleTimeout(callback: () => Promise<void>, delayMs: number): void {
+		const timeoutId = window.setTimeout(() => {
+			this.scheduledTimeouts.delete(timeoutId);
+			if (this.unloading) return;
+
+			void callback().catch((error: unknown) => {
+				console.error('Quick Plugin Switcher scheduled task failed:', error);
+			});
+		}, delayMs);
+		this.scheduledTimeouts.add(timeoutId);
+	}
+
 	/**
 	 * At startup: re-registers commandified plugins, disables platform-mismatched plugins,
 	 * and schedules delayed plugins via setTimeout.
@@ -121,16 +146,28 @@ export default class QuickPluginSwitcher extends Plugin {
 			) {
 				if (this.isPlatformMismatch(pluginItem)) {
 					await this.app.plugins.disablePlugin(id);
-				} else {
-					if (pluginItem.delayed) {
-						const time = pluginItem.time * 1000 || 0;
-						setTimeout(
-							async () => await this.app.plugins.enablePlugin(id),
-							time
-						);
-					} else {
-						await this.app.plugins.enablePlugin(id);
+				} else if (pluginItem.delayed) {
+					// An installed plugin may already have been auto-loaded by Obsidian.
+					// Unload it without saving, then enable it after the configured delay.
+					if (this.app.plugins.getPlugin(id)) {
+						await this.app.plugins.disablePlugin(id);
 					}
+					const delay = Number.isFinite(pluginItem.time)
+						? Math.max(0, pluginItem.time * 1000)
+						: 0;
+					this.scheduleTimeout(async () => {
+						const currentItem = this.settings.installed[id];
+						if (
+							!currentItem?.enabled ||
+							this.isPlatformMismatch(currentItem) ||
+							this.app.plugins.getPlugin(id)
+						) {
+							return;
+						}
+						await this.app.plugins.enablePlugin(id);
+					}, delay);
+				} else {
+					await this.app.plugins.enablePlugin(id);
 				}
 			}
 
@@ -164,63 +201,56 @@ export default class QuickPluginSwitcher extends Plugin {
 		new QPSModal(this.app, this).open();
 		focusSearchInput(10);
 		await this.exeAfterDelay(this.pluginsCommInfo.bind(this));
-		setTimeout(async () => {
+		this.scheduleTimeout(async () => {
 			await updateNotes(this);
 		}, 700);
 	}
 
 	/**
-	 * Wraps disablePluginAndSave/enablePluginAndSave using monkey-around to intercept
-	 * calls made from Obsidian's UI and keep our internal enabled state in sync.
-	 * For delayed plugins, enablePluginAndSave is redirected to enablePlugin (no save)
-	 * so the delay logic is preserved.
+	 * Intercepts Obsidian's plugin manager methods to keep delayed-plugin state in sync.
+	 * Delayed plugins are deliberately enabled without saving Obsidian's plugin list;
+	 * QPS persists their desired state and restores them after the configured delay.
 	 */
-	wrapDisableEnablePluginAndSave(
-		stillInstalled: string[],
-		cb: () => Promise<void>
-	): { wrapper1: () => void; wrapper2: () => void } {
-		const installed = this.settings.installed || {};
-		const wrapper1 = around(this.app.plugins, {
+	wrapDisableEnablePluginAndSave(): {
+		wrapper1: () => void;
+		wrapper2: () => void;
+	} {
+		const plugin = this;
+		const manager = this.app.plugins;
+
+		const wrapper1 = around(manager, {
 			disablePluginAndSave(oldMethod) {
-				// Keep function keyword: monkey-around binds `this` to the patched plugins owner.
-				return async function (pluginId: string) {
-					if (stillInstalled.length) {
-						const id = stillInstalled.find(
-							(id) => id === pluginId && !isEnabled(this, pluginId)
-						);
-						if (
-							id &&
-							((installed[id].delayed && installed[id].time > 0) ||
-								installed[id].target === TargetPlatform.Mobile ||
-								installed[id].target === TargetPlatform.Desktop)
-						) {
-							installed[id].enabled = false;
-							cb();
-						}
+				return async function (this: typeof manager, pluginId: string) {
+					const result = await oldMethod.call(this, pluginId);
+					const pluginItem = plugin.settings.installed[pluginId];
+
+					if (
+						pluginItem &&
+						((pluginItem.delayed && pluginItem.time > 0) ||
+							plugin.isPlatformDependent(pluginItem))
+					) {
+						pluginItem.enabled = false;
+						await plugin.saveSettings();
 					}
-					return oldMethod.call(this, pluginId);
+
+					return result;
 				};
 			}
 		});
 
-		const wrapper2 = around(this.app.plugins, {
+		const wrapper2 = around(manager, {
 			enablePluginAndSave(oldMethod) {
-				// Keep function keyword: monkey-around binds `this` to the patched plugins owner.
-				return async function (pluginId: string) {
-					let altReturn = false;
-					if (stillInstalled.length) {
-						const id = stillInstalled.find(
-							(id) => id === pluginId && isEnabled(this, id)
-						);
-						if (id && installed[id].delayed && installed[id].time > 0) {
-							installed[id].enabled = true;
-							altReturn = true;
-							cb();
-						}
+				return async function (this: typeof manager, pluginId: string) {
+					const pluginItem = plugin.settings.installed[pluginId];
+
+					if (pluginItem?.delayed && pluginItem.time > 0) {
+						await manager.enablePlugin(pluginId);
+						pluginItem.enabled = true;
+						await plugin.saveSettings();
+						return;
 					}
-					if (altReturn)
-						return this.app.plugins.enablePlugin.call(this, pluginId);
-					return oldMethod.call(this, pluginId);
+
+				return oldMethod.call(this, pluginId);
 				};
 			}
 		});
@@ -267,6 +297,9 @@ export default class QuickPluginSwitcher extends Plugin {
 							// persisting a regular enable toggle from this reconciliation step.
 							await this.app.plugins.disablePluginAndSave(key);
 							await this.app.plugins.enablePlugin(key);
+							// The wrapper records explicit disables; restore the desired state
+							// after this reconciliation-only unload/reload cycle.
+							installed[key].enabled = true;
 						}
 					}
 				}
@@ -374,7 +407,43 @@ export default class QuickPluginSwitcher extends Plugin {
 	};
 
 	async loadSettings(): Promise<void> {
-		this.settings = { ...DEFAULT_SETTINGS, ...(await this.loadData()) };
+		const saved = (await this.loadData()) as Partial<QPSSettings> | null;
+		this.settings = {
+			...DEFAULT_SETTINGS,
+			installed: {},
+			wasEnabled: [],
+			groups: {},
+			pluginStats: {},
+			plugins: [],
+			commPlugins: {},
+			groupsComm: {},
+			...(saved ?? {})
+		};
+
+		// Repair invalid values from older settings files instead of leaving a filter
+		// selected that does not exist in the dropdown (older releases saved "All").
+		if (!Object.values(Filters).includes(this.settings.filters as string)) {
+			this.settings.filters = Filters.all;
+		}
+		if (!Object.values(CommFilters).includes(this.settings.filtersComm as string)) {
+			this.settings.filtersComm = CommFilters.all;
+		}
+		if (!Object.hasOwn(SortBy, this.settings.sortBy)) {
+			this.settings.sortBy = 'Downloads';
+		}
+
+		this.settings.numberOfGroups = this.normalizeGroupCount(
+			this.settings.numberOfGroups
+		);
+		this.settings.numberOfGroupsComm = this.normalizeGroupCount(
+			this.settings.numberOfGroupsComm
+		);
+	}
+
+	private normalizeGroupCount(value: number): number {
+		return Number.isInteger(value)
+			? Math.min(6, Math.max(1, value))
+			: DEFAULT_SETTINGS.numberOfGroups;
 	}
 
 	async onExternalSettingsChange(): Promise<void> {

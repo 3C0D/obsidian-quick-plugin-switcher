@@ -1,6 +1,21 @@
 import type { App } from 'obsidian';
 import { Notice, Modal } from 'obsidian';
 
+interface TranslatePluginSettings {
+	target_language_preference?: string;
+	last_used_target_languages?: string[];
+	default_target_language?: string;
+}
+
+interface TranslatePluginApi {
+	current_language?: string;
+	translator?: {
+		valid?: boolean;
+		translate(text: string, from: string, to: string): Promise<unknown>;
+	};
+	loadData(): Promise<TranslatePluginSettings>;
+}
+
 /**
  * Retrieves the optional obsidian-translate plugin API from Obsidian's dynamic plugin registry.
  * The cast is centralized here so the rest of the file stays type-safe.
@@ -32,14 +47,14 @@ async function translate(app: App, text: string, from: string): Promise<unknown>
 		new Notice('translator not valid. check your settings', 4000);
 		return;
 	}
-	const loaded_settings = await plugin.loadData();
+	const loadedSettings = await plugin.loadData();
 
-	if (loaded_settings.target_language_preference === 'last') {
-		to = loaded_settings.last_used_target_languages[0];
-	} else if (loaded_settings.target_language_preference === 'specific') {
-		to = loaded_settings.default_target_language;
-	} else if (loaded_settings.target_language_preference === 'display') {
-		to = plugin.current_language ?? loaded_settings.default_target_language;
+	if (loadedSettings.target_language_preference === 'last') {
+		to = loadedSettings.last_used_target_languages?.[0] ?? '';
+	} else if (loadedSettings.target_language_preference === 'specific') {
+		to = loadedSettings.default_target_language ?? '';
+	} else if (loadedSettings.target_language_preference === 'display') {
+		to = plugin.current_language ?? loadedSettings.default_target_language ?? '';
 	}
 
 	const translator = plugin.translator;

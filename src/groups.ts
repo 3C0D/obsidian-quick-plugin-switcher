@@ -143,19 +143,18 @@ const groupMenuQPS = (
 			.setTitle('Enable all plugins in group')
 			.setDisabled(!inGroup.length || !toEnable.length)
 			.onClick(async () => {
-				if (toEnable) {
-					await Promise.all(
-						toEnable.map(async (id) => {
-							conditionalEnable(modal, id);
-							installed[id].enabled = true;
-							modal.plugin.saveSettings();
-						})
-					);
+				if (!toEnable.length) return;
 
-					plugin.getLength();
-					new Notice('All plugins enabled.', 2500);
-					await reOpenModal(modal);
-				}
+				await Promise.all(
+					toEnable.map(async (id) => {
+						await conditionalEnable(modal, id);
+						installed[id].enabled = true;
+					})
+				);
+
+				plugin.getLength();
+				new Notice('All plugins enabled.', 2500);
+				await reOpenModal(modal);
 			})
 	);
 
@@ -165,18 +164,18 @@ const groupMenuQPS = (
 			.setTitle('Disable all plugins in group')
 			.setDisabled(!inGroup.length || !toDisable.length)
 			.onClick(async () => {
-				if (toDisable) {
-					await Promise.all(
-						toDisable.map(async (id) => {
-							modal.app.plugins.disablePluginAndSave(id);
-							installed[id].enabled = false;
-						})
-					);
+				if (!toDisable.length) return;
 
-					plugin.getLength();
-					new Notice('All plugins disabled.', 2500);
-					await reOpenModal(modal);
-				}
+				await Promise.all(
+					toDisable.map(async (id) => {
+						await modal.app.plugins.disablePluginAndSave(id);
+						installed[id].enabled = false;
+					})
+				);
+
+				plugin.getLength();
+				new Notice('All plugins disabled.', 2500);
+				await reOpenModal(modal);
 			})
 	);
 	menu.addSeparator();
@@ -257,7 +256,7 @@ async function uninstallAllPluginsInGroup(
 	for (const id of inGroup) {
 		if (!isInstalled(modal.app, id)) continue;
 		try {
-			await this.app.plugins.uninstallPlugin(id);
+			await modal.app.plugins.uninstallPlugin(id);
 			new Notice(`${commPlugins[id].name} uninstalled`, 5000);
 		} catch (error: unknown) {
 			const message = error instanceof Error ? error.message : String(error);
@@ -283,7 +282,7 @@ export async function installAllPluginsInGroup(
 		const manifest = await getManifest(modal, id);
 		if (!manifest) continue;
 		const lastVersion = manifest.version;
-		await this.app.plugins.installPlugin(commPlugins[id].repo, lastVersion, manifest);
+		await modal.app.plugins.installPlugin(commPlugins[id].repo, lastVersion, manifest);
 		if (enable) {
 			await modal.app.plugins.enablePluginAndSave(id);
 			new Notice(`${commPlugins[id].name} enabled`, 5000);

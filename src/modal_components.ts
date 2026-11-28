@@ -1015,7 +1015,7 @@ export function contextMenuCPM(
 					return;
 				}
 				const lastVersion = manifest.version;
-				await this.app.plugins.installPlugin(
+				await modal.app.plugins.installPlugin(
 					matchingItem.repo,
 					lastVersion,
 					manifest
@@ -1045,7 +1045,7 @@ export function contextMenuCPM(
 			.setIcon('log-out')
 			.onClick(async () => {
 				try {
-					await this.app.plugins.uninstallPlugin(id);
+					await modal.app.plugins.uninstallPlugin(id);
 					new Notice(`${matchingItem.name} uninstalled`, 2500);
 					await reOpenModal(modal);
 				} catch (error: unknown) {
@@ -1058,7 +1058,7 @@ export function contextMenuCPM(
 				}
 			});
 	});
-	if (this.app.isMobile) {
+	if (modal.app.isMobile) {
 		menu.addSeparator();
 		menu.addItem((item) => {
 			item.setTitle('Plugin github')
@@ -1104,7 +1104,7 @@ async function contextMenuQPS(
 	const { plugin } = modal;
 	const menu = new Menu();
 
-	if (!this.app.isMobile) {
+	if (!modal.app.isMobile) {
 		menu.addItem((item) =>
 			item
 				.setTitle('Plugin folder (f)')
@@ -1114,7 +1114,7 @@ async function contextMenuQPS(
 				})
 		);
 	}
-	if (!this.app.isMobile) {
+	if (!modal.app.isMobile) {
 		menu.addItem(async (item) => {
 			item.setTitle('Plugin features').setIcon('package-plus');
 			const submenu = (item as MenuItem).setSubmenu() as Menu;
@@ -1166,7 +1166,7 @@ async function contextMenuQPS(
 									Platform.isDesktop) ||
 								(target === TargetPlatform.Desktop && Platform.isMobile)
 							) {
-								await this.app.plugins.disablePluginAndSave(
+								await modal.app.plugins.disablePluginAndSave(
 									matchingItem.id
 								);
 							} else if (
@@ -1181,7 +1181,7 @@ async function contextMenuQPS(
 								target === TargetPlatform.Both &&
 								!matchingItem.delayed
 							) {
-								await this.app.plugins.enablePluginAndSave(
+								await modal.app.plugins.enablePluginAndSave(
 									matchingItem.id
 								);
 							}
@@ -1226,7 +1226,7 @@ async function contextMenuQPS(
 				.setIcon('log-out')
 				.onClick(async () => {
 					try {
-						await this.app.plugins.uninstallPlugin(matchingItem.id);
+						await modal.app.plugins.uninstallPlugin(matchingItem.id);
 						new Notice(`${matchingItem.name} uninstalled`, 2500);
 						await modal.plugin.installedUpdate();
 						await reOpenModal(modal);
@@ -1269,7 +1269,7 @@ async function contextMenuQPS(
 
 	if (matchingItem.id !== 'quick-plugin-switcher') {
 		menu.addSeparator();
-		if (!this.app.isMobile) {
+		if (!modal.app.isMobile) {
 			menu.addItem((item) => {
 				item.setTitle('Add to group').setIcon('user');
 				const submenu = (item as MenuItem).setSubmenu() as Menu;
@@ -1279,7 +1279,7 @@ async function contextMenuQPS(
 			addToGroupSubMenu(menu, matchingItem, modal, true);
 		}
 
-		if (!this.app.isMobile) {
+		if (!modal.app.isMobile) {
 			menu.addItem((item) => {
 				item.setTitle('Remove from group').setIcon('user-minus');
 				const submenu = (item as MenuItem).setSubmenu() as Menu;
