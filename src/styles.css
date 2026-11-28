@@ -473,6 +473,14 @@
 
 /* read me modal ------- end --------*/
 
+.qps-advanced-install-warning {
+  padding: var(--size-4-2) var(--size-4-3);
+  color: var(--text-warning, #e0a22b);
+  background-color: rgba(224, 162, 43, 0.12);
+  border-left: 3px solid var(--text-warning, #e0a22b);
+  border-radius: var(--radius-s);
+}
+
 .highlighted {
   background-color: #ffa6005f;
 }

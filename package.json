@@ -40,6 +40,7 @@
     "esbuild": "latest",
     "eslint": "latest",
     "eslint-import-resolver-typescript": "latest",
+    "fflate": "^0.8.2",
     "fs-extra": "^11.2.0",
     "jiti": "latest",
     "json-stringify-pretty-compact": "^4.0.0",
