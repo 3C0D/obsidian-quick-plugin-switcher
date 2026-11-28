@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {
   runPluginBatch,
   runPluginRestoreBatch,
+  withPluginBatchLock,
   type PluginBatchOptions
 } from '../src/plugin_batch.ts';
 
@@ -123,6 +124,38 @@ try {
   assert.equal(enableCalls, 0, 'already-enabled plugins must not be enabled again');
   assert.deepEqual(deduplicatedResult.skipped, ['plugin']);
   assert.ok(errors.some((entry) => String(entry[0]).includes('broken')));
+  const owner = {};
+  let releaseFirstOperation!: () => void;
+  const lockOrder: string[] = [];
+  const firstLockResult = withPluginBatchLock(owner, async () => {
+    lockOrder.push('first:start');
+    await new Promise<void>((resolve) => {
+      releaseFirstOperation = resolve;
+    });
+    lockOrder.push('first:end');
+  });
+  assert.deepEqual(lockOrder, ['first:start']);
+  const secondLockResult = await withPluginBatchLock(owner, async () => {
+    lockOrder.push('second');
+  });
+  assert.equal(secondLockResult, false, 'overlapping bulk operations must be ignored');
+  releaseFirstOperation();
+  assert.equal(await firstLockResult, true);
+  assert.deepEqual(lockOrder, ['first:start', 'first:end']);
+
+  let lockReleasedAfterFailure = false;
+  await assert.rejects(
+    withPluginBatchLock(owner, async () => {
+      throw new Error('unexpected batch failure');
+    })
+  );
+  assert.equal(
+    await withPluginBatchLock(owner, async () => {
+      lockReleasedAfterFailure = true;
+    }),
+    true
+  );
+  assert.equal(lockReleasedAfterFailure, true);
 } finally {
   console.error = originalConsoleError;
 }

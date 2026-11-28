@@ -19,6 +19,7 @@ import {
 import { Filters, Groups, CommFilters, GroupsComm } from './types/variables.ts';
 import { isEnabled, removeItem, withHint } from './utils.ts';
 import { createClearGroupsMenuItem, hideOnCLick } from './modal_components.ts';
+import { withPluginBatchLock } from './plugin_batch.ts';
 import type { PluginBatchResult } from './plugin_batch.ts';
 
 const emptyPluginBatchResult = (): PluginBatchResult => ({
@@ -164,31 +165,34 @@ const groupMenuQPS = (
 			.setTitle('Enable all plugins in group')
 			.setDisabled(!inGroup.length || !hasDisabledPlugins)
 			.onClick(async () => {
-				let result = emptyPluginBatchResult();
-				try {
-					result = await runPluginBatchForModal(modal, inGroup, true, (id) =>
-						conditionalEnable(modal, id)
-					);
-				} catch (error: unknown) {
-					const message = error instanceof Error ? error.message : String(error);
-					console.error(`Enable group ${groupNumber} failed unexpectedly:`, error);
-					result.failed.push({
-						id: 'batch',
-						name: `Group ${groupNumber}`,
-						message
-					});
-				} finally {
-					for (const id of inGroup) {
-						if (installed[id]) installed[id].groupInfo.groupWasEnabled = false;
+				menu.hide();
+				await withPluginBatchLock(plugin, async () => {
+					let result = emptyPluginBatchResult();
+					try {
+						result = await runPluginBatchForModal(modal, inGroup, true, (id) =>
+							conditionalEnable(modal, id)
+						);
+					} catch (error: unknown) {
+						const message = error instanceof Error ? error.message : String(error);
+						console.error(`Enable group ${groupNumber} failed unexpectedly:`, error);
+						result.failed.push({
+							id: 'batch',
+							name: `Group ${groupNumber}`,
+							message
+						});
+					} finally {
+						for (const id of inGroup) {
+							if (installed[id]) installed[id].groupInfo.groupWasEnabled = false;
+						}
+						await finishPluginBatch(modal, () => reOpenModal(modal, false, false));
 					}
-					await finishPluginBatch(modal, () => reOpenModal(modal, false, false));
-				}
-				showPluginBatchNotice(
-					result,
-					'Re-enabled',
-					'All plugins enabled.',
-					result.succeeded.length
-				);
+					showPluginBatchNotice(
+						result,
+						'Re-enabled',
+						'All plugins enabled.',
+						result.succeeded.length
+					);
+				});
 			})
 	);
 
@@ -198,31 +202,34 @@ const groupMenuQPS = (
 			.setTitle('Disable all plugins in group')
 			.setDisabled(!inGroup.length || !hasEnabledPlugins)
 			.onClick(async () => {
-				let result = emptyPluginBatchResult();
-				try {
-					result = await runPluginBatchForModal(modal, inGroup, false);
-				} catch (error: unknown) {
-					const message = error instanceof Error ? error.message : String(error);
-					console.error(`Disable group ${groupNumber} failed unexpectedly:`, error);
-					result.failed.push({
-						id: 'batch',
-						name: `Group ${groupNumber}`,
-						message
-					});
-				} finally {
-					for (const id of inGroup) {
-						if (installed[id]) {
-							installed[id].groupInfo.groupWasEnabled = result.succeeded.includes(id);
+				menu.hide();
+				await withPluginBatchLock(plugin, async () => {
+					let result = emptyPluginBatchResult();
+					try {
+						result = await runPluginBatchForModal(modal, inGroup, false);
+					} catch (error: unknown) {
+						const message = error instanceof Error ? error.message : String(error);
+						console.error(`Disable group ${groupNumber} failed unexpectedly:`, error);
+						result.failed.push({
+							id: 'batch',
+							name: `Group ${groupNumber}`,
+							message
+						});
+					} finally {
+						for (const id of inGroup) {
+							if (installed[id]) {
+								installed[id].groupInfo.groupWasEnabled = result.succeeded.includes(id);
+							}
 						}
+						await finishPluginBatch(modal, () => reOpenModal(modal, false, false));
 					}
-					await finishPluginBatch(modal, () => reOpenModal(modal, false, false));
-				}
-				showPluginBatchNotice(
-					result,
-					'Disabled',
-					'All plugins disabled.',
-					result.succeeded.length
-				);
+					showPluginBatchNotice(
+						result,
+						'Disabled',
+						'All plugins disabled.',
+						result.succeeded.length
+					);
+				});
 			})
 	);
 	menu.addSeparator();
