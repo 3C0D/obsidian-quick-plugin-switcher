@@ -1,5 +1,6 @@
 import { QPSModal } from './main_modal.ts';
 import {
+	AddGitHubPluginModal,
 	DescriptionModal,
 	PluginCommandAddedModal,
 	PluginCommandsModal,
@@ -30,7 +31,8 @@ import {
 	getElementFromMousePosition,
 	createInput,
 	focusSearchInput,
-	delayedReEnable
+	delayedReEnable,
+	isUnofficialPlugin
 } from './modal_utils.ts';
 import { getSelectedContent, hasKeyStartingWith, isEnabled, withHint } from './utils.ts';
 import {
@@ -590,6 +592,10 @@ export const itemToggleClass = (
 	if (pluginItem.id === 'quick-plugin-switcher') {
 		itemContainer.toggleClass('qps-quick-plugin-switcher', true);
 	}
+	itemContainer.toggleClass(
+		'qps-unofficial-plugin',
+		isUnofficialPlugin(modal.app, pluginItem, settings)
+	);
 	if (pluginItem.isDesktopOnly === true) {
 		itemContainer.addClass('qps-desktop-only');
 	}
@@ -739,7 +745,7 @@ export const searchDivButtons = (modal: QPSModal, contentEl: HTMLElement): void 
 			cls: 'qps-toggle-plugins'
 		},
 		(el) => {
-			pluginCommandsButton(modal, el);
+			pluginActionsButton(modal, el);
 			powerButton(modal, el);
 			commButton(modal, el);
 			Check4UpdatesButton(modal, el);
@@ -747,12 +753,35 @@ export const searchDivButtons = (modal: QPSModal, contentEl: HTMLElement): void 
 	);
 };
 
-/** Opens the modal for managing commands added to the command palette. */
-export const pluginCommandsButton = (modal: QPSModal, el: HTMLSpanElement): void => {
+/** Opens the menu of additional actions for installed plugins. */
+export const pluginActionsButton = (modal: QPSModal, el: HTMLSpanElement): void => {
 	new ButtonComponent(el)
 		.setButtonText('⋮')
-		.setTooltip('Manage plugin commands')
-		.onClick(() => new PluginCommandsModal(modal.app, modal.plugin).open());
+		.setTooltip('More plugin actions')
+		.onClick((event: MouseEvent) => {
+			const menu = new Menu();
+			menu.addItem((item) =>
+				item
+					.setTitle('Manage plugin commands')
+					.setIcon('list')
+					.onClick(() =>
+						new PluginCommandsModal(modal.app, modal.plugin).open()
+					)
+			);
+			menu.addItem((item) =>
+				item
+					.setTitle('Add plugin from GitHub')
+					.setIcon('github')
+					.onClick(() =>
+						new AddGitHubPluginModal(
+							modal.app,
+							modal.plugin,
+							() => reOpenModal(modal, false, false)
+						).open()
+					)
+			);
+			menu.showAtMouseEvent(event);
+		});
 };
 
 export const searchCommDivButton = (modal: CPModal, contentEl: HTMLElement): void => {
@@ -1498,17 +1527,21 @@ export async function updatePlugin(
 		if (isDevPath) return; // file exists, return early
 	}
 
+	const repo = commPlugins[id]?.repo ?? modal.plugin.settings.unofficialPluginRepos[id];
+	if (!repo) {
+		new Notice('Not a published plugin', 2500);
+		return;
+	}
 	const manifest = await getManifest(modal, id);
-	if (!manifest) return;
+	if (!manifest) {
+		new Notice(`No manifest in ${repo}`, 3500);
+		return;
+	}
 	console.log('manifest', manifest);
 	const hasRelease = await getReleaseVersion(modal, id, manifest);
 	const lastVersion = manifest.version;
 
-	if (!(id in commPlugins)) {
-		new Notice(`Not a published plugin`, 2500);
-	} else if (!manifest) {
-		new Notice(`No manifest in ${commPlugins[id].repo}`, 3500);
-	} else if (!hasRelease) {
+	if (!hasRelease) {
 		new Notice(
 			`can't update, version ${manifest.version} in repo has not been released!`
 		);
@@ -1516,11 +1549,7 @@ export async function updatePlugin(
 		new Notice(`Already last version ${lastVersion}`, 2500);
 	} else {
 		try {
-			await modal.app.plugins.installPlugin(
-				commPlugins[id!].repo,
-				lastVersion,
-				manifest
-			);
+			await modal.app.plugins.installPlugin(repo, lastVersion, manifest);
 			new Notice(`version ${version} updated to ${lastVersion}`, 2500);
 			matchingItem.version = lastVersion;
 			await modal.plugin.installedUpdate();

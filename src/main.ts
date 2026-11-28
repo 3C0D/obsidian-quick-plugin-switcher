@@ -66,6 +66,7 @@ export default class QuickPluginSwitcher extends Plugin {
 				if (installed[pluginId].commandified) {
 					await removeCommandFromPlugin(this, installed[pluginId]);
 				}
+				delete this.settings.unofficialPluginRepos[pluginId];
 				delete installed[pluginId];
 			}
 		}
@@ -280,6 +281,7 @@ export default class QuickPluginSwitcher extends Plugin {
 				if (installed[id].commandified) {
 					await removeCommandFromPlugin(this, installed[id]);
 				}
+				delete this.settings.unofficialPluginRepos[id];
 				delete installed[id];
 			}
 		}
@@ -441,9 +443,11 @@ export default class QuickPluginSwitcher extends Plugin {
 			pluginStats: {},
 			plugins: [],
 			commPlugins: {},
+			unofficialPluginRepos: {},
 			groupsComm: {},
 			...(saved ?? {})
 		};
+		this.settings.unofficialPluginRepos ??= {};
 
 		// Repair invalid values from older settings files instead of leaving a filter
 		// selected that does not exist in the dropdown (older releases saved "All").

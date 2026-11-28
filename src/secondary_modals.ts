@@ -1,4 +1,4 @@
-import type { App } from 'obsidian';
+import type { App, PluginManifest } from 'obsidian';
 import {
 	ButtonComponent,
 	Component,
@@ -12,10 +12,11 @@ import {
 } from 'obsidian';
 import type QuickPluginSwitcher from './main.ts';
 import type { CPModal } from './community-plugins_modal.ts';
-import { getManifest, getReadMe, handleNote } from './community-plugins_modal.ts';
+import { fetchData, getManifest, getReadMe, handleNote } from './community-plugins_modal.ts';
 import {
 	isInstalled,
 	modifyGitHubLinks,
+	normalizeGitHubRepository,
 	openPluginSettings,
 	reOpenModal,
 	showHotkeysFor
@@ -31,6 +32,22 @@ import { translation } from './translate.ts';
 
 interface GitHubFileResponse {
 	content: string;
+}
+
+function isPluginManifest(value: unknown): value is PluginManifest {
+	if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
+	const manifest = value as Record<string, unknown>;
+	return (
+		typeof manifest.id === 'string' &&
+		/^[A-Za-z0-9_.-]+$/.test(manifest.id) &&
+		typeof manifest.name === 'string' &&
+		manifest.name.trim().length > 0 &&
+		typeof manifest.author === 'string' &&
+		typeof manifest.version === 'string' &&
+		manifest.version.trim().length > 0 &&
+		typeof manifest.minAppVersion === 'string' &&
+		typeof manifest.description === 'string'
+	);
 }
 
 /** Modal showing a short description of an installed plugin (name, version, author, description). */
@@ -155,6 +172,146 @@ export class PluginCommandsModal extends Modal {
 							}
 						})
 				);
+		}
+	}
+
+	onClose(): void {
+		this.contentEl.empty();
+	}
+}
+
+/** Installs a plugin from a public GitHub repository that is not in the community catalog. */
+export class AddGitHubPluginModal extends Modal {
+	constructor(
+		app: App,
+		public plugin: QuickPluginSwitcher,
+		public onInstalled?: () => Promise<void>
+	) {
+		super(app);
+	}
+
+	onOpen(): void {
+		this.setTitle('Add plugin from GitHub');
+		const { contentEl } = this;
+		contentEl.empty();
+		contentEl.createEl('p', {
+			text: 'Install a plugin from a public GitHub repository, even if it is not listed in Obsidian Community Plugins. QPS will keep the repository for update checks.'
+		});
+		contentEl.createEl('p', {
+			text: 'Enter a repository URL, or provide the GitHub publisher and repository name.'
+		});
+
+		let repositoryAddress = '';
+		let publisher = '';
+		let pluginName = '';
+
+		new Setting(contentEl)
+			.setName('Repository URL')
+			.setDesc('For example: https://github.com/publisher/plugin')
+			.addText((text) => {
+				text.setPlaceholder('https://github.com/owner/repository or owner/repository');
+				text.onChange((value) => (repositoryAddress = value));
+			});
+
+		contentEl.createEl('p', { text: 'Or enter these separately:' });
+		new Setting(contentEl)
+			.setName('Publisher / GitHub owner')
+			.addText((text) => {
+				text.setPlaceholder('GitHub username or organization');
+				text.onChange((value) => (publisher = value));
+			});
+		new Setting(contentEl)
+			.setName('Plugin name / repository')
+			.setDesc('Use the repository name from GitHub.')
+			.addText((text) => {
+				text.setPlaceholder('repository-name');
+				text.onChange((value) => (pluginName = value));
+			});
+
+		contentEl.createEl('p', {
+			text: 'Only install plugins from sources you trust.'
+		});
+		new Setting(contentEl).addButton((button) => {
+			button
+				.setButtonText('Install plugin')
+				.setCta()
+				.onClick(async () => {
+					button.setDisabled(true).setButtonText('Installing…');
+					try {
+						await this.installFromRepository(
+							repositoryAddress,
+							publisher,
+							pluginName
+						);
+					} finally {
+						button.setDisabled(false).setButtonText('Install plugin');
+					}
+				});
+		});
+	}
+
+	private async installFromRepository(
+		repositoryAddress: string,
+		publisher: string,
+		pluginName: string
+	): Promise<void> {
+		const repository = normalizeGitHubRepository(
+			repositoryAddress.trim() || `${publisher.trim()}/${pluginName.trim()}`
+		);
+		if (!repository) {
+			new Notice('Enter a GitHub repository URL, or both a publisher and repository name.', 4000);
+			return;
+		}
+
+		const manifestData = await fetchData(
+			`https://raw.githubusercontent.com/${repository}/HEAD/manifest.json`,
+			`Error fetching plugin manifest from ${repository}:`
+		);
+		if (!isPluginManifest(manifestData)) {
+			new Notice(`No valid Obsidian manifest.json found in ${repository}.`, 5000);
+			return;
+		}
+
+		if (this.app.plugins.manifests[manifestData.id]) {
+			new Notice(`${manifestData.name} is already installed.`, 3500);
+			return;
+		}
+
+		try {
+			await this.app.plugins.installPlugin(
+				repository,
+				manifestData.version,
+				manifestData
+			);
+		} catch (error: unknown) {
+			const message = error instanceof Error ? error.message : String(error);
+			new Notice(`Failed to install ${manifestData.name}: ${message}`, 5000);
+			return;
+		}
+
+		this.plugin.settings.unofficialPluginRepos[manifestData.id] = repository;
+		let settingsError: unknown;
+		try {
+			await this.plugin.installedUpdate();
+		} catch (error: unknown) {
+			settingsError = error;
+			console.error('Plugin installed, but Quick Plugin Switcher could not save its plugin list:', error);
+		}
+
+		this.close();
+		try {
+			await this.onInstalled?.();
+		} catch (error: unknown) {
+			console.error('Failed to refresh the installed-plugins window:', error);
+		}
+
+		if (settingsError) {
+			new Notice(
+				`${manifestData.name} installed, but Quick Plugin Switcher could not save its updated list.`,
+				5000
+			);
+		} else {
+			new Notice(`${manifestData.name} installed from GitHub.`, 3500);
 		}
 	}
 

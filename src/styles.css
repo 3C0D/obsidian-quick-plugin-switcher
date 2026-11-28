@@ -27,6 +27,16 @@
   position: relative;
 }
 
+.qps-item-line.qps-unofficial-plugin {
+  border-left: 3px solid rgba(190, 142, 63, 0.82);
+  border-radius: var(--radius-s);
+  background-color: rgba(190, 142, 63, 0.1);
+}
+
+.qps-unofficial-plugin input {
+  background-color: transparent;
+}
+
 .qps-item-line .checkbox-container {
   margin-right: 2px;
 }

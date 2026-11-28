@@ -1,8 +1,8 @@
 import type Plugin from './main.ts';
 import { QPSModal } from './main_modal.ts';
-import type { App } from 'obsidian';
+import type { App, PluginManifest } from 'obsidian';
 import type { HotkeysSettingTab } from 'obsidian-typings';
-import { Notice } from 'obsidian';
+import { Notice, Platform } from 'obsidian';
 import { confirm } from './secondary_modals.ts';
 import { CPModal } from './community-plugins_modal.ts';
 import { getHkeyCondition } from './modal_components.ts';
@@ -181,6 +181,184 @@ export const pressDelay = (modal: CPModal | QPSModal): void => {
 /** Returns the list of installed plugin ids from Obsidian's manifest registry. */
 export function getInstalled(app: App): string[] {
 	return Object.keys(app.plugins.manifests);
+}
+
+/** Returns the current official community-plugin IDs, falling back to cached metadata. */
+export function getOfficialCommunityPluginIds(settings: QPSSettings): string[] {
+	return settings.plugins.length ? settings.plugins : Object.keys(settings.commPlugins);
+}
+
+/** Normalizes a GitHub repository URL, clone URL, or owner/repository path. */
+export function normalizeGitHubRepository(input: string): string | null {
+	const value = input.trim().replace(/^git\+/i, '');
+	if (!value) return null;
+
+	let path = value;
+	if (/^git@github\.com:/i.test(value)) {
+		path = value.replace(/^git@github\.com:/i, '');
+	} else if (/^(https?:\/\/|git:\/\/|ssh:\/\/|www\.github\.com\/|github\.com\/)/i.test(value)) {
+		const urlValue = /^(https?:\/\/|git:\/\/|ssh:\/\/)/i.test(value)
+			? value
+			: `https://${value}`;
+		try {
+			const url = new URL(urlValue);
+			if (!['github.com', 'www.github.com'].includes(url.hostname.toLowerCase())) {
+				return null;
+			}
+			path = url.pathname;
+		} catch {
+			return null;
+		}
+	} else if (/^[a-z][a-z0-9+.-]*:\/\//i.test(value) || value.startsWith('/')) {
+		return null;
+	} else if (/^github:/i.test(value)) {
+		path = value.replace(/^github:/i, '');
+	}
+
+	const parts = path.split('/').filter(Boolean);
+	if (parts.length !== 2) return null;
+	const owner = parts[0];
+	const rawRepository = parts[1];
+	if (!owner || !rawRepository) return null;
+	const repository = rawRepository.replace(/\.git$/i, '');
+	const validPart = (part: string | undefined): part is string =>
+		Boolean(part && /^[A-Za-z0-9_.-]+$/.test(part) && part !== '.' && part !== '..');
+	if (!validPart(owner) || !validPart(repository)) return null;
+	return `${owner}/${repository}`.toLowerCase();
+}
+
+interface InstalledPluginRepositoryInfo {
+	repository: string | null;
+	isDevelopment: boolean;
+}
+
+/** Finds the source repository for a plugin installed through QPS or a local checkout. */
+function getInstalledPluginRepositoryInfo(
+	app: App,
+	pluginItem: PluginManifest,
+	configuredRepository?: string
+): InstalledPluginRepositoryInfo {
+	if (configuredRepository?.trim()) {
+		const repository = normalizeGitHubRepository(configuredRepository);
+		return { repository, isDevelopment: repository === null };
+	}
+
+	const extendedManifest = pluginItem as PluginManifest & {
+		repo?: unknown;
+		repository?: unknown;
+	};
+	for (const candidate of [extendedManifest.repo, extendedManifest.repository]) {
+		const candidateUrl =
+			typeof candidate === 'string'
+				? candidate
+				: typeof candidate === 'object' && candidate !== null && 'url' in candidate
+					? (candidate as { url?: unknown }).url
+					: null;
+			if (typeof candidateUrl === 'string') {
+				const repository = normalizeGitHubRepository(candidateUrl);
+				if (repository) return { repository, isDevelopment: false };
+			}
+		}
+
+	if (!Platform.isDesktop || !pluginItem.dir) {
+		return { repository: null, isDevelopment: false };
+	}
+
+	let isDevelopment = false;
+	try {
+		const pluginPath = app.vault.adapter.getFullPath(pluginItem.dir);
+		if (!pluginPath) return { repository: null, isDevelopment: false };
+
+		const fs = window.require('fs');
+		const path = window.require('path');
+		const packageJsonPath = path.join(pluginPath, 'package.json');
+		const gitPath = path.join(pluginPath, '.git');
+		isDevelopment = fs.existsSync(packageJsonPath) || fs.existsSync(gitPath);
+
+		if (fs.existsSync(packageJsonPath)) {
+			try {
+				const packageJson = JSON.parse(
+					fs.readFileSync(packageJsonPath, 'utf8')
+				) as { repository?: string | { url?: string } };
+				const packageRepository =
+					typeof packageJson.repository === 'string'
+						? packageJson.repository
+						: packageJson.repository?.url;
+				if (packageRepository) {
+					const repository = normalizeGitHubRepository(packageRepository);
+					if (repository) return { repository, isDevelopment };
+				}
+			} catch {
+				// Try the Git origin when package metadata is missing or invalid.
+			}
+		}
+
+		const gitConfigPath = path.join(gitPath, 'config');
+		if (fs.existsSync(gitConfigPath)) {
+			const gitConfig = fs.readFileSync(gitConfigPath, 'utf8') as string;
+			const origin = gitConfig.match(
+				/\[remote\s+"origin"\]([\s\S]*?)(?=\r?\n\[|$)/i
+			)?.[1];
+			const originUrl = origin?.match(/^\s*url\s*=\s*(.+)\s*$/im)?.[1];
+			const repository = originUrl ? normalizeGitHubRepository(originUrl) : null;
+			if (repository) return { repository, isDevelopment };
+		}
+	} catch {
+		// Local source metadata is optional; installed community plugins still match by manifest.
+	}
+
+	return { repository: null, isDevelopment };
+}
+
+/** Confirms an installed plugin's ID and known GitHub source match the catalog entry. */
+export function isOfficialCommunityPlugin(
+	app: App,
+	pluginItem: PluginManifest | undefined,
+	communityPlugin: PluginCommInfo,
+	configuredRepository?: string
+): boolean {
+	if (!pluginItem || pluginItem.id !== communityPlugin.id) return false;
+	const officialRepository = normalizeGitHubRepository(communityPlugin.repo);
+	if (!officialRepository) return false;
+
+	const installedSource = getInstalledPluginRepositoryInfo(
+		app,
+		pluginItem,
+		configuredRepository
+	);
+	if (installedSource.repository) {
+		return installedSource.repository === officialRepository;
+	}
+	if (installedSource.isDevelopment) return false;
+
+	// Obsidian's community installer stores only the manifest, not its repository URL.
+	// In that case an exact catalog ID is the only source identity the API exposes.
+	return true;
+}
+
+/** Identifies installed plugins that are outside the official community-plugin catalog. */
+export function isUnofficialPlugin(
+	app: App,
+	pluginItem: PluginInstalled,
+	settings: QPSSettings
+): boolean {
+	const officialIds = getOfficialCommunityPluginIds(settings);
+	if (officialIds.length > 0 && !officialIds.includes(pluginItem.id)) return true;
+
+	const officialPlugin = settings.commPlugins[pluginItem.id];
+	if (officialPlugin && officialIds.includes(pluginItem.id)) {
+		const installedManifest = app.plugins.manifests[pluginItem.id] ?? pluginItem;
+		return !isOfficialCommunityPlugin(
+			app,
+			installedManifest,
+			officialPlugin,
+			settings.unofficialPluginRepos[pluginItem.id]
+		);
+	}
+
+	if (officialIds.includes(pluginItem.id)) return false;
+	if (settings.unofficialPluginRepos[pluginItem.id]) return true;
+	return getInstalledPluginRepositoryInfo(app, pluginItem).isDevelopment;
 }
 
 /** Returns only items currently marked as hidden in the active modal context. */

@@ -22,6 +22,8 @@ import {
 import {
 	pressDelay,
 	getInstalled,
+	getOfficialCommunityPluginIds,
+	isOfficialCommunityPlugin,
 	reOpenModal,
 	getElementFromMousePosition,
 	getHidden,
@@ -58,6 +60,36 @@ import {
 } from './groups.ts';
 import type { KeyToSettingsMapType } from './types/global.ts';
 import { translation } from './translate.ts';
+
+function getCommunityPluginIds(settings: QPSSettings): string[] {
+	return getOfficialCommunityPluginIds(settings).filter((id) => settings.commPlugins[id]);
+}
+
+function getCommunityPluginState(
+	app: App,
+	settings: QPSSettings
+): { installedIds: Set<string>; enabledIds: Set<string> } {
+	const installedIds = new Set<string>();
+	const enabledIds = new Set<string>();
+
+	for (const id of getCommunityPluginIds(settings)) {
+		const installedManifest = app.plugins.manifests[id];
+		if (
+			!isOfficialCommunityPlugin(
+				app,
+				installedManifest,
+				settings.commPlugins[id],
+				settings.unofficialPluginRepos[id]
+			)
+		) {
+			continue;
+		}
+		installedIds.add(id);
+		if (app.plugins.plugins[id]) enabledIds.add(id);
+	}
+
+	return { installedIds, enabledIds };
+}
 
 /** Main modal for the community plugins browser. Closes back to QPSModal on exit. */
 export class CPModal extends Modal {
@@ -197,24 +229,20 @@ export class CPModal extends Modal {
 
 	addHeader = (contentEl: HTMLElement): void => {
 		const { settings } = this.plugin;
-		const commPluginIds = Object.keys(settings.commPlugins);
-		const installedPluginIds = getInstalled(this.app);
-		const enabledPluginIds = new Set(Object.keys(this.app.plugins.plugins));
-		const enabledPluginCount = commPluginIds.filter((id) =>
-			enabledPluginIds.has(id)
-		).length;
+		const commPluginIds = getCommunityPluginIds(settings);
+		const { installedIds, enabledIds } = getCommunityPluginState(
+			this.app,
+			settings
+		);
 		//dropdown filters
 		new DropdownComponent(contentEl)
 			.addOptions({
 				all: `All(${commPluginIds.length})`,
-				enabled: `Enabled(${enabledPluginCount})`,
-				installed: `Installed(${installedPluginIds.length})`,
+				enabled: `Enabled(${enabledIds.size})`,
+				installed: `Installed(${installedIds.size})`,
 				notInstalled: Platform.isMobile
 					? 'Not Installed'
-					: `Not Installed(${
-							commPluginIds.length -
-							installedPluginIds.length
-						})`,
+					: `Not Installed(${commPluginIds.length - installedIds.size})`,
 				byGroup: `By Group`,
 				hidden: `Hidden(${getHidden(this, commPluginIds).length})`,
 				hasNote: `With Note(${getHasNote(this, commPluginIds).length})`
@@ -401,10 +429,12 @@ export class CPModal extends Modal {
 
 		const { settings } = this.plugin;
 		const { commPlugins, pluginStats, filtersComm } = settings;
-		const installedIds = new Set(getInstalled(this.app));
-		const enabledIds = new Set(Object.keys(this.app.plugins.plugins));
+		const { installedIds, enabledIds } = getCommunityPluginState(this.app, settings);
+		const communityPluginIds = new Set(getCommunityPluginIds(settings));
 
-		let listItems = doSearchCPM(value, commPlugins);
+		let listItems = doSearchCPM(value, commPlugins).filter((id) =>
+			communityPluginIds.has(id)
+		);
 		listItems = cpmModeSort(this, listItems, installedIds, enabledIds);
 		sortItemsBy(this, listItems);
 
@@ -674,8 +704,9 @@ export async function getManifest(
 	id: string
 ): Promise<PluginManifest | null> {
 	// todo check if last release is ok same manifest version
-	const { commPlugins } = modal.plugin.settings;
-	const repo = commPlugins[id]?.repo;
+	const { commPlugins, unofficialPluginRepos } = modal.plugin.settings;
+	const repo = commPlugins[id]?.repo ?? unofficialPluginRepos[id];
+	if (!repo) return null;
 	const repoURL = `https://raw.githubusercontent.com/${repo}/HEAD/manifest.json`;
 
 	return (await fetchData(
@@ -689,8 +720,9 @@ export async function getReleaseVersion(
 	id: string,
 	manifest: PluginManifest
 ): Promise<boolean> {
-	const { commPlugins } = modal.plugin.settings;
-	const repo = commPlugins[id].repo;
+	const { commPlugins, unofficialPluginRepos } = modal.plugin.settings;
+	const repo = commPlugins[id]?.repo ?? unofficialPluginRepos[id];
+	if (!repo) return false;
 	// manifest.version = "100.0.0" //debug
 
 	const releaseUrl = `https://github.com/${repo}/releases/tag/${manifest.version}`;
