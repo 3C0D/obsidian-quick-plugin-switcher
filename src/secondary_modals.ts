@@ -50,6 +50,7 @@ import {
 	setPluginCommandifiedState
 } from './modal_components.ts';
 import { translation } from './translate.ts';
+import { TargetPlatform } from './types/variables.ts';
 
 interface GitHubFileResponse {
 	content: string;
@@ -99,7 +100,7 @@ export class DescriptionModal extends Modal {
 	}
 }
 
-/** Confirms an added command and displays its exact command-palette label. */
+/** Confirms a switch command was added and explains where to use or remove it. */
 export class PluginCommandAddedModal extends Modal {
 	constructor(
 		app: App,
@@ -109,11 +110,17 @@ export class PluginCommandAddedModal extends Modal {
 	}
 
 	onOpen(): void {
-		this.setTitle('Command added');
+		this.setTitle('Plugin switch command added');
 		const { contentEl } = this;
 		contentEl.empty();
-		contentEl.createEl('p', { text: 'Added to the command palette:' });
+		contentEl.createEl('p', {
+			text: 'This command enables or disables the plugin from Obsidian’s Command Palette.'
+		});
+		contentEl.createEl('p', { text: 'Search for this command in the Command Palette:' });
 		contentEl.createEl('p').createEl('code', { text: this.commandName });
+		contentEl.createEl('p', {
+			text: 'Remove it later from Quick Plugin Switcher → More plugin actions → Manage Command Palette switch commands.'
+		});
 		new Setting(contentEl).addButton((button) =>
 			button
 				.setButtonText('OK')
@@ -127,8 +134,10 @@ export class PluginCommandAddedModal extends Modal {
 	}
 }
 
-/** Lists command-palette entries added for installed plugins and lets users remove them. */
+/** Adds or removes installed-plugin toggle commands from Obsidian's command palette. */
 export class PluginCommandsModal extends Modal {
+	private selectedPluginId = '';
+
 	constructor(
 		app: App,
 		public plugin: QuickPluginSwitcher
@@ -137,30 +146,138 @@ export class PluginCommandsModal extends Modal {
 	}
 
 	onOpen(): void {
-		this.setTitle('Plugin commands');
+		this.setTitle('Plugin switch commands');
 		this.renderCommands();
 	}
 
 	private renderCommands(): void {
 		const { contentEl } = this;
 		contentEl.empty();
-		const commandifiedPlugins = Object.values(this.plugin.settings.installed)
-			.filter((pluginItem) => pluginItem.commandified)
-			.sort((a, b) => a.name.localeCompare(b.name));
+		const installedPlugins = Object.values(this.plugin.settings.installed).sort(
+			(a, b) => a.name.localeCompare(b.name)
+		);
+		const selectedPluginIsInstalled = installedPlugins.some(
+			(pluginItem) => pluginItem.id === this.selectedPluginId
+		);
+		if (!selectedPluginIsInstalled) {
+			this.selectedPluginId =
+				installedPlugins.find((pluginItem) => !pluginItem.commandified)?.id ??
+					installedPlugins[0]?.id ??
+					'';
+		}
 
+		contentEl.createEl('p', {
+			text: 'A switch command lets you enable or disable an installed plugin directly from Obsidian’s Command Palette.'
+		});
+		contentEl.createEl('p', {
+			text: 'Choose any installed plugin below and press +. You can also add or remove its switch command from that plugin’s context menu in the main Quick Plugin Switcher window.'
+		});
+
+		const selectedPlugin = (): PluginInstalled | undefined =>
+			installedPlugins.find((pluginItem) => pluginItem.id === this.selectedPluginId);
+		const targetMismatch = (pluginItem: PluginInstalled | undefined): boolean =>
+			Boolean(
+				pluginItem &&
+				((Platform.isDesktop && pluginItem.target === TargetPlatform.Mobile) ||
+					(Platform.isMobile && pluginItem.target === TargetPlatform.Desktop))
+			);
+		const canAddSelectedPlugin = (): boolean => {
+			const pluginItem = selectedPlugin();
+			return Boolean(
+				Platform.isDesktop &&
+				pluginItem &&
+				!pluginItem.commandified &&
+				!targetMismatch(pluginItem)
+			);
+		};
+
+		let addButton: ButtonComponent | undefined;
+		const updateAddButton = (): void => {
+			const currentPlugin = selectedPlugin();
+			addButton?.setDisabled(!canAddSelectedPlugin());
+			addButton?.setTooltip(
+				!Platform.isDesktop
+					? 'Adding switch commands is available on desktop.'
+					: currentPlugin?.commandified
+						? 'This plugin already has a switch command.'
+						: targetMismatch(currentPlugin)
+							? 'This plugin is targeted to a different platform.'
+							: 'Add this plugin’s switch command to Obsidian’s Command Palette.'
+			);
+		};
+		const addSetting = new Setting(contentEl)
+			.setName('Add a switch command')
+			.setDesc('The command appears in the palette as “Quick Plugin Switcher: ⇔ switch [plugin name]”.');
+		addSetting.addButton((button) => {
+			addButton = button
+				.setIcon('plus')
+				.setTooltip('Add this plugin’s switch command to Obsidian’s Command Palette')
+				.setDisabled(true)
+				.onClick(async () => {
+					const pluginItem = selectedPlugin();
+					if (!pluginItem || !canAddSelectedPlugin()) return;
+					try {
+						await setPluginCommandifiedState(this.plugin, pluginItem, true);
+						new Notice(
+							`${getCommandPaletteName(this.plugin, pluginItem)} added to Obsidian’s Command Palette.`,
+							3500
+						);
+					} catch (error: unknown) {
+						const message = error instanceof Error ? error.message : String(error);
+						new Notice(`Failed to add plugin switch command: ${message}`, 5000);
+					}
+					this.renderCommands();
+				});
+		});
+		addSetting.addDropdown((dropdown) => {
+			if (installedPlugins.length) {
+				dropdown.addOptions(
+					Object.fromEntries(
+						installedPlugins.map((pluginItem) => [
+							pluginItem.id,
+							`${pluginItem.name} (${pluginItem.id})`
+						])
+					)
+				);
+			} else {
+				dropdown.addOption('', 'No installed plugins');
+			}
+			dropdown
+				.setValue(this.selectedPluginId)
+				.setDisabled(installedPlugins.length === 0)
+				.onChange((pluginId) => {
+					this.selectedPluginId = pluginId;
+					updateAddButton();
+				});
+		});
+		updateAddButton();
+
+		if (!Platform.isDesktop) {
+			contentEl.createEl('p', {
+				text: 'Adding switch commands is available on desktop. Existing commands can still be removed here.'
+			});
+		}
+
+		contentEl.createEl('h3', { text: 'Commands in the Command Palette' });
+		const commandifiedPlugins = installedPlugins.filter(
+			(pluginItem) => pluginItem.commandified
+		);
 		if (!commandifiedPlugins.length) {
-			contentEl.createEl('p', { text: 'No plugin commands have been added.' });
+			contentEl.createEl('p', {
+				text: 'No switch commands have been added yet. Use + above or the plugin’s context menu in the main window.'
+			});
 			return;
 		}
 
 		for (const pluginItem of commandifiedPlugins) {
 			const commandName = getCommandPaletteName(this.plugin, pluginItem);
 			new Setting(contentEl)
-				.setName(commandName)
+				.setName(pluginItem.name)
+				.setDesc(`${commandName} — enables or disables this plugin.`)
 				.addExtraButton((button) =>
 					button
 						.setIcon('trash')
-						.setTooltip('Remove command')
+						.setTooltip('Remove switch command from Obsidian’s Command Palette')
 						.onClick(async () => {
 							try {
 								await setPluginCommandifiedState(
@@ -171,7 +288,7 @@ export class PluginCommandsModal extends Modal {
 							} catch (error: unknown) {
 								const message =
 									error instanceof Error ? error.message : String(error);
-								new Notice(`Failed to remove plugin command: ${message}`, 5000);
+								new Notice(`Failed to remove plugin switch command: ${message}`, 5000);
 							} finally {
 								this.renderCommands();
 							}
@@ -196,7 +313,7 @@ export class AddGitHubPluginModal extends Modal {
 	}
 
 	onOpen(): void {
-		this.setTitle('Add plugin from GitHub');
+		this.setTitle('Install unofficial plugin from GitHub');
 		const { contentEl } = this;
 		contentEl.empty();
 		contentEl.createEl('p', {
