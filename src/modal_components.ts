@@ -802,18 +802,18 @@ export const commOptionButton = (modal: CPModal, el: HTMLSpanElement): void => {
 			);
 			menu.addItem((item) =>
 				item
-					.setTitle('Install & enable plugins from json list')
-					.setIcon('list')
-					.onClick(async () => {
-						await installFromList(modal, true);
-					})
-			);
-			menu.addItem((item) =>
-				item
 					.setTitle('Install plugins from json list')
 					.setIcon('list')
 					.onClick(async () => {
 						await installFromList(modal);
+					})
+			);
+			menu.addItem((item) =>
+				item
+					.setTitle('Install & enable plugins from json list')
+					.setIcon('list')
+					.onClick(async () => {
+						await installFromList(modal, true);
 					})
 			);
 
