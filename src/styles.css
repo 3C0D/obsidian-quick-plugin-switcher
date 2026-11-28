@@ -359,10 +359,6 @@
   background-color: hsl(27, 22%, 12%);
 }
 
-.qps-toggle-plugins .update-button.red {
-  color: red;
-}
-
 .qps-toggle-plugins .update-button:hover {
   background-color: hsl(27, 22%, 14%);
 }
