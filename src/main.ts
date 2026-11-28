@@ -14,7 +14,7 @@ import {
 	TargetPlatform
 } from './types/variables.ts';
 import { focusSearchInput } from './modal_utils.ts';
-import { addCommandToPlugin } from './modal_components.ts';
+import { addCommandToPlugin, removeCommandFromPlugin } from './modal_components.ts';
 
 // note: if the notes file doesn't exist, the green class on noted plugins should be removed
 export default class QuickPluginSwitcher extends Plugin {
@@ -63,6 +63,9 @@ export default class QuickPluginSwitcher extends Plugin {
 
 		for (const pluginId of Object.keys(installed)) {
 			if (!(pluginId in manifests)) {
+				if (installed[pluginId].commandified) {
+					await removeCommandFromPlugin(this, installed[pluginId]);
+				}
 				delete installed[pluginId];
 			}
 		}
@@ -274,6 +277,9 @@ export default class QuickPluginSwitcher extends Plugin {
 		for (const id of Object.keys(installed)) {
 			if (id in manifests) stillInstalled.push(id);
 			else {
+				if (installed[id].commandified) {
+					await removeCommandFromPlugin(this, installed[id]);
+				}
 				delete installed[id];
 			}
 		}

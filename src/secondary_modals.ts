@@ -21,7 +21,12 @@ import {
 	showHotkeysFor
 } from './modal_utils.ts';
 import { base64ToUint8Array, getSelectedContent, isEnabled } from './utils.ts';
-import { openGitHubRepo, getHkeyCondition } from './modal_components.ts';
+import {
+	getCommandPaletteName,
+	getHkeyCondition,
+	openGitHubRepo,
+	setPluginCommandifiedState
+} from './modal_components.ts';
 import { translation } from './translate.ts';
 
 interface GitHubFileResponse {
@@ -69,6 +74,92 @@ export class DescriptionModal extends Modal {
 	onClose(): void {
 		const { contentEl } = this;
 		contentEl.empty();
+	}
+}
+
+/** Confirms an added command and displays its exact command-palette label. */
+export class PluginCommandAddedModal extends Modal {
+	constructor(
+		app: App,
+		public commandName: string
+	) {
+		super(app);
+	}
+
+	onOpen(): void {
+		this.setTitle('Command added');
+		const { contentEl } = this;
+		contentEl.empty();
+		contentEl.createEl('p', { text: 'Added to the command palette:' });
+		contentEl.createEl('p').createEl('code', { text: this.commandName });
+		new Setting(contentEl).addButton((button) =>
+			button
+				.setButtonText('OK')
+				.setCta()
+				.onClick(() => this.close())
+		);
+	}
+
+	onClose(): void {
+		this.contentEl.empty();
+	}
+}
+
+/** Lists command-palette entries added for installed plugins and lets users remove them. */
+export class PluginCommandsModal extends Modal {
+	constructor(
+		app: App,
+		public plugin: QuickPluginSwitcher
+	) {
+		super(app);
+	}
+
+	onOpen(): void {
+		this.setTitle('Plugin commands');
+		this.renderCommands();
+	}
+
+	private renderCommands(): void {
+		const { contentEl } = this;
+		contentEl.empty();
+		const commandifiedPlugins = Object.values(this.plugin.settings.installed)
+			.filter((pluginItem) => pluginItem.commandified)
+			.sort((a, b) => a.name.localeCompare(b.name));
+
+		if (!commandifiedPlugins.length) {
+			contentEl.createEl('p', { text: 'No plugin commands have been added.' });
+			return;
+		}
+
+		for (const pluginItem of commandifiedPlugins) {
+			const commandName = getCommandPaletteName(this.plugin, pluginItem);
+			new Setting(contentEl)
+				.setName(commandName)
+				.addExtraButton((button) =>
+					button
+						.setIcon('trash')
+						.setTooltip('Remove command')
+						.onClick(async () => {
+							try {
+								await setPluginCommandifiedState(
+									this.plugin,
+									pluginItem,
+									false
+								);
+							} catch (error: unknown) {
+								const message =
+									error instanceof Error ? error.message : String(error);
+								new Notice(`Failed to remove plugin command: ${message}`, 5000);
+							} finally {
+								this.renderCommands();
+							}
+						})
+				);
+		}
+	}
+
+	onClose(): void {
+		this.contentEl.empty();
 	}
 }
 
