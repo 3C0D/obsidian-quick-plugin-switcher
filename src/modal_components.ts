@@ -838,7 +838,7 @@ export const powerButton = (modal: QPSModal, el: HTMLSpanElement): void => {
 					item
 						.setTitle(
 							settings.wasEnabled.length > 0
-								? 'Enable previous disabled plugins'
+								? 'Re-enable previously enabled plugins'
 								: 'Disable all plugins'
 						)
 						.setIcon(settings.wasEnabled.length > 0 ? 'power' : 'power-off')
@@ -867,11 +867,15 @@ export const powerButton = (modal: QPSModal, el: HTMLSpanElement): void => {
 										installed[toUpdate].enabled = true;
 									}
 								}
-								plugin.getLength();
-								await reOpenModal(modal);
-								settings.wasEnabled = [];
-								new Notice('All plugins re-enabled', 2500);
-								await modal.plugin.saveSettings();
+							// Clear this before rendering so the action returns to "Disable all plugins".
+							settings.wasEnabled = [];
+							plugin.getLength();
+							await plugin.saveSettings();
+							// Rebuild through Obsidian's modal lifecycle to refresh plugin states.
+							modal.searchInit = false;
+							modal.close();
+							modal.open();
+							new Notice('All plugins re-enabled', 2500);
 							}
 						})
 				);
