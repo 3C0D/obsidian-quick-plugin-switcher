@@ -43,6 +43,7 @@
 
 .qps-official-plugin input {
   background-color: transparent;
+  border-color: transparent;
   color: rgba(193, 205, 226, 0.98);
 }
 
@@ -54,6 +55,7 @@
 
 .qps-unofficial-plugin input {
   background-color: transparent;
+  border-color: transparent;
   color: rgba(223, 198, 151, 0.98);
 }
 
@@ -95,6 +97,10 @@
   width: 62%;
   padding: 1.25em 0 1.25em 0.5em !important;
   margin: 2px 0
+}
+
+.qps-item-line.qps-no-groups input {
+  width: 80%;
 }
 
 .toggle-bullet-color .checkbox-container::after {

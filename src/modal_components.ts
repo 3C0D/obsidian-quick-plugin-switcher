@@ -628,6 +628,10 @@ export const itemToggleClass = (
 	const isUnofficial = isUnofficialPlugin(modal.app, pluginItem, settings);
 	itemContainer.toggleClass('qps-unofficial-plugin', isUnofficial);
 	itemContainer.toggleClass('qps-official-plugin', !isUnofficial);
+	itemContainer.toggleClass(
+		'qps-no-groups',
+		pluginItem.groupInfo.groupIndices.length === 0
+	);
 	if (pluginItem.isDesktopOnly === true) {
 		itemContainer.addClass('qps-desktop-only');
 	}
