@@ -38,7 +38,8 @@ import {
 	showHotkeysFor,
 	getElementFromMousePosition,
 	modeSort,
-	getHidden
+	getHidden,
+	isUnofficialPlugin
 } from './modal_utils.ts';
 import { DescriptionModal } from './secondary_modals.ts';
 import { Filters, Groups, TargetPlatform } from './types/variables.ts';
@@ -171,6 +172,8 @@ export class QPSModal extends Modal {
 				disabled: `Disabled(${plugin.lengthDisabled})`,
 				enabledFirst: 'Enabled First',
 				mostSwitched: 'Most Switched',
+				official: 'Official Plugins',
+				unofficial: 'Unofficial Plugins',
 				byGroup: `By Group`,
 				hidden: `Hidden(${getHidden(this, Object.keys(settings.installed)).length})`
 			})
@@ -395,6 +398,18 @@ export class QPSModal extends Modal {
 				filters !== Filters.byGroup &&
 				installed[id].groupInfo.hidden &&
 				filters !== Filters.hidden
+			) {
+				return false;
+			}
+			if (
+				filters === Filters.official &&
+				isUnofficialPlugin(this.app, installed[id], settings)
+			) {
+				return false;
+			}
+			if (
+				filters === Filters.unofficial &&
+				!isUnofficialPlugin(this.app, installed[id], settings)
 			) {
 				return false;
 			}

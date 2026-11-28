@@ -27,14 +27,34 @@
   position: relative;
 }
 
+.qps-item-line.qps-official-plugin,
 .qps-item-line.qps-unofficial-plugin {
-  border-left: 3px solid rgba(190, 142, 63, 0.82);
+  box-sizing: border-box;
+  border: 1px solid transparent;
+  border-left-width: 3px;
   border-radius: var(--radius-s);
-  background-color: rgba(190, 142, 63, 0.1);
+}
+
+.qps-item-line.qps-official-plugin {
+  border-color: rgba(129, 146, 179, 0.56);
+  border-left-color: rgba(129, 146, 179, 0.82);
+  background-color: rgba(129, 146, 179, 0.08);
+}
+
+.qps-official-plugin input {
+  background-color: transparent;
+  color: rgba(193, 205, 226, 0.98);
+}
+
+.qps-item-line.qps-unofficial-plugin {
+  border-color: rgba(190, 142, 63, 0.56);
+  border-left-color: rgba(190, 142, 63, 0.82);
+  background-color: rgba(190, 142, 63, 0.08);
 }
 
 .qps-unofficial-plugin input {
   background-color: transparent;
+  color: rgba(223, 198, 151, 0.98);
 }
 
 .qps-item-line .checkbox-container {
@@ -185,6 +205,15 @@
 .qps-toggle-plugins button {
   margin-left: 5px;
   margin-bottom: 5px;
+}
+
+.qps-toggle-plugins .qps-actions-menu-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  vertical-align: middle;
+  line-height: 1;
+  transform: translateY(-2px);
 }
 
 /* groups ------------------------- */
