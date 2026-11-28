@@ -7,7 +7,7 @@ import {
 	ReadMeModal,
 	confirm
 } from './secondary_modals.ts';
-import type { SearchComponent, MenuItem } from 'obsidian';
+import type { SearchComponent, MenuItem, PluginManifest } from 'obsidian';
 import {
 	ButtonComponent,
 	ExtraButtonComponent,
@@ -33,7 +33,10 @@ import {
 	focusSearchInput,
 	delayedReEnable,
 	installPluginFromRepository,
+	getOfficialCommunityPluginIds,
+	isOfficialCommunityPlugin,
 	isUnofficialPlugin,
+	normalizeGitHubRepository,
 	uninstallPluginAndClearSource,
 	withPluginOperation
 } from './modal_utils.ts';
@@ -66,7 +69,7 @@ import {
 import type QuickPluginSwitcher from './main.ts';
 import { translation } from './translate.ts';
 import { normalize } from 'path';
-import { compare, valid } from 'semver';
+import { coerce, compare, valid } from 'semver';
 
 /** Returns null for non-semver plugin versions instead of comparing them lexicographically. */
 function comparePluginVersions(left: string, right: string): number | null {
@@ -74,6 +77,198 @@ function comparePluginVersions(left: string, right: string): number | null {
 	const normalizedRight = valid(right);
 	if (!normalizedLeft || !normalizedRight) return null;
 	return compare(normalizedLeft, normalizedRight);
+}
+
+// BRAT does not expose a public plugin-update API; access its guarded runtime helper when present.
+const BRAT_PLUGIN_ID = 'obsidian42-brat';
+
+interface BratTrackedPlugin {
+	repo: string;
+	version?: string;
+	tokenName?: string;
+}
+
+interface BratIntegration {
+	settings?: {
+		pluginList?: string[];
+		pluginSubListFrozenVersion?: BratTrackedPlugin[];
+		globalTokenName?: string;
+	};
+	betaPlugins?: {
+		validateRepository?: (
+			repositoryPath: string,
+			getBetaManifest?: boolean,
+			reportIssues?: boolean,
+			specifyVersion?: string,
+			privateApiKey?: string
+		) => Promise<PluginManifest | null>;
+		updatePlugin?: (
+			repositoryPath: string,
+			onlyCheckDontUpdate?: boolean,
+			reportIfNotUpdated?: boolean,
+			forceReinstall?: boolean,
+			secretName?: string
+		) => Promise<boolean>;
+	};
+}
+
+interface UnofficialRepositoryCandidate {
+	repository: string;
+	pluginId?: string;
+}
+
+function getBratIntegration(modal: QPSModal): BratIntegration | undefined {
+	const brat = modal.app.plugins.plugins[BRAT_PLUGIN_ID] as unknown as
+		| BratIntegration
+		| undefined;
+	if (
+		typeof brat?.betaPlugins?.validateRepository !== 'function' ||
+		typeof brat.betaPlugins.updatePlugin !== 'function'
+	) {
+		return undefined;
+	}
+	return brat;
+}
+
+function getBratRepositorySettings(
+	brat: BratIntegration,
+	repository: string
+): BratTrackedPlugin | undefined {
+	const normalizedRepository = normalizeGitHubRepository(repository);
+	if (!normalizedRepository) return undefined;
+	return brat.settings?.pluginSubListFrozenVersion?.find(
+		(item) => normalizeGitHubRepository(item.repo) === normalizedRepository
+	);
+}
+
+function getBratRepositorySecretName(
+	brat: BratIntegration,
+	repository: string
+): string {
+	return (
+		getBratRepositorySettings(brat, repository)?.tokenName ||
+		brat.settings?.globalTokenName ||
+		''
+	);
+}
+
+function getBratRepositoryToken(
+	modal: QPSModal,
+	brat: BratIntegration,
+	repository: string
+): string {
+	const secretName = getBratRepositorySecretName(brat, repository);
+	if (!secretName) return '';
+	try {
+		return modal.app.secretStorage.getSecret(secretName) || '';
+	} catch {
+		return '';
+	}
+}
+
+function isBratRepositoryFrozen(
+	brat: BratIntegration,
+	repository: string
+): boolean {
+	const version = getBratRepositorySettings(brat, repository)?.version;
+	return Boolean(version && version !== 'latest');
+}
+
+async function getBratManifest(
+	modal: QPSModal,
+	brat: BratIntegration,
+	repository: string
+): Promise<PluginManifest | null> {
+	const betaPlugins = brat.betaPlugins;
+	const validateRepository = betaPlugins?.validateRepository;
+	if (!betaPlugins || !validateRepository) return null;
+	const token = getBratRepositoryToken(modal, brat, repository);
+	const trackedVersion = getBratRepositorySettings(brat, repository)?.version;
+	const specifyVersion = trackedVersion && trackedVersion !== 'latest' ? trackedVersion : '';
+	const betaManifest = await validateRepository.call(
+		betaPlugins,
+		repository,
+		true,
+		false,
+		specifyVersion,
+		token
+	);
+	if (betaManifest) return betaManifest;
+	return validateRepository.call(
+		betaPlugins,
+		repository,
+		false,
+		false,
+		specifyVersion,
+		token
+	);
+}
+
+function compareBratPluginVersions(left: string, right: string): number | null {
+	const normalizedLeft = valid(left) ?? coerce(left, { includePrerelease: true, loose: true })?.version;
+	const normalizedRight = valid(right) ?? coerce(right, { includePrerelease: true, loose: true })?.version;
+	if (!normalizedLeft || !normalizedRight) return null;
+	return compare(normalizedLeft, normalizedRight);
+}
+
+function isUnofficialRepositoryForPlugin(
+	modal: QPSModal,
+	pluginItem: PluginInstalled,
+	repository: string
+): boolean {
+	const settings = modal.plugin.settings;
+	const officialIds = getOfficialCommunityPluginIds(settings);
+	if (!officialIds.includes(pluginItem.id)) return true;
+	const officialPlugin = settings.commPlugins[pluginItem.id];
+	if (!officialPlugin) return false;
+	return !isOfficialCommunityPlugin(
+		modal.app,
+		modal.app.plugins.manifests[pluginItem.id] ?? pluginItem,
+		officialPlugin,
+		repository
+	);
+}
+
+function getUnofficialRepositoryCandidates(
+	modal: QPSModal,
+	brat: BratIntegration
+): UnofficialRepositoryCandidate[] {
+	const candidates = new Map<string, UnofficialRepositoryCandidate>();
+	const addCandidate = (repository: string, pluginId?: string): void => {
+		const normalizedRepository = normalizeGitHubRepository(repository);
+		if (!normalizedRepository || candidates.has(normalizedRepository)) return;
+		candidates.set(normalizedRepository, {
+			repository: normalizedRepository,
+			pluginId
+		});
+	};
+
+	for (const [pluginId, repository] of Object.entries(
+		modal.plugin.settings.unofficialPluginRepos
+	)) {
+		if (modal.plugin.settings.installed[pluginId]) {
+			addCandidate(repository, pluginId);
+		}
+	}
+	for (const repository of brat.settings?.pluginList ?? []) {
+		addCandidate(repository);
+	}
+	return [...candidates.values()];
+}
+
+function isDevelopmentPlugin(modal: QPSModal, pluginItem: PluginInstalled): boolean {
+	if (!Platform.isDesktop || !pluginItem.dir) return false;
+	const filePath = modal.app.vault.adapter.getFullPath(pluginItem.dir);
+	if (!filePath) return false;
+	try {
+		const fs = window.require('fs');
+		return (
+			fs.existsSync(normalize(filePath + '/package.json')) ||
+			fs.existsSync(normalize(filePath + '/.git'))
+		);
+	} catch {
+		return false;
+	}
 }
 
 /** Shows the reset button only when mostSwitched filter is active and some plugins have been switched. */
@@ -205,6 +400,55 @@ function getPendingPluginUpdates(modal: QPSModal): PluginInstalled[] {
 	return Object.values(settings.installed).filter(
 		(item) => item.toUpdate === true && !isUnofficialPlugin(modal.app, item, settings)
 	);
+}
+
+function getPendingUnofficialPluginUpdates(modal: QPSModal): PluginInstalled[] {
+	const settings = modal.plugin.settings;
+	return Object.values(settings.installed).filter(
+		(item) => item.toUpdate === true && isUnofficialPlugin(modal.app, item, settings)
+	);
+}
+
+async function findUnofficialRepositoryForPlugin(
+	modal: QPSModal,
+	pluginItem: PluginInstalled,
+	brat: BratIntegration
+): Promise<string | undefined> {
+	const configuredRepository =
+		modal.plugin.settings.unofficialPluginRepos[pluginItem.id];
+	const normalizedConfiguredRepository = configuredRepository
+		? normalizeGitHubRepository(configuredRepository)
+		: null;
+	const candidates = getUnofficialRepositoryCandidates(modal, brat).filter(
+		(candidate) =>
+			!normalizedConfiguredRepository ||
+			candidate.repository === normalizedConfiguredRepository
+	);
+	const progressNotice = normalizedConfiguredRepository
+		? undefined
+		: new Notice(`Finding the BRAT repository for ${pluginItem.id}...`, 0);
+
+	try {
+		for (let index = 0; index < candidates.length; index++) {
+			const candidate = candidates[index];
+			if (progressNotice) {
+				progressNotice.setMessage(
+					`Finding ${pluginItem.id} in BRAT repositories (${index + 1}/${candidates.length})...`
+				);
+			}
+			if (candidate.pluginId && candidate.pluginId !== pluginItem.id) continue;
+			const manifest = await getBratManifest(modal, brat, candidate.repository);
+			if (manifest?.id !== pluginItem.id) continue;
+			if (!isUnofficialRepositoryForPlugin(modal, pluginItem, candidate.repository)) {
+				continue;
+			}
+			modal.plugin.settings.unofficialPluginRepos[pluginItem.id] = candidate.repository;
+			return candidate.repository;
+		}
+		return undefined;
+	} finally {
+		progressNotice?.hide();
+	}
 }
 
 export const Check4UpdatesButton = (modal: QPSModal, el: HTMLSpanElement): void => {
@@ -375,6 +619,232 @@ async function searchUpdates(modal: QPSModal): Promise<void> {
 		new Notice('All official plugins are up to date');
 	}
 	await reOpenModal(modal);
+}
+
+async function updateUnofficialPlugin(
+	modal: QPSModal,
+	pluginItem: PluginInstalled,
+	reportIfNotUpdated = false
+): Promise<void> {
+	const brat = getBratIntegration(modal);
+	const betaPlugins = brat?.betaPlugins;
+	const updatePlugin = betaPlugins?.updatePlugin;
+	if (!brat || !betaPlugins || !updatePlugin) {
+		new Notice('Install and enable BRAT to update unofficial plugins.', 4500);
+		return;
+	}
+
+	await withPluginOperation(pluginItem.id, async () => {
+		const wasEnabled = isEnabled(modal, pluginItem.id);
+		const currentItem = modal.plugin.settings.installed[pluginItem.id];
+		if (currentItem) currentItem.toUpdate = false;
+		pluginItem.toUpdate = false;
+		try {
+			const repository = await findUnofficialRepositoryForPlugin(
+				modal,
+				pluginItem,
+				brat
+			);
+			if (!repository) {
+				new Notice(`BRAT could not find a repository for ${pluginItem.id}.`, 4500);
+				return;
+			}
+			if (isBratRepositoryFrozen(brat, repository)) {
+				new Notice(
+					`${pluginItem.id} is pinned to a version in BRAT; set it to latest before updating.`,
+					5000
+				);
+				return;
+			}
+
+			const updateSucceeded = await updatePlugin.call(
+				betaPlugins,
+				repository,
+				false,
+				reportIfNotUpdated,
+				false,
+				getBratRepositorySecretName(brat, repository)
+			);
+				if (!updateSucceeded) {
+					new Notice(`BRAT could not update ${pluginItem.id}.`, 4500);
+					return;
+				}
+				if (!wasEnabled && isEnabled(modal, pluginItem.id)) {
+					await modal.app.plugins.disablePlugin(pluginItem.id);
+				}
+
+				try {
+					await modal.plugin.installedUpdate();
+			} catch (error: unknown) {
+				console.error(
+					`BRAT updated ${pluginItem.id}, but Quick Plugin Switcher could not refresh its plugin list:`,
+					error
+				);
+			}
+		} catch (error: unknown) {
+			const message = error instanceof Error ? error.message : String(error);
+			new Notice(`Failed to update ${pluginItem.id} with BRAT: ${message}`, 5000);
+		} finally {
+			if (!wasEnabled && isEnabled(modal, pluginItem.id)) {
+				try {
+					await modal.app.plugins.disablePlugin(pluginItem.id);
+				} catch (error) {
+					console.error(`Could not restore the disabled state for ${pluginItem.id}:`, error);
+				}
+			}
+			const latestItem = modal.plugin.settings.installed[pluginItem.id];
+			if (latestItem) latestItem.toUpdate = false;
+			pluginItem.toUpdate = false;
+			await reOpenModal(modal);
+		}
+	});
+}
+
+async function searchUnofficialPluginUpdates(modal: QPSModal): Promise<void> {
+	const brat = getBratIntegration(modal);
+	if (!brat) {
+		new Notice('Install and enable BRAT to search for unofficial plugin updates.', 4500);
+		return;
+	}
+
+	const settings = modal.plugin.settings;
+	const { installed } = settings;
+	const knownUnofficialPlugins = Object.values(installed).filter(
+		(item) => isUnofficialPlugin(modal.app, item, settings) && !isDevelopmentPlugin(modal, item)
+	);
+	knownUnofficialPlugins.forEach((item) => (item.toUpdate = false));
+
+	const candidates = getUnofficialRepositoryCandidates(modal, brat);
+	if (!candidates.length) {
+		await reOpenModal(modal);
+		new Notice(
+			knownUnofficialPlugins.length
+				? `Could not find BRAT repositories for ${knownUnofficialPlugins.length} unofficial plugin${knownUnofficialPlugins.length === 1 ? '' : 's'}.`
+				: 'No unofficial plugin repositories are available in BRAT.',
+			5000
+		);
+		return;
+	}
+
+	let updatesFound = 0;
+	let failedChecks = 0;
+	const resolvedPluginIds = new Set<string>();
+	const progressNotice = new Notice(
+		`Searching unofficial plugin updates (0/${candidates.length})...`,
+		0
+	);
+
+	for (let index = 0; index < candidates.length; index++) {
+		const candidate = candidates[index];
+		progressNotice.setMessage(
+			`Searching unofficial plugin updates (${index + 1}/${candidates.length}): ${candidate.repository}`
+		);
+		try {
+			const manifest = await getBratManifest(modal, brat, candidate.repository);
+			if (!manifest?.id) {
+				if (candidate.pluginId) {
+					const pluginItem = installed[candidate.pluginId];
+					if (pluginItem) {
+						pluginItem.toUpdate = false;
+						resolvedPluginIds.add(pluginItem.id);
+						failedChecks++;
+					}
+				}
+				continue;
+			}
+			if (candidate.pluginId && candidate.pluginId !== manifest.id) {
+				const pluginItem = installed[candidate.pluginId];
+				if (pluginItem) {
+					pluginItem.toUpdate = false;
+					resolvedPluginIds.add(pluginItem.id);
+					failedChecks++;
+				}
+				continue;
+			}
+
+			const pluginItem = installed[manifest.id];
+			if (!pluginItem || isDevelopmentPlugin(modal, pluginItem)) continue;
+			const configuredRepository = settings.unofficialPluginRepos[pluginItem.id];
+			if (
+				configuredRepository &&
+				normalizeGitHubRepository(configuredRepository) !==
+					normalizeGitHubRepository(candidate.repository)
+			) {
+				continue;
+			}
+			if (!isUnofficialRepositoryForPlugin(modal, pluginItem, candidate.repository)) {
+				continue;
+			}
+			if (resolvedPluginIds.has(pluginItem.id)) continue;
+
+			resolvedPluginIds.add(pluginItem.id);
+			pluginItem.toUpdate = false;
+			settings.unofficialPluginRepos[pluginItem.id] = candidate.repository;
+			if (isBratRepositoryFrozen(brat, candidate.repository)) continue;
+
+			const installedVersion =
+				modal.app.plugins.manifests[pluginItem.id]?.version ?? pluginItem.version;
+			const versionComparison = compareBratPluginVersions(
+				manifest.version,
+				installedVersion
+			);
+			if (versionComparison === null) {
+				failedChecks++;
+				continue;
+			}
+			if (versionComparison > 0) {
+				pluginItem.toUpdate = true;
+				updatesFound++;
+			}
+		} catch (error: unknown) {
+			if (candidate.pluginId) {
+				const pluginItem = installed[candidate.pluginId];
+				if (pluginItem) {
+					pluginItem.toUpdate = false;
+					resolvedPluginIds.add(pluginItem.id);
+					failedChecks++;
+				}
+			}
+			console.warn(`Could not check BRAT updates for ${candidate.repository}:`, error);
+		}
+	}
+	progressNotice.hide();
+
+	const unresolvedCount = knownUnofficialPlugins.filter(
+		(item) => !resolvedPluginIds.has(item.id)
+	).length;
+	const unableToCheck = failedChecks + unresolvedCount;
+	if (updatesFound > 0) {
+		new Notice(
+			`${updatesFound} unofficial plugin update${updatesFound === 1 ? '' : 's'} found${unableToCheck ? `; could not check ${unableToCheck} other plugin${unableToCheck === 1 ? '' : 's'}` : ''}.`,
+			4000
+		);
+	} else if (unableToCheck > 0) {
+		new Notice(
+			`Could not check updates for ${unableToCheck} unofficial plugin${unableToCheck === 1 ? '' : 's'}.`,
+			5000
+		);
+	} else if (knownUnofficialPlugins.length === 0 && resolvedPluginIds.size === 0) {
+		new Notice('No unofficial plugins were found to check.', 3500);
+	} else {
+		new Notice('All unofficial plugins are up to date.', 3500);
+	}
+	await reOpenModal(modal);
+}
+
+async function applyUnofficialPluginUpdates(modal: QPSModal): Promise<void> {
+	if (!getBratIntegration(modal)) {
+		new Notice('Install and enable BRAT to update unofficial plugins.', 4500);
+		return;
+	}
+	const updatesToApply = getPendingUnofficialPluginUpdates(modal).map(
+		(item) => item.id
+	);
+	for (const id of updatesToApply) {
+		const pluginItem = modal.plugin.settings.installed[id];
+		if (!pluginItem?.toUpdate) continue;
+		await updateUnofficialPlugin(modal, pluginItem);
+	}
 }
 
 export const vertDotsButton = (el: HTMLElement): void => {
@@ -661,8 +1131,11 @@ export const itemToggleClass = (
 	if (pluginItem.isDesktopOnly === true) {
 		itemContainer.addClass('qps-desktop-only');
 	}
-	if (pluginItem.hasOwnProperty('toUpdate') && pluginItem.toUpdate === true) {
-		itemContainer.toggleClass('qps-update', true);
+	if (pluginItem.toUpdate === true) {
+		itemContainer.toggleClass(
+			isUnofficial ? 'qps-update-unofficial' : 'qps-update',
+			true
+		);
 	}
 	if (settings.filters === Filters.mostSwitched && pluginItem.switched !== 0) {
 		itemContainer.toggleClass('qps-most-switched', true);
@@ -841,6 +1314,42 @@ export const pluginActionsButton = (modal: QPSModal, el: HTMLSpanElement): void 
 							() => reOpenModal(modal, false, false)
 						).open()
 					)
+			);
+			menu.addSeparator();
+			const pendingUnofficialUpdates = getPendingUnofficialPluginUpdates(modal);
+			menu.addItem((item) =>
+				item
+					.setTitle('Search for unofficial plugin updates')
+					.setIcon('search')
+					.onClick(async () => {
+						await searchUnofficialPluginUpdates(modal);
+					})
+			);
+			menu.addItem((item) =>
+				item
+					.setTitle('Cancel pending unofficial plugin updates')
+					.setIcon('cross')
+					.setDisabled(pendingUnofficialUpdates.length === 0)
+					.onClick(async () => {
+						for (const pluginItem of getPendingUnofficialPluginUpdates(modal)) {
+							pluginItem.toUpdate = false;
+						}
+						await reOpenModal(modal);
+						new Notice('Pending unofficial plugin updates cleared.', 2500);
+					})
+			);
+			menu.addItem((item) =>
+				item
+					.setTitle(
+						pendingUnofficialUpdates.length
+							? `Apply unofficial plugin updates (${pendingUnofficialUpdates.length})`
+							: 'Apply unofficial plugin updates'
+					)
+					.setIcon('checkmark')
+					.setDisabled(pendingUnofficialUpdates.length === 0)
+					.onClick(async () => {
+						await applyUnofficialPluginUpdates(modal);
+					})
 			);
 			menu.showAtMouseEvent(event);
 		});
@@ -1436,28 +1945,25 @@ async function contextMenuQPS(
 			);
 		}
 
-		// Check if it's a dev plugin (has package.json)
-		let isDevPlugin = false;
-		if (Platform.isDesktop) {
-			const filePath = modal.app.vault.adapter.getFullPath(matchingItem.dir ?? '');
-			if (filePath) {
-				const fs = window.require('fs');
-				const path = window.require('path');
-				const packageJsonPath = path.join(filePath, 'package.json');
-				isDevPlugin = fs.existsSync(packageJsonPath);
-			}
-		}
+		const isDevPlugin = isDevelopmentPlugin(modal, matchingItem);
+		const isUnofficial = isUnofficialPlugin(
+			modal.app,
+			matchingItem,
+			plugin.settings
+		);
 
 		menu.addItem((item) => {
-			let disabled = false;
-			disabled = matchingItem.id === 'quick-plugin-switcher' || isDevPlugin;
-
+			const disabled = matchingItem.id === 'quick-plugin-switcher' || isDevPlugin;
 			const { commPlugins } = plugin.settings;
-			item.setTitle('Update plugin')
+			item.setTitle(isUnofficial ? 'Update plugin via BRAT' : 'Update plugin')
 				.setDisabled(disabled)
 				.setIcon('rocket')
 				.onClick(async () => {
-					await updatePlugin(modal, matchingItem, commPlugins);
+					if (isUnofficial) {
+						await updateUnofficialPlugin(modal, matchingItem, true);
+					} else {
+						await updatePlugin(modal, matchingItem, commPlugins);
+					}
 				});
 		});
 
@@ -1585,6 +2091,9 @@ export async function updatePlugin(
 ): Promise<void> {
 	const { id } = matchingItem;
 	await withPluginOperation(id, async () => {
+		const currentItem = modal.plugin.settings.installed[id];
+		if (currentItem) currentItem.toUpdate = false;
+		matchingItem.toUpdate = false;
 		try {
 			if (!matchingItem.dir) {
 				new Notice('Not a published plugin', 2500);
@@ -1666,6 +2175,8 @@ export async function updatePlugin(
 			const message = error instanceof Error ? error.message : String(error);
 			new Notice(`Failed to update ${id}: ${message}`, 5000);
 		} finally {
+			const latestItem = modal.plugin.settings.installed[id];
+			if (latestItem) latestItem.toUpdate = false;
 			matchingItem.toUpdate = false;
 			await reOpenModal(modal);
 		}
