@@ -76,6 +76,10 @@
   border: 3px double rgb(203, 175, 117);
 }
 
+.qps-update-unofficial input {
+  border: 3px double rgb(75, 154, 162);
+}
+
 .qps-is-mobile input {
   border-bottom: 3px dashed rgba(75, 186, 77, 0.999);
 }
