@@ -7,15 +7,25 @@ import {
 import { QPSModal } from './main_modal.ts';
 import {
 	createInput,
+	finishPluginBatch,
 	reOpenModal,
+	runPluginBatchForModal,
+	showPluginBatchNotice,
 	conditionalEnable,
 	installPluginFromRepository,
 	isInstalled,
 	uninstallPluginAndClearSource
 } from './modal_utils.ts';
 import { Filters, Groups, CommFilters, GroupsComm } from './types/variables.ts';
-import { removeItem, withHint } from './utils.ts';
+import { isEnabled, removeItem, withHint } from './utils.ts';
 import { createClearGroupsMenuItem, hideOnCLick } from './modal_components.ts';
+import type { PluginBatchResult } from './plugin_batch.ts';
+
+const emptyPluginBatchResult = (): PluginBatchResult => ({
+	succeeded: [],
+	skipped: [],
+	failed: []
+});
 
 /** Renders the group filter dropdown, only showing non-empty groups. */
 export const byGroupDropdowns = (
@@ -148,45 +158,71 @@ const groupMenuQPS = (
 		})
 	);
 	menu.addSeparator();
-	const toEnable = inGroup.filter((id) => installed[id].enabled === false);
+	const hasDisabledPlugins = inGroup.some((id) => !isEnabled(modal, id));
 	menu.addItem((item) =>
 		item
 			.setTitle('Enable all plugins in group')
-			.setDisabled(!inGroup.length || !toEnable.length)
+			.setDisabled(!inGroup.length || !hasDisabledPlugins)
 			.onClick(async () => {
-				if (!toEnable.length) return;
-
-				await Promise.all(
-					toEnable.map(async (id) => {
-						await conditionalEnable(modal, id);
-						installed[id].enabled = true;
-					})
+				let result = emptyPluginBatchResult();
+				try {
+					result = await runPluginBatchForModal(modal, inGroup, true, (id) =>
+						conditionalEnable(modal, id)
+					);
+				} catch (error: unknown) {
+					const message = error instanceof Error ? error.message : String(error);
+					console.error(`Enable group ${groupNumber} failed unexpectedly:`, error);
+					result.failed.push({
+						id: 'batch',
+						name: `Group ${groupNumber}`,
+						message
+					});
+				} finally {
+					for (const id of inGroup) {
+						if (installed[id]) installed[id].groupInfo.groupWasEnabled = false;
+					}
+					await finishPluginBatch(modal, () => reOpenModal(modal, false, false));
+				}
+				showPluginBatchNotice(
+					result,
+					'Re-enabled',
+					'All plugins enabled.',
+					result.succeeded.length
 				);
-
-				plugin.getLength();
-				new Notice('All plugins enabled.', 2500);
-				await reOpenModal(modal);
 			})
 	);
 
-	const toDisable = inGroup.filter((id) => installed[id].enabled === true);
+	const hasEnabledPlugins = inGroup.some((id) => isEnabled(modal, id));
 	menu.addItem((item) =>
 		item
 			.setTitle('Disable all plugins in group')
-			.setDisabled(!inGroup.length || !toDisable.length)
+			.setDisabled(!inGroup.length || !hasEnabledPlugins)
 			.onClick(async () => {
-				if (!toDisable.length) return;
-
-				await Promise.all(
-					toDisable.map(async (id) => {
-						await modal.app.plugins.disablePluginAndSave(id);
-						installed[id].enabled = false;
-					})
+				let result = emptyPluginBatchResult();
+				try {
+					result = await runPluginBatchForModal(modal, inGroup, false);
+				} catch (error: unknown) {
+					const message = error instanceof Error ? error.message : String(error);
+					console.error(`Disable group ${groupNumber} failed unexpectedly:`, error);
+					result.failed.push({
+						id: 'batch',
+						name: `Group ${groupNumber}`,
+						message
+					});
+				} finally {
+					for (const id of inGroup) {
+						if (installed[id]) {
+							installed[id].groupInfo.groupWasEnabled = result.succeeded.includes(id);
+						}
+					}
+					await finishPluginBatch(modal, () => reOpenModal(modal, false, false));
+				}
+				showPluginBatchNotice(
+					result,
+					'Disabled',
+					'All plugins disabled.',
+					result.succeeded.length
 				);
-
-				plugin.getLength();
-				new Notice('All plugins disabled.', 2500);
-				await reOpenModal(modal);
 			})
 	);
 	menu.addSeparator();

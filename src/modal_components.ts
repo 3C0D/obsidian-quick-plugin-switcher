@@ -21,12 +21,15 @@ import {
 	setTooltip
 } from 'obsidian';
 import {
-	conditionalEnable,
+	finishPluginBatch,
 	isCommunityPluginCatalogLoaded,
 	isInstalled,
 	openDirectoryInFileManager,
 	openPluginSettings,
 	reOpenModal,
+	runPluginBatchForModal,
+	runPluginRestoreBatchForModal,
+	showPluginBatchNotice,
 	reset,
 	showHotkeysFor,
 	getElementFromMousePosition,
@@ -39,6 +42,7 @@ import {
 	uninstallPluginAndClearSource,
 	withPluginOperation
 } from './modal_utils.ts';
+import type { PluginBatchResult } from './plugin_batch.ts';
 import { getSelectedContent, hasKeyStartingWith, isEnabled, withHint } from './utils.ts';
 import {
 	extractPluginReleaseArchive,
@@ -825,6 +829,80 @@ export const powerButton = (modal: QPSModal, el: HTMLSpanElement): void => {
 	const { plugin } = modal;
 	const { settings } = plugin;
 	const { installed } = settings;
+
+	const emptyBatchResult = (): PluginBatchResult => ({
+		succeeded: [],
+		skipped: [],
+		failed: []
+	});
+	const recordUnexpectedFailure = (
+		result: PluginBatchResult,
+		operation: string,
+		error: unknown
+	): void => {
+		const message = error instanceof Error ? error.message : String(error);
+		console.error(`${operation} failed unexpectedly:`, error);
+		result.failed.push({ id: 'batch', name: operation, message });
+	};
+
+	const disableAllPlugins = async (): Promise<void> => {
+		// Use Object.keys() to safely iterate only over own properties.
+		const ids = Object.keys(installed).filter((id) => id !== 'quick-plugin-switcher');
+		let result = emptyBatchResult();
+		try {
+			result = await runPluginBatchForModal(modal, ids, false);
+		} catch (error: unknown) {
+			recordUnexpectedFailure(result, 'Disable all plugins', error);
+		} finally {
+			// Remember only plugins that actually reached the disabled state.
+			settings.wasEnabled = result.succeeded.filter((id) => Boolean(installed[id]));
+			await finishPluginBatch(modal, () => reOpenModal(modal, false, false));
+		}
+		showPluginBatchNotice(
+			result,
+			'Disabled',
+			'All plugins disabled',
+			result.succeeded.length
+		);
+	};
+
+	const reEnablePreviouslyEnabledPlugins = async (): Promise<void> => {
+		const ids = [...settings.wasEnabled];
+		let result = emptyBatchResult();
+		try {
+			// Cancel all pending startup timers before restoring any plugin.
+			for (const id of new Set(ids)) {
+				try {
+					plugin.cancelDelayedPluginEnable(id);
+				} catch (error) {
+					console.error(`Could not cancel the startup delay for plugin ${id}:`, error);
+				}
+			}
+			result = await runPluginRestoreBatchForModal(modal, ids, () => {
+				settings.wasEnabled = [];
+			});
+		} catch (error: unknown) {
+			recordUnexpectedFailure(result, 'Re-enable previously enabled plugins', error);
+		} finally {
+			// Clear this before rendering so the action returns to "Disable all plugins".
+			settings.wasEnabled = [];
+			await finishPluginBatch(modal, async () => {
+				// Re-sync live plugin state and rebuild the modal through its normal open path.
+				try {
+					modal.close();
+				} finally {
+					await plugin.openQuickPluginSwitcherModal();
+				}
+			});
+		}
+		showPluginBatchNotice(
+			result,
+			'Re-enabled',
+			'All plugins re-enabled',
+			result.succeeded.length
+		);
+	};
+
 	new ButtonComponent(el)
 		.setIcon('power')
 		.setCta()
@@ -838,40 +916,16 @@ export const powerButton = (modal: QPSModal, el: HTMLSpanElement): void => {
 					item
 						.setTitle(
 							settings.wasEnabled.length > 0
-								? 'Enable previous disabled plugins'
+								? 'Re-enable previously enabled plugins'
 								: 'Disable all plugins'
 						)
 						.setIcon(settings.wasEnabled.length > 0 ? 'power' : 'power-off')
 						.onClick(async () => {
-							// disable all except this plugin
-							if (plugin.lengthEnabled > 1) {
-								// Use Object.keys() to safely iterate only over own properties
-								for (const id of Object.keys(installed)) {
-									if (id === 'quick-plugin-switcher') continue;
-									if (installed[id].enabled)
-										settings.wasEnabled.push(id);
-									await modal.app.plugins.disablePluginAndSave(id);
-									installed[id].enabled = false;
-								}
-								plugin.getLength();
-								await reOpenModal(modal);
-								new Notice('All plugins disabled', 2500);
-							} else if (settings.wasEnabled.length > 0) {
-								for (const i of settings.wasEnabled) {
-									//check plugin not deleted between
-									const toUpdate = Object.keys(installed).find(
-										(id) => id === i
-									);
-									if (toUpdate) {
-										await conditionalEnable(modal, toUpdate);
-										installed[toUpdate].enabled = true;
-									}
-								}
-								plugin.getLength();
-								await reOpenModal(modal);
-								settings.wasEnabled = [];
-								new Notice('All plugins re-enabled', 2500);
-								await modal.plugin.saveSettings();
+							// Restore a saved set first, even if the enabled count is stale.
+							if (settings.wasEnabled.length > 0) {
+								await reEnablePreviouslyEnabledPlugins();
+							} else if (plugin.lengthEnabled > 1) {
+								await disableAllPlugins();
 							}
 						})
 				);
@@ -906,19 +960,16 @@ export const powerButton = (modal: QPSModal, el: HTMLSpanElement): void => {
 					if (groupKey === 'SelectGroup') return;
 					const groupValue = Groups[groupKey as keyof typeof Groups];
 					const groupIndex = getIndexFromSelectedGroup(groupKey);
-					const inGroup = Object.keys(installed).filter((id) => {
-						return (
-							installed[id].groupInfo.groupIndices.indexOf(groupIndex) !==
-							-1
-						);
-					});
+					const inGroup = Object.keys(installed).filter((id) =>
+						installed[id].groupInfo.groupIndices.includes(groupIndex)
+					);
 					const previousWasEnabled = inGroup.filter(
-						(id) => installed[id].groupInfo.groupWasEnabled === true
+						(id) => installed[id].groupInfo.groupWasEnabled
 					);
 
 					if (
 						inGroup.length > 0 &&
-						(inGroup.some((id) => installed[id].enabled === true) ||
+						(inGroup.some((id) => isEnabled(modal, id)) ||
 							previousWasEnabled.length > 0)
 					) {
 						menu.addItem((item) =>
@@ -932,38 +983,68 @@ export const powerButton = (modal: QPSModal, el: HTMLSpanElement): void => {
 									previousWasEnabled.length > 0 ? 'power' : 'power-off'
 								)
 								.onClick(async () => {
-									if (previousWasEnabled.length === 0) {
-										const toDisable = inGroup
-											.filter(
-												(id) => installed[id].enabled === true
-											)
-											.map(async (id) => {
-												installed[id].groupInfo.groupWasEnabled =
-													true;
-												await modal.app.plugins.disablePluginAndSave(
-													id
-												);
-												installed[id].enabled = false;
-											});
-										await Promise.all(toDisable);
-										if (toDisable.length) {
-											plugin.getLength();
-											await reOpenModal(modal);
-											new Notice('All plugins disabled', 2500);
+									const idsToRestore = inGroup.filter(
+										(id) => installed[id].groupInfo.groupWasEnabled
+									);
+									let result = emptyBatchResult();
+									if (idsToRestore.length === 0) {
+										try {
+											result = await runPluginBatchForModal(modal, inGroup, false);
+										} catch (error: unknown) {
+											recordUnexpectedFailure(
+												result,
+												`Disable ${groupValue}`,
+												error
+											);
+										} finally {
+											for (const id of inGroup) {
+												if (installed[id]) {
+													installed[id].groupInfo.groupWasEnabled = result.succeeded.includes(id);
+												}
+											}
+											await finishPluginBatch(modal, () =>
+												reOpenModal(modal, false, false)
+											);
 										}
+										showPluginBatchNotice(
+											result,
+											'Disabled',
+											'All plugins disabled',
+											result.succeeded.length
+										);
 									} else {
-										for (const id of previousWasEnabled) {
-											await conditionalEnable(modal, id);
-											installed[id].enabled = true;
-											installed[id].switched++;
+										// Cancel pending delays before restoring any plugin in this group.
+										for (const id of new Set(idsToRestore)) {
+											try {
+												plugin.cancelDelayedPluginEnable(id);
+											} catch (error) {
+												console.error(`Could not cancel the startup delay for plugin ${id}:`, error);
+											}
 										}
-										previousWasEnabled.map((id) => {
-											installed[id].groupInfo.groupWasEnabled =
-												false;
-										});
-										plugin.getLength();
-										await reOpenModal(modal);
-										new Notice('All plugins re-enabled', 2500);
+										try {
+											result = await runPluginBatchForModal(modal, idsToRestore, true);
+										} catch (error: unknown) {
+											recordUnexpectedFailure(
+												result,
+												`Re-enable ${groupValue}`,
+												error
+											);
+										} finally {
+											for (const id of inGroup) {
+												if (installed[id]) {
+													installed[id].groupInfo.groupWasEnabled = false;
+												}
+											}
+											await finishPluginBatch(modal, () =>
+												reOpenModal(modal, false, false)
+											);
+										}
+										showPluginBatchNotice(
+											result,
+											'Re-enabled',
+											'All plugins re-enabled',
+											result.succeeded.length
+										);
 									}
 								})
 						);
@@ -979,15 +1060,14 @@ export const powerButton = (modal: QPSModal, el: HTMLSpanElement): void => {
 											200
 										);
 										if (confirmReset) {
-											previousWasEnabled.map((id) => {
-												installed[id].groupInfo.groupWasEnabled =
-													false;
-											});
+											for (const id of previousWasEnabled) {
+												installed[id].groupInfo.groupWasEnabled = false;
+											}
 											await modal.plugin.saveSettings();
-											new Notice('Done', 2500);
-										} else {
-											new Notice('Operation cancelled', 2500);
-										}
+										new Notice('Done', 2500);
+									} else {
+										new Notice('Operation cancelled', 2500);
+									}
 									})
 							);
 						}
