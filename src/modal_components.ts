@@ -1374,14 +1374,18 @@ async function contextMenuQPS(
 					.setDisabled(disabled)
 					.onClick(async () => {
 						const addingCommand = !matchingItem.commandified;
-						if (addingCommand) {
-							matchingItem.commandified = true;
-							await addCommandToPlugin(modal, matchingItem);
-						} else {
-							delete matchingItem.commandified;
-							await removeCommandFromPlugin(modal, matchingItem);
+						try {
+							await setPluginCommandifiedState(
+								plugin,
+								matchingItem,
+								addingCommand
+							);
+						} catch (error: unknown) {
+							const message =
+								error instanceof Error ? error.message : String(error);
+							new Notice(`Failed to update plugin command: ${message}`, 5000);
+							return;
 						}
-						await plugin.saveSettings();
 						if (addingCommand) {
 							new PluginCommandAddedModal(
 								modal.app,
@@ -1604,6 +1608,11 @@ export function clearAllGroups(submenu: Menu, modal: CPModal | QPSModal): void {
 	});
 }
 
+/** Returns the command identifier registered with Obsidian for an installed plugin. */
+export function getPluginCommandId(pluginItem: PluginInstalled): string {
+	return `${pluginItem.id}-switcher`;
+}
+
 /** Returns the command name as registered with Obsidian (without the plugin prefix). */
 export function getPluginCommandName(pluginItem: PluginInstalled): string {
 	return '⇔ switch ' + pluginItem.name.toLocaleLowerCase();
@@ -1631,7 +1640,7 @@ export async function addCommandToPlugin(
 		(Platform.isDesktop && pluginItem.target === TargetPlatform.Mobile) ||
 		(Platform.isMobile && pluginItem.target === TargetPlatform.Desktop);
 	plugin.addCommand({
-		id: pluginItem.id + '-switcher',
+		id: getPluginCommandId(pluginItem),
 		name: getPluginCommandName(pluginItem),
 		callback: async () => {
 			const isLoaded = modal.app.plugins.getPlugin(pluginItem.id);
@@ -1656,6 +1665,46 @@ export async function removeCommandFromPlugin(
 	pluginItem: PluginInstalled
 ): Promise<void> {
 	const plugin = modal instanceof QPSModal ? modal.plugin : modal;
-	const commandId = `${plugin.manifest.id}:${pluginItem.id}-switcher`;
+	const commandId = `${plugin.manifest.id}:${getPluginCommandId(pluginItem)}`;
 	plugin.app.commands.removeCommand(commandId);
+}
+
+/** Updates command registration and its persisted flag as one recoverable operation. */
+export async function setPluginCommandifiedState(
+	plugin: QuickPluginSwitcher,
+	pluginItem: PluginInstalled,
+	commandified: boolean
+): Promise<void> {
+	const previousCommandified = pluginItem.commandified;
+	const wasCommandified = Boolean(previousCommandified);
+	if (wasCommandified === commandified) return;
+
+	try {
+		if (commandified) {
+			pluginItem.commandified = true;
+			await addCommandToPlugin(plugin, pluginItem);
+		} else {
+			delete pluginItem.commandified;
+			await removeCommandFromPlugin(plugin, pluginItem);
+		}
+		await plugin.saveSettings();
+	} catch (error: unknown) {
+		if (previousCommandified === undefined) {
+			delete pluginItem.commandified;
+		} else {
+			pluginItem.commandified = previousCommandified;
+		}
+
+		try {
+			if (wasCommandified) {
+				await addCommandToPlugin(plugin, pluginItem);
+			} else {
+				await removeCommandFromPlugin(plugin, pluginItem);
+			}
+		} catch (rollbackError: unknown) {
+			console.error('Failed to restore plugin command after update failure:', rollbackError);
+		}
+
+		throw error;
+	}
 }

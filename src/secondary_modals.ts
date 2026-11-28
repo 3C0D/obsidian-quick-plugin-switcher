@@ -25,7 +25,7 @@ import {
 	getCommandPaletteName,
 	getHkeyCondition,
 	openGitHubRepo,
-	removeCommandFromPlugin
+	setPluginCommandifiedState
 } from './modal_components.ts';
 import { translation } from './translate.ts';
 
@@ -140,10 +140,19 @@ export class PluginCommandsModal extends Modal {
 						.setIcon('trash')
 						.setTooltip('Remove command')
 						.onClick(async () => {
-							delete pluginItem.commandified;
-							await removeCommandFromPlugin(this.plugin, pluginItem);
-							await this.plugin.saveSettings();
-							this.renderCommands();
+							try {
+								await setPluginCommandifiedState(
+									this.plugin,
+									pluginItem,
+									false
+								);
+							} catch (error: unknown) {
+								const message =
+									error instanceof Error ? error.message : String(error);
+								new Notice(`Failed to remove plugin command: ${message}`, 5000);
+							} finally {
+								this.renderCommands();
+							}
 						})
 				);
 		}
