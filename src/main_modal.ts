@@ -249,7 +249,7 @@ export class QPSModal extends Modal {
 		const numberOfGroups = this.plugin.settings.numberOfGroups;
 		this.hotkeysDesc.createSpan(
 			{
-				text: `(1-${numberOfGroups})➕ (0/Delete/Backspace)❌ (f)📁 `
+				text: `(1-${numberOfGroups})➕ (0/Del)❌ (f)📁 `
 			},
 			(el) => {
 				el.createSpan({ text: '(g)' }, (el) => {

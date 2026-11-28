@@ -1,7 +1,13 @@
+import { Platform } from 'obsidian';
 import type { CommandsCommandsRecord } from 'obsidian-typings';
 import type { CPModal } from './community-plugins_modal.ts';
 import type QuickPluginSwitcher from './main.ts';
 import type { QPSModal } from './main_modal.ts';
+
+/** Adds keyboard hints to menu titles on desktop only. */
+export function withHint(title: string, hint: string): string {
+	return Platform.isDesktop ? `${title} (${hint})` : title;
+}
 
 export function isEnabled(
 	modal: QuickPluginSwitcher | CPModal | QPSModal,

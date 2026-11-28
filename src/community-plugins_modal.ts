@@ -288,7 +288,7 @@ export class CPModal extends Modal {
 		const numberOfGroups = this.plugin.settings.numberOfGroupsComm;
 		this.hotkeysDesc.createSpan(
 			{
-				text: `(1-${numberOfGroups})➕ (0/Delete/Backspace)❌ `
+				text: `(1-${numberOfGroups})➕ (0/Del)❌ `
 			},
 			(el) => {
 				el.createSpan({ text: '(g)' }, (el) => {
@@ -426,6 +426,9 @@ export class CPModal extends Modal {
 			cls: 'qps-comm-block'
 		});
 		itemContainer.setAttribute('data-plugin-id', item);
+		if (Platform.isDesktop) {
+			itemContainer.addClass('qps-comm-block-desktop');
+		}
 
 		itemContainer.createEl(
 			'div',
@@ -446,10 +449,6 @@ export class CPModal extends Modal {
 				notesButton(el);
 			}
 		);
-		// higher because only 1 button
-		if (Platform.isDesktop) {
-			notesButtonContainer.addClass('button-container1-desktop');
-		}
 		// color background
 		if (commPlugins[item].hasNote) {
 			notesButtonContainer.addClass('notes-button-background');

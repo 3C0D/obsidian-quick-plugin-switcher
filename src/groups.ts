@@ -8,7 +8,7 @@ import {
 	isInstalled
 } from './modal_utils.ts';
 import { Filters, Groups, CommFilters, GroupsComm } from './types/variables.ts';
-import { removeItem } from './utils.ts';
+import { removeItem, withHint } from './utils.ts';
 import { createClearGroupsMenuItem, hideOnCLick } from './modal_components.ts';
 
 /** Renders the group filter dropdown, only showing non-empty groups. */
@@ -361,8 +361,7 @@ export const setGroupTitle = (
 export function addRemoveItemGroupMenuItems(
 	modal: QPSModal | CPModal,
 	submenu: Menu,
-	pluginItem: PluginInstalled | PluginCommInfo,
-	alt?: boolean
+	pluginItem: PluginInstalled | PluginCommInfo
 ): void {
 	const { plugin } = modal;
 	const { settings } = plugin;
@@ -380,9 +379,7 @@ export function addRemoveItemGroupMenuItems(
 					groupIndex
 				) !== -1;
 		if (groupKey !== 'SelectGroup' && lengthGroup && getGroup) {
-			const value = alt
-				? `Remove from ${groupValue} (0/Delete/Backspace)`
-				: `${groupValue} (${groupIndex})`;
+			const value = `Remove from ${groupValue}`;
 			submenu.addItem((subitem) => {
 				subitem.setTitle(value).onClick(async () => {
 					const indexes = isQPS
@@ -493,8 +490,7 @@ export function addRemoveGroupMenuItems(
 export const addToGroupSubMenu = (
 	submenu: Menu,
 	pluginItem: PluginInstalled | PluginCommInfo,
-	modal: QPSModal | CPModal,
-	alt?: boolean
+	modal: QPSModal | CPModal
 ): void => {
 	Object.entries(Groups).forEach(([key, value]) => {
 		const groupIndices =
@@ -503,9 +499,7 @@ export const addToGroupSubMenu = (
 				: (pluginItem as PluginCommInfo).groupCommInfo.groupIndices;
 		const groupIndex = getIndexFromSelectedGroup(key);
 		if (key !== 'SelectGroup') {
-			const title = alt
-				? `Add to ${value} (${groupIndex})`
-				: `${value} (${groupIndex})`;
+			const title = withHint(`Add to ${value}`, `${groupIndex}`);
 			if (
 				Platform.isDesktop ||
 				(Platform.isMobile && groupIndices.indexOf(groupIndex) === -1)
@@ -518,18 +512,18 @@ export const addToGroupSubMenu = (
 							if (groupIndices.length === 6) return;
 							groupIndices?.push(groupIndex);
 							const { settings } = modal.plugin;
-						const groupIsHidden =
-							modal instanceof QPSModal
-								? settings.groups[groupIndex]?.hidden
-								: settings.groupsComm[groupIndex]?.hidden;
-						if (groupIsHidden) {
-							if (modal instanceof QPSModal) {
-								(pluginItem as PluginInstalled).groupInfo.hidden = true;
-							} else {
-							(pluginItem as PluginCommInfo).groupCommInfo.hidden = true;
+							const groupIsHidden =
+								modal instanceof QPSModal
+									? settings.groups[groupIndex]?.hidden
+									: settings.groupsComm[groupIndex]?.hidden;
+							if (groupIsHidden) {
+								if (modal instanceof QPSModal) {
+									(pluginItem as PluginInstalled).groupInfo.hidden = true;
+								} else {
+								(pluginItem as PluginCommInfo).groupCommInfo.hidden = true;
+								}
 							}
-						}
-						await reOpenModal(modal);
+							await reOpenModal(modal);
 						})
 				);
 			}

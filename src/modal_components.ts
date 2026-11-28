@@ -26,7 +26,7 @@ import {
 	focusSearchInput,
 	delayedReEnable
 } from './modal_utils.ts';
-import { getSelectedContent, hasKeyStartingWith, isEnabled } from './utils.ts';
+import { getSelectedContent, hasKeyStartingWith, isEnabled, withHint } from './utils.ts';
 import {
 	CPModal,
 	getManifest,
@@ -620,7 +620,7 @@ const pluginFeatureSubmenu = async (
 	const id = pluginItem.id;
 	submenu.addItem((item) =>
 		item
-			.setTitle('Short info (ctrl/i)')
+			.setTitle(withHint('Short info', 'ctrl/i'))
 			.setIcon('text')
 			.onClick(() => {
 				new DescriptionModal(
@@ -633,7 +633,7 @@ const pluginFeatureSubmenu = async (
 
 	submenu.addItem((item) =>
 		item
-			.setTitle('Community page (c)')
+			.setTitle(withHint('Community page', 'c'))
 			.setIcon('globe')
 			.setDisabled(!Object.hasOwn(settings.commPlugins, id))
 			.onClick(() => openCommunityPage(id))
@@ -641,7 +641,7 @@ const pluginFeatureSubmenu = async (
 
 	submenu.addItem((item) =>
 		item
-			.setTitle('Plugin GitHub (g)')
+			.setTitle(withHint('Plugin GitHub', 'g'))
 			.setIcon('github')
 			.onClick(async () => {
 				await openGitHubRepo(evt, modal, installed[id]);
@@ -651,7 +651,7 @@ const pluginFeatureSubmenu = async (
 	const hasSettingsTab = modal.app.setting.openTabById(id);
 	submenu.addItem((item) =>
 		item
-			.setTitle('Plugin settings (s)')
+			.setTitle(withHint('Plugin settings', 's'))
 			.setIcon('settings')
 			.setDisabled(!hasSettingsTab)
 			.onClick(async () => {
@@ -663,7 +663,7 @@ const pluginFeatureSubmenu = async (
 	const condition = await getHkeyCondition(modal, pluginItem);
 	submenu.addItem((item) =>
 		item
-			.setTitle('Modify hotkeys (h)')
+			.setTitle(withHint('Modify hotkeys', 'h'))
 			.setIcon('plus-circle')
 			.setDisabled(!condition)
 			.onClick(async () => {
@@ -1006,7 +1006,7 @@ export function contextMenuCPM(
 			})
 		);
 		menu.addItem((item) =>
-			item.setTitle('Translate (t)').onClick(async () => {
+			item.setTitle(withHint('Translate', 't')).onClick(async () => {
 				await translation(modal.app, selectedContent);
 			})
 		);
@@ -1015,15 +1015,13 @@ export function contextMenuCPM(
 
 	menu.addItem((item) =>
 		item
-			.setTitle('Plugin notes (n)')
-			.setIcon('sticky-note')
-			.onClick(async () => {
-				await handleNote(evt, modal, matchingItem);
-			})
+			.setTitle(withHint('Community page', 'i'))
+			.setIcon('globe')
+			.onClick(() => openCommunityPage(id))
 	);
 	menu.addItem((item) =>
 		item
-			.setTitle('Plugin GitHub (g)')
+			.setTitle(withHint('Plugin GitHub', 'g'))
 			.setIcon('github')
 			.onClick(async () => {
 				await openGitHubRepo(evt, modal, matchingItem);
@@ -1031,7 +1029,11 @@ export function contextMenuCPM(
 	);
 	menu.addItem((item) =>
 		item
-			.setTitle('Readme (ctrl / dbl-click)')
+			.setTitle(
+				Platform.isDesktop
+					? withHint('Readme', 'ctrl / dbl-click')
+					: 'Readme (dbl touch)'
+			)
 			.setIcon('book-open')
 			.onClick(() => {
 				new ReadMeModal(modal.app, modal, matchingItem).open();
@@ -1039,9 +1041,11 @@ export function contextMenuCPM(
 	);
 	menu.addItem((item) =>
 		item
-			.setTitle('Community page (i)')
-			.setIcon('globe')
-			.onClick(() => openCommunityPage(id))
+			.setTitle(withHint('Plugin notes', 'n'))
+			.setIcon('sticky-note')
+			.onClick(async () => {
+				await handleNote(evt, modal, matchingItem);
+			})
 	);
 
 	menu.addSeparator();
@@ -1085,12 +1089,12 @@ export function contextMenuCPM(
 
 	menu.addSeparator();
 	if (modal.app.isMobile) {
-		addToGroupSubMenu(menu, matchingItem, modal, true);
+		addToGroupSubMenu(menu, matchingItem, modal);
 		menu.addSeparator();
-		addRemoveItemGroupMenuItems(modal, menu, matchingItem, true);
+		addRemoveItemGroupMenuItems(modal, menu, matchingItem);
 		menu.addItem((item) =>
 			item
-				.setTitle('Remove all groups (0/Delete/Backspace)')
+				.setTitle('Remove all groups')
 				.setIcon('user-minus')
 				.setDisabled(matchingItem.groupCommInfo.groupIndices.length === 0)
 				.onClick(async () => {
@@ -1100,14 +1104,17 @@ export function contextMenuCPM(
 	} else {
 		menu.addItem((item) => {
 			item.setTitle(
-				`Add to group (1-${modal.plugin.settings.numberOfGroupsComm})`
+				withHint(
+					'Add to group',
+					`1-${modal.plugin.settings.numberOfGroupsComm}`
+				)
 			).setIcon('user');
 			const submenu = (item as MenuItem).setSubmenu() as Menu;
 			addToGroupSubMenu(submenu, matchingItem, modal);
 		});
 		menu.addItem((item) => {
 			item
-				.setTitle('Remove from group (0/Delete/Backspace)')
+				.setTitle(withHint('Remove from group', '0'))
 				.setIcon('user-minus')
 				.setDisabled(matchingItem.groupCommInfo.groupIndices.length === 0);
 			const submenu = (item as MenuItem).setSubmenu() as Menu;
@@ -1179,7 +1186,7 @@ async function contextMenuQPS(
 	if (!modal.app.isMobile) {
 		menu.addItem((item) =>
 			item
-				.setTitle('Plugin folder (f)')
+				.setTitle(withHint('Plugin folder', 'f'))
 				.setIcon('folder-open')
 				.onClick(async () => {
 					await openDirectoryInFileManager(modal, matchingItem);
@@ -1314,19 +1321,21 @@ async function contextMenuQPS(
 		if (!modal.app.isMobile) {
 			menu.addItem((item) => {
 				item
-					.setTitle(`Add to group (1-${plugin.settings.numberOfGroups})`)
+					.setTitle(
+						withHint('Add to group', `1-${plugin.settings.numberOfGroups}`)
+					)
 					.setIcon('user');
 				const submenu = (item as MenuItem).setSubmenu() as Menu;
 				addToGroupSubMenu(submenu, matchingItem, modal);
 			});
 		} else {
-			addToGroupSubMenu(menu, matchingItem, modal, true);
+			addToGroupSubMenu(menu, matchingItem, modal);
 		}
 
 		if (!modal.app.isMobile) {
 			menu.addItem((item) => {
 				item
-					.setTitle('Remove from group (0/Delete/Backspace)')
+					.setTitle(withHint('Remove from group', '0'))
 					.setIcon('user-minus')
 					.setDisabled(matchingItem.groupInfo.groupIndices.length === 0);
 				const submenu = (item as MenuItem).setSubmenu() as Menu;
@@ -1343,10 +1352,10 @@ async function contextMenuQPS(
 			});
 		} else {
 			menu.addSeparator();
-			addRemoveItemGroupMenuItems(modal, menu, matchingItem, true);
+			addRemoveItemGroupMenuItems(modal, menu, matchingItem);
 			menu.addItem((item) => {
 				item
-					.setTitle('Remove all groups (0/Delete/Backspace)')
+					.setTitle('Remove all groups')
 					.setDisabled(matchingItem.groupInfo.groupIndices.length === 0)
 					.onClick(async () => {
 						// matchingItem.groupInfo.groupIndices;

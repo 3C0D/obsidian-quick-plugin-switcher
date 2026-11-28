@@ -235,6 +235,11 @@
   user-select: text;
 }
 
+.qps-comm-block-desktop .qps-community-item-name,
+.qps-comm-block-desktop .qps-community-item-author {
+  padding-right: 3.5rem;
+}
+
 .qps-item-line .button-container,
 .qps-comm-block .button-container1,
 .qps-comm-block .button-container {
