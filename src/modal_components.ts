@@ -869,14 +869,11 @@ export const powerButton = (modal: QPSModal, el: HTMLSpanElement): void => {
 									installed[id].enabled = true;
 								}
 							// Clear this before rendering so the action returns to "Disable all plugins".
-							settings.wasEnabled = [];
-							plugin.getLength();
-							await plugin.saveSettings();
-							// Rebuild through Obsidian's modal lifecycle to refresh plugin states.
-							modal.searchInit = false;
-							modal.close();
-							modal.open();
-							new Notice('All plugins re-enabled', 2500);
+								settings.wasEnabled = [];
+								modal.close();
+								// Re-sync live plugin state and rebuild the modal through its normal open path.
+								await plugin.openQuickPluginSwitcherModal();
+								new Notice('All plugins re-enabled', 2500);
 							}
 						})
 				);
