@@ -263,13 +263,11 @@ export class QPSModal extends Modal {
 			contentEl.createSpan({ text: '> ' });
 			contentEl.createSpan({ text: '(h)' });
 			contentEl.createSpan(
-				{ cls: 'qps-hide-groups-icon' },
-				(el) => {
-					setIcon(el, 'ban');
+				{ cls: 'qps-hide-groups-icon', text: '🚫' },
+				(el) =>
 					setTooltip(el, 'Over a group: hide/show its plugins.', {
 						placement: 'top'
-					});
-				}
+					})
 			);
 			contentEl.createSpan({ text: ' ' });
 			contentEl.createSpan(
@@ -353,6 +351,13 @@ export class QPSModal extends Modal {
 					)
 			);
 			el.createSpan(
+				{ text: '(c)🌐 ' },
+				(hint) =>
+					setTooltip(hint, 'Over a plugin: community page.', {
+						placement: 'top'
+					})
+			);
+			el.createSpan(
 				{ text: '(s)⚙️ ' },
 				(hint) =>
 					setTooltip(hint, 'Over a plugin: its settings.', {
@@ -363,13 +368,6 @@ export class QPSModal extends Modal {
 				{ text: '(h)⌨️ ' },
 				(hint) =>
 					setTooltip(hint, 'Over a plugin: its hotkeys.', {
-						placement: 'top'
-					})
-			);
-			el.createSpan(
-				{ text: '(c)🌐 ' },
-				(hint) =>
-					setTooltip(hint, 'Over a plugin: community page.', {
 						placement: 'top'
 					})
 			);

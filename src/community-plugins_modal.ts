@@ -329,13 +329,11 @@ export class CPModal extends Modal {
 			contentEl.createSpan({ text: '> ' });
 			contentEl.createSpan({ text: '(h)' });
 			contentEl.createSpan(
-				{ cls: 'qps-hide-groups-icon' },
-				(el) => {
-					setIcon(el, 'ban');
+				{ cls: 'qps-hide-groups-icon', text: '🚫' },
+				(el) =>
 					setTooltip(el, 'Over a group: hide/show its plugins.', {
 						placement: 'top'
-					});
-				}
+					})
 			);
 			contentEl.createSpan({ text: ' ' });
 			contentEl.createSpan(
