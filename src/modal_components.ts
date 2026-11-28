@@ -86,18 +86,29 @@ export const addSearch = async (
 
 	new Setting(contentEl)
 		.addSearch(async (search: SearchComponent) => {
-			search
-				.setValue(settings.search)
-				.setPlaceholder(placeholder)
-				.onChange(
-					debounce(async (value: string) => {
-						if (modal.searchTyping) {
-							settings.search = value;
-							modal.items.empty();
-							modal.addItems(value);
-						}
-					}, 20)
-				);
+			search.setValue(settings.search).setPlaceholder(placeholder);
+			const debounceMs = modal instanceof CPModal ? 200 : 20;
+			const debouncedSearch = debounce(async (value: string) => {
+				if (!modal.searchTyping) return;
+				settings.search = value;
+				if (modal instanceof CPModal) {
+					await modal.addItems(value);
+				} else {
+					modal.items.empty();
+					await modal.addItems(value);
+				}
+			}, debounceMs);
+
+			if (modal instanceof CPModal) {
+				modal.setSearchDebounceCancel(() => debouncedSearch.cancel());
+			}
+			search.onChange((value) => {
+				if (modal instanceof CPModal && modal.searchTyping) {
+					settings.search = value;
+					modal.cancelPendingItemRender();
+				}
+				debouncedSearch(value);
+			});
 		})
 		.setClass('qps-search-component');
 };
@@ -134,14 +145,11 @@ export function doSearchCPM(
 	return Object.keys(commPlugins).filter((id) => {
 		if (value.trim() === '') return true;
 		const { name, author, description } = commPlugins[id];
-		const list = [name, author, description];
-		let res = false;
-		for (const e of list) {
-			if (search(e)?.matches.length) {
-				res = true;
-			}
-		}
-		return res;
+		return Boolean(
+			search(name)?.matches.length ||
+				search(author)?.matches.length ||
+				search(description)?.matches.length
+		);
 	});
 }
 
@@ -239,18 +247,17 @@ export const checkbox = (
 					checked: isQPS ? settings.byAuthor : settings.invertFiltersComm
 				}
 			},
-			(checkbox) => {
-				((checkbox.checked = isQPS
-					? settings.byAuthor
-					: settings.invertFiltersComm),
-					(checkbox.onchange = () => {
+				(checkbox) => {
+					checkbox.checked = isQPS
+						? settings.byAuthor
+						: settings.invertFiltersComm;
+					checkbox.onchange = async () => {
 						isQPS
 							? (settings.byAuthor = checkbox.checked)
 							: (settings.invertFiltersComm = checkbox.checked);
-						plugin.saveSettings();
-						reOpenModal(modal);
-					}));
-			}
+						await reOpenModal(modal);
+					};
+				}
 		);
 	});
 };
@@ -1020,7 +1027,7 @@ export function contextMenuCPM(
 					lastVersion,
 					manifest
 				);
-				await reOpenModal(modal);
+				await reOpenModal(modal, false, false);
 			});
 	});
 
@@ -1036,7 +1043,7 @@ export function contextMenuCPM(
 
 				const msg = isenabled ? 'disabled' : 'enabled';
 				new Notice(`${matchingItem.name} ${msg}`, 2500);
-				reOpenModal(modal);
+				await reOpenModal(modal, false, false);
 			});
 	});
 	menu.addItem((item) => {
@@ -1047,7 +1054,7 @@ export function contextMenuCPM(
 				try {
 					await modal.app.plugins.uninstallPlugin(id);
 					new Notice(`${matchingItem.name} uninstalled`, 2500);
-					await reOpenModal(modal);
+					await reOpenModal(modal, false, false);
 				} catch (error: unknown) {
 					const message =
 						error instanceof Error ? error.message : String(error);
@@ -1374,18 +1381,11 @@ export const findMatchingItem = (
 ): PluginInstalled | PluginCommInfo | undefined => {
 	const { installed, commPlugins } = modal.plugin.settings;
 	const pluginId = targetBlock.getAttribute('data-plugin-id');
+	if (!pluginId) return undefined;
 	if (modal instanceof QPSModal) {
-		const matchingItem = Object.keys(installed).find(
-			(id) => installed[id].id === pluginId
-		);
-		return installed[matchingItem as string];
-	} else {
-		// CPModal
-		const matchingItem = Object.keys(commPlugins).find(
-			(id) => commPlugins[id].id === pluginId
-		);
-		return commPlugins[matchingItem as string];
+		return Object.hasOwn(installed, pluginId) ? installed[pluginId] : undefined;
 	}
+	return Object.hasOwn(commPlugins, pluginId) ? commPlugins[pluginId] : undefined;
 };
 
 export const createClearGroupsMenuItem = (

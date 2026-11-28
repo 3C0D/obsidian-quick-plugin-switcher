@@ -263,7 +263,7 @@ async function uninstallAllPluginsInGroup(
 			new Notice(`Failed to uninstall ${commPlugins[id].name}: ${message}`, 5000);
 		}
 	}
-	await reOpenModal(modal);
+	await reOpenModal(modal, false, false);
 }
 
 export async function installAllPluginsInGroup(
@@ -288,7 +288,7 @@ export async function installAllPluginsInGroup(
 			new Notice(`${commPlugins[id].name} enabled`, 5000);
 		}
 	}
-	await reOpenModal(modal);
+	await reOpenModal(modal, false, false);
 }
 
 export const getPluginsInGroup = (

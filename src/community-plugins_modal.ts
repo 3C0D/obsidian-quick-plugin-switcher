@@ -16,13 +16,11 @@ import {
 	calculateTimeElapsed,
 	formatNumber,
 	getSelectedContent,
-	isEnabled,
 	removeItem
 } from './utils.ts';
 import {
 	pressDelay,
 	getInstalled,
-	isInstalled,
 	reOpenModal,
 	getElementFromMousePosition,
 	getHidden,
@@ -72,6 +70,9 @@ export class CPModal extends Modal {
 	pressed = false;
 	mousePosition: { x: number; y: number };
 	searchInit = true;
+	private itemRenderToken = 0;
+	private itemRenderObserver: IntersectionObserver | null = null;
+	private searchDebounceCancel: (() => void) | null = null;
 
 	constructor(
 		app: App,
@@ -123,6 +124,25 @@ export class CPModal extends Modal {
 		}
 	}
 
+	/** Stores the community search debounce cancellation callback. */
+	setSearchDebounceCancel(cancel: () => void): void {
+		this.searchDebounceCancel = cancel;
+	}
+
+	/** Invalidates pending batches and disconnects the community-list observer. */
+	cancelPendingItemRender(): void {
+		this.itemRenderToken++;
+		this.itemRenderObserver?.disconnect();
+		this.itemRenderObserver = null;
+	}
+
+	/** Cancels pending search work and incremental rendering before a refresh or close. */
+	cancelPendingCommunityWork(): void {
+		this.searchDebounceCancel?.();
+		this.searchDebounceCancel = null;
+		this.cancelPendingItemRender();
+	}
+
 	/** Creates the DOM structure and attaches all event listeners. */
 	container(): void {
 		const { contentEl } = this;
@@ -152,6 +172,7 @@ export class CPModal extends Modal {
 	}
 
 	async onOpen(): Promise<void> {
+		this.cancelPendingCommunityWork();
 		this.removeListeners();
 		const { plugin, contentEl } = this;
 		const { settings } = plugin;
@@ -171,27 +192,27 @@ export class CPModal extends Modal {
 	}
 
 	addHeader = (contentEl: HTMLElement): void => {
-		const { plugin } = this;
-		const { settings } = plugin;
+		const { settings } = this.plugin;
+		const commPluginIds = Object.keys(settings.commPlugins);
+		const installedPluginIds = getInstalled(this.app);
 		//dropdown filters
 		new DropdownComponent(contentEl)
 			.addOptions({
-				all: `All(${Object.keys(settings.commPlugins).length})`,
-				installed: `Installed(${getInstalled(this.app).length})`,
+				all: `All(${commPluginIds.length})`,
+				installed: `Installed(${installedPluginIds.length})`,
 				notInstalled: Platform.isMobile
 					? 'Not Installed'
 					: `Not Installed(${
-							Object.keys(settings.commPlugins).length -
-							getInstalled(this.app).length
+							commPluginIds.length -
+							installedPluginIds.length
 						})`,
 				byGroup: `By Group`,
-				hidden: `Hidden(${getHidden(this, Object.keys(settings.commPlugins)).length})`,
-				hasNote: `With Note(${getHasNote(this, Object.keys(settings.commPlugins)).length})`
+				hidden: `Hidden(${getHidden(this, commPluginIds).length})`,
+				hasNote: `With Note(${getHasNote(this, commPluginIds).length})`
 			})
 			.setValue(settings.filtersComm as string)
 			.onChange(async (value: keyof typeof CommFilters) => {
 				settings.filtersComm = value;
-				await plugin.saveSettings();
 				await reOpenModal(this);
 			});
 
@@ -282,13 +303,78 @@ export class CPModal extends Modal {
 	}
 
 	async addItems(value: string): Promise<void> {
-		const { plugin } = this;
-		const { settings } = plugin;
-		const { commPlugins, pluginStats } = settings;
+		this.cancelPendingItemRender();
+		const renderToken = this.itemRenderToken;
+		this.items.empty();
+
+		const { settings } = this.plugin;
+		const { commPlugins, pluginStats, filtersComm } = settings;
+		const installedIds = new Set(getInstalled(this.app));
+		const enabledIds = new Set(Object.keys(this.app.plugins.plugins));
+
 		let listItems = doSearchCPM(value, commPlugins);
-		listItems = cpmModeSort(this, listItems);
+		listItems = cpmModeSort(this, listItems, installedIds);
 		sortItemsBy(this, listItems);
-		await this.drawItemsAsync(listItems, pluginStats, value);
+
+		// Match the former item-rendering behavior before dividing results into batches.
+		for (const id of listItems) {
+			const groupInfo = commPlugins[id].groupCommInfo;
+			if (groupInfo?.hidden && groupInfo.groupIndices.length === 0) {
+				groupInfo.hidden = false;
+			}
+		}
+		if (filtersComm === CommFilters.all) {
+			listItems = listItems.filter(
+				(id) => commPlugins[id].groupCommInfo?.hidden !== true
+			);
+		}
+
+		const batchSize = 50;
+		let nextIndex = 0;
+		const appendNextBatch = (): void => {
+			if (renderToken !== this.itemRenderToken) return;
+			const endIndex = Math.min(nextIndex + batchSize, listItems.length);
+			for (; nextIndex < endIndex; nextIndex++) {
+				if (renderToken !== this.itemRenderToken) return;
+				this.renderCommunityItem(
+					listItems[nextIndex],
+					value,
+					commPlugins,
+					pluginStats,
+					installedIds,
+					enabledIds
+				);
+			}
+		};
+
+		appendNextBatch();
+		if (nextIndex >= listItems.length) return;
+
+		const sentinel = this.items.createDiv({ cls: 'qps-community-load-more' });
+		sentinel.setAttribute('aria-hidden', 'true');
+		const observer = new IntersectionObserver(
+			(entries) => {
+				if (
+					renderToken !== this.itemRenderToken ||
+					!entries.some((entry) => entry.isIntersecting)
+				) {
+					return;
+				}
+				appendNextBatch();
+				if (nextIndex >= listItems.length) {
+					observer.disconnect();
+					if (this.itemRenderObserver === observer) {
+						this.itemRenderObserver = null;
+					}
+					sentinel.remove();
+				} else {
+					this.items.appendChild(sentinel);
+				}
+			},
+			{ root: getScrollContainer(this.items) }
+		);
+		this.itemRenderObserver = observer;
+		observer.observe(sentinel);
 	}
 
 	/** Safely renders search highlights as text nodes instead of parsing plugin metadata as HTML. */
@@ -320,145 +406,112 @@ export class CPModal extends Modal {
 		}
 	}
 
-	/**
-	 * Renders items in batches of 50 to avoid blocking the UI on large plugin lists.
-	 */
-	async drawItemsAsync(
-		listItems: string[],
+	/** Renders one community plugin card for the current incremental batch. */
+	private renderCommunityItem(
+		item: string,
+		value: string,
+		commPlugins: Record<string, PluginCommInfo>,
 		pluginStats: PackageInfoData,
-		value: string
-	): Promise<void> {
-		const batchSize = 50;
-		let index = 0;
+		installedIds: ReadonlySet<string>,
+		enabledIds: ReadonlySet<string>
+	): void {
+		// blocks
+		const itemContainer = this.items.createEl('div', {
+			cls: 'qps-comm-block'
+		});
+		itemContainer.setAttribute('data-plugin-id', item);
 
-		const { plugin } = this;
-		const { settings } = plugin;
-		const { commPlugins, filtersComm } = settings;
-
-		while (index < listItems.length) {
-			const batch = listItems.slice(index, index + batchSize);
-			const promises = batch.map(async (item) => {
-				if (
-					commPlugins[item].groupCommInfo?.hidden &&
-					!commPlugins[item].groupCommInfo.groupIndices.length
-				) {
-					commPlugins[item].groupCommInfo.hidden = false;
-				} //if removed from group
-				if (filtersComm !== CommFilters.byGroup) {
-					if (
-						commPlugins[item].groupCommInfo?.hidden &&
-						filtersComm === 'all'
-					) {
-						return;
-					}
+		if (this.app.isMobile) {
+			itemContainer.createEl(
+				'div',
+				{
+					cls: 'button-container'
+				},
+				(el) => {
+					vertDotsButton(el);
 				}
-				// blocks
-				const itemContainer = this.items.createEl('div', {
-					cls: 'qps-comm-block'
-				});
-				itemContainer.setAttribute('data-plugin-id', item);
-
-				if (this.app.isMobile) {
-					itemContainer.createEl(
-						'div',
-						{
-							cls: 'button-container'
-						},
-						(el) => {
-							vertDotsButton(el);
-						}
-					);
-				}
-
-				const notesButtonContainer = itemContainer.createEl(
-					'div',
-					{
-						cls: 'button-container1'
-					},
-					(el) => {
-						notesButton(el);
-					}
-				);
-				// higher because only 1 button
-				if (Platform.isDesktop) {
-					notesButtonContainer.addClass('button-container1-desktop');
-				}
-				// color background
-				if (commPlugins[item].hasNote) {
-					notesButtonContainer.addClass('notes-button-background');
-				}
-				// Render community metadata as text nodes; the registry is external input.
-				itemContainer.createDiv(
-					{ cls: 'qps-community-item-name' },
-					(el: HTMLElement) => {
-						this.appendHighlightedText(el, value, commPlugins[item].name);
-						if (isInstalled(this.app, item)) {
-							el.createSpan({ cls: 'installed-span', text: 'installed' });
-						}
-						if (isEnabled(this, item)) {
-							const span = el.createSpan({ cls: 'enabled-span' });
-							setIcon(span, 'power');
-						}
-					}
-				);
-
-				// Author
-				itemContainer.createDiv(
-					{ cls: 'qps-community-item-author' },
-					(el: HTMLElement) => {
-						el.appendText('by ');
-						this.appendHighlightedText(el, value, commPlugins[item].author);
-					}
-				);
-
-				const pluginInfo = pluginStats[item];
-				itemContainer.createDiv(
-					{ cls: 'qps-community-item-downloads' },
-					(el: HTMLElement) => {
-						el.createSpan({ cls: 'downloads-span' }, (el) => {
-							const preSpan = el.createSpan();
-							const text = pluginInfo
-								? formatNumber(pluginInfo.downloads, 1).toString()
-								: '0';
-							const span = el.createSpan({
-								text: text,
-								cls: 'downloads-text-span'
-							});
-							addGroupCircles(this, span, item);
-							setIcon(preSpan, 'download-cloud');
-						});
-					}
-				);
-
-				const lastUpdated = pluginInfo ? new Date(pluginInfo.updated) : null;
-				const timeSinceUpdate = lastUpdated
-					? calculateTimeElapsed(lastUpdated)
-					: '';
-				// Updated
-				itemContainer.createDiv({
-					cls: 'qps-community-item-updated',
-					text: lastUpdated
-						? `Updated ${timeSinceUpdate}`
-						: 'Updated: not available yet'
-				});
-
-				// Description
-				itemContainer.createDiv(
-					{ cls: 'qps-community-item-desc' },
-					(el: HTMLElement) => {
-						this.appendHighlightedText(el, value, commPlugins[item].description);
-					}
-				);
-
-				return itemContainer;
-			});
-
-			await Promise.all(promises);
-			index += batchSize;
+			);
 		}
+
+		const notesButtonContainer = itemContainer.createEl(
+			'div',
+			{
+				cls: 'button-container1'
+			},
+			(el) => {
+				notesButton(el);
+			}
+		);
+		// higher because only 1 button
+		if (Platform.isDesktop) {
+			notesButtonContainer.addClass('button-container1-desktop');
+		}
+		// color background
+		if (commPlugins[item].hasNote) {
+			notesButtonContainer.addClass('notes-button-background');
+		}
+		// Render community metadata as text nodes; the registry is external input.
+		itemContainer.createDiv(
+			{ cls: 'qps-community-item-name' },
+			(el: HTMLElement) => {
+				this.appendHighlightedText(el, value, commPlugins[item].name);
+				if (installedIds.has(item)) {
+					el.createSpan({ cls: 'installed-span', text: 'installed' });
+				}
+				if (enabledIds.has(item)) {
+					const span = el.createSpan({ cls: 'enabled-span' });
+					setIcon(span, 'power');
+				}
+			}
+		);
+
+		// Author
+		itemContainer.createDiv(
+			{ cls: 'qps-community-item-author' },
+			(el: HTMLElement) => {
+				el.appendText('by ');
+				this.appendHighlightedText(el, value, commPlugins[item].author);
+			}
+		);
+
+		const pluginInfo = pluginStats[item];
+		itemContainer.createDiv(
+			{ cls: 'qps-community-item-downloads' },
+			(el: HTMLElement) => {
+				el.createSpan({ cls: 'downloads-span' }, (el) => {
+					const preSpan = el.createSpan();
+					const text = pluginInfo
+						? formatNumber(pluginInfo.downloads, 1).toString()
+						: '0';
+					const span = el.createSpan({
+						text: text,
+						cls: 'downloads-text-span'
+					});
+					addGroupCircles(this, span, item);
+					setIcon(preSpan, 'download-cloud');
+				});
+			}
+		);
+
+		const lastUpdated = pluginInfo ? new Date(pluginInfo.updated) : null;
+		const timeSinceUpdate = lastUpdated ? calculateTimeElapsed(lastUpdated) : '';
+		// Updated
+		itemContainer.createDiv({
+			cls: 'qps-community-item-updated',
+			text: lastUpdated ? `Updated ${timeSinceUpdate}` : 'Updated: not available yet'
+		});
+
+		// Description
+		itemContainer.createDiv(
+			{ cls: 'qps-community-item-desc' },
+			(el: HTMLElement) => {
+				this.appendHighlightedText(el, value, commPlugins[item].description);
+			}
+		);
 	}
 
 	async onClose(): Promise<void> {
+		this.cancelPendingCommunityWork();
 		const { contentEl } = this;
 		contentEl.empty();
 		this.removeListeners();
@@ -466,6 +519,23 @@ export class CPModal extends Modal {
 		new QPSModal(this.app, this.plugin).open();
 		focusSearchInput(100);
 	}
+}
+
+/** Finds the nearest vertically scrollable ancestor for modal-bound observers. */
+function getScrollContainer(element: HTMLElement): HTMLElement | null {
+	let ancestor: HTMLElement | null = element;
+	while (ancestor && ancestor !== document.body) {
+		const overflowY = window.getComputedStyle(ancestor).overflowY;
+		if (
+			overflowY === 'auto' ||
+			overflowY === 'scroll' ||
+			overflowY === 'overlay'
+		) {
+			return ancestor;
+		}
+		ancestor = ancestor.parentElement;
+	}
+	return null;
 }
 
 /** Generic fetch wrapper — returns parsed JSON or null on error. */
@@ -547,6 +617,13 @@ function sortItemsBy(modal: CPModal, listItems: string[]): string[] {
 	const { settings } = modal.plugin;
 	const { commPlugins } = settings;
 	const { sortBy } = settings;
+	const releasedOrder = new Map<string, number>();
+
+	if (sortBy === 'Released') {
+		settings.plugins.forEach((id, index) => {
+			if (!releasedOrder.has(id)) releasedOrder.set(id, index);
+		});
+	}
 
 	const sortFunctions: { [key: string]: () => string[] } = {
 		Downloads: () =>
@@ -570,12 +647,8 @@ function sortItemsBy(modal: CPModal, listItems: string[]): string[] {
 		Released: () =>
 			listItems.sort((a, b) => {
 				// "Released" follows the order from community-plugins.json (settings.plugins).
-				const indexA = settings.plugins.findIndex(
-					(id: string) => id === commPlugins[a].id
-				);
-				const indexB = settings.plugins.findIndex(
-					(id: string) => id === commPlugins[b].id
-				);
+				const indexA = releasedOrder.get(commPlugins[a].id) ?? -1;
+				const indexB = releasedOrder.get(commPlugins[b].id) ?? -1;
 				return settings.invertFiltersComm ? indexA - indexB : indexB - indexA;
 			})
 	};
@@ -584,19 +657,19 @@ function sortItemsBy(modal: CPModal, listItems: string[]): string[] {
 }
 
 /** Applies the active filter mode (installed, notInstalled, byGroup, hidden, hasNote). */
-function cpmModeSort(modal: CPModal, listItems: string[]): string[] {
+function cpmModeSort(
+	modal: CPModal,
+	listItems: string[],
+	installedIds: ReadonlySet<string>
+): string[] {
 	const { settings } = modal.plugin;
 	const { filtersComm, commPlugins } = settings;
 
 	const sortFunctions: { [key: string]: () => string[] } = {
-		[CommFilters.installed]: () => {
-			const installedPlugins = getInstalled(modal.app);
-			return listItems.filter((item) => installedPlugins.includes(item));
-		},
-		[CommFilters.notInstalled]: () => {
-			const installedPlugins = getInstalled(modal.app);
-			return listItems.filter((item) => !installedPlugins.includes(item));
-		},
+		[CommFilters.installed]: () =>
+			listItems.filter((item) => installedIds.has(item)),
+		[CommFilters.notInstalled]: () =>
+			listItems.filter((item) => !installedIds.has(item)),
 		[CommFilters.hasNote]: () => {
 			return listItems.filter((item) => commPlugins[item].hasNote);
 		},
@@ -611,7 +684,8 @@ function cpmModeSort(modal: CPModal, listItems: string[]): string[] {
 			}
 			return listItems;
 		},
-		[CommFilters.hidden]: () => getHidden(modal, listItems),
+		[CommFilters.hidden]: () =>
+			listItems.filter((item) => commPlugins[item].groupCommInfo.hidden === true),
 		[CommFilters.all]: () => listItems
 	};
 
@@ -699,7 +773,6 @@ const handleHotkeysCPM = async (
 	) {
 		if (groupIndices.length === 1) {
 			pluginItem.groupCommInfo.groupIndices = [];
-			await plugin.saveSettings();
 			await reOpenModal(modal);
 		} else if (groupIndices.length > 1) {
 			const menu = new Menu();
@@ -717,7 +790,6 @@ const handleHotkeysCPM = async (
 				menu.addItem((item) =>
 					item.setTitle(`${emoji} group ${groupIndex}`).onClick(async () => {
 						groupIndices = removeItem(groupIndices, groupIndex);
-						await plugin.saveSettings();
 						await reOpenModal(modal);
 					})
 				);
