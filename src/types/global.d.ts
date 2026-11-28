@@ -59,6 +59,7 @@ declare global {
 		pluginStats: PackageInfoData;
 		plugins: string[];
 		commPlugins: Record<string, PluginCommInfo>;
+		unofficialPluginRepos: Record<string, string>;
 		filtersComm: keyof typeof CommFilters;
 		selectedGroupComm: string;
 		numberOfGroupsComm: number;

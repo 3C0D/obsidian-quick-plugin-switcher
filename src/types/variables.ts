@@ -61,6 +61,7 @@ export const DEFAULT_SETTINGS: QPSSettings = {
 	pluginStats: {},
 	plugins: [],
 	commPlugins: {},
+	unofficialPluginRepos: {},
 	filtersComm: CommFilters.all,
 	selectedGroupComm: 'SelectGroup',
 	numberOfGroupsComm: 4,

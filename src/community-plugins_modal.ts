@@ -22,6 +22,9 @@ import {
 import {
 	pressDelay,
 	getInstalled,
+	getOfficialCommunityPluginIds,
+	isOfficialCommunityPlugin,
+	isPluginManifest,
 	reOpenModal,
 	getElementFromMousePosition,
 	getHidden,
@@ -58,6 +61,36 @@ import {
 } from './groups.ts';
 import type { KeyToSettingsMapType } from './types/global.ts';
 import { translation } from './translate.ts';
+
+function getCommunityPluginIds(settings: QPSSettings): string[] {
+	return getOfficialCommunityPluginIds(settings).filter((id) => settings.commPlugins[id]);
+}
+
+function getCommunityPluginState(
+	app: App,
+	settings: QPSSettings
+): { installedIds: Set<string>; enabledIds: Set<string> } {
+	const installedIds = new Set<string>();
+	const enabledIds = new Set<string>();
+
+	for (const id of getCommunityPluginIds(settings)) {
+		const installedManifest = app.plugins.manifests[id];
+		if (
+			!isOfficialCommunityPlugin(
+				app,
+				installedManifest,
+				settings.commPlugins[id],
+				settings.unofficialPluginRepos[id]
+			)
+		) {
+			continue;
+		}
+		installedIds.add(id);
+		if (app.plugins.plugins[id]) enabledIds.add(id);
+	}
+
+	return { installedIds, enabledIds };
+}
 
 /** Main modal for the community plugins browser. Closes back to QPSModal on exit. */
 export class CPModal extends Modal {
@@ -197,24 +230,20 @@ export class CPModal extends Modal {
 
 	addHeader = (contentEl: HTMLElement): void => {
 		const { settings } = this.plugin;
-		const commPluginIds = Object.keys(settings.commPlugins);
-		const installedPluginIds = getInstalled(this.app);
-		const enabledPluginIds = new Set(Object.keys(this.app.plugins.plugins));
-		const enabledPluginCount = commPluginIds.filter((id) =>
-			enabledPluginIds.has(id)
-		).length;
+		const commPluginIds = getCommunityPluginIds(settings);
+		const { installedIds, enabledIds } = getCommunityPluginState(
+			this.app,
+			settings
+		);
 		//dropdown filters
 		new DropdownComponent(contentEl)
 			.addOptions({
 				all: `All(${commPluginIds.length})`,
-				enabled: `Enabled(${enabledPluginCount})`,
-				installed: `Installed(${installedPluginIds.length})`,
+				enabled: `Enabled(${enabledIds.size})`,
+				installed: `Installed(${installedIds.size})`,
 				notInstalled: Platform.isMobile
 					? 'Not Installed'
-					: `Not Installed(${
-							commPluginIds.length -
-							installedPluginIds.length
-						})`,
+					: `Not Installed(${commPluginIds.length - installedIds.size})`,
 				byGroup: `By Group`,
 				hidden: `Hidden(${getHidden(this, commPluginIds).length})`,
 				hasNote: `With Note(${getHasNote(this, commPluginIds).length})`
@@ -401,10 +430,12 @@ export class CPModal extends Modal {
 
 		const { settings } = this.plugin;
 		const { commPlugins, pluginStats, filtersComm } = settings;
-		const installedIds = new Set(getInstalled(this.app));
-		const enabledIds = new Set(Object.keys(this.app.plugins.plugins));
+		const { installedIds, enabledIds } = getCommunityPluginState(this.app, settings);
+		const communityPluginIds = new Set(getCommunityPluginIds(settings));
 
-		let listItems = doSearchCPM(value, commPlugins);
+		let listItems = doSearchCPM(value, commPlugins).filter((id) =>
+			communityPluginIds.has(id)
+		);
 		listItems = cpmModeSort(this, listItems, installedIds, enabledIds);
 		sortItemsBy(this, listItems);
 
@@ -630,22 +661,89 @@ function getScrollContainer(element: HTMLElement): HTMLElement | null {
 	return null;
 }
 
+export type GitHubRequestResult<T> =
+	| { kind: 'success'; data: T }
+	| { kind: 'http-error'; status: number }
+	| { kind: 'network-error'; error: unknown }
+	| { kind: 'invalid-json'; error: unknown };
+
+export type PluginManifestFetchResult =
+	| GitHubRequestResult<PluginManifest>
+	| { kind: 'missing-repository' }
+	| { kind: 'invalid-manifest' };
+
+export type ReleaseCheckResult =
+	| GitHubRequestResult<boolean>
+	| { kind: 'missing-repository' };
+
+type GitHubResponseResult =
+	| { kind: 'response'; response: Awaited<ReturnType<typeof requestUrl>> }
+	| { kind: 'network-error'; error: unknown };
+
+async function requestGitHubResponse(url: string): Promise<GitHubResponseResult> {
+	try {
+		const response = await requestUrl({ url, throw: false });
+		return { kind: 'response', response };
+	} catch (error) {
+		return { kind: 'network-error', error };
+	}
+}
+
+/** Fetches JSON while preserving HTTP, transport, and parse failures separately. */
+export async function fetchGitHubJson(url: string): Promise<GitHubRequestResult<unknown>> {
+	const result = await requestGitHubResponse(url);
+	if (result.kind === 'network-error') return result;
+	if (result.response.status !== 200) {
+		return { kind: 'http-error', status: result.response.status };
+	}
+	try {
+		return { kind: 'success', data: result.response.json };
+	} catch (error) {
+		return { kind: 'invalid-json', error };
+	}
+}
+
 /** Generic fetch wrapper — returns parsed JSON or null on error. */
 export async function fetchData(url: string, message?: string): Promise<unknown> {
-	try {
-		const response = await requestUrl(url);
-		if (response.status !== 200) {
-			throw new Error(`HTTP error! status: ${response.status}`);
-		}
-		return response.json;
-	} catch (e) {
-		if (message) {
-			console.warn(message, e);
-		} else {
-			console.warn(`Error fetching data from ${url}:`, e);
-		}
-		return null;
+	const result = await fetchGitHubJson(url);
+	if (result.kind === 'success') return result.data;
+	const context = message ?? `Error fetching data from ${url}:`;
+	console.warn(
+		context,
+		result.kind === 'http-error' ? `HTTP ${result.status}` : result
+	);
+	return null;
+}
+
+/** Describes a preserved GitHub request failure for a user-facing notice. */
+export function formatGitHubRequestFailure(
+	result: GitHubRequestResult<unknown>,
+	context: string
+): string {
+	switch (result.kind) {
+		case 'success':
+			return context;
+		case 'http-error':
+			return `${context} (HTTP ${result.status}).`;
+		case 'network-error':
+			return `${context} A network error occurred; check your connection and try again.`;
+		case 'invalid-json':
+			return `${context} GitHub returned invalid JSON.`;
 	}
+}
+
+/** Describes a missing or invalid manifest separately from a request failure. */
+export function formatManifestFetchFailure(
+	result: PluginManifestFetchResult,
+	pluginId: string
+): string {
+	if (result.kind === 'missing-repository') {
+		return `No GitHub repository is configured for ${pluginId}.`;
+	}
+	if (result.kind === 'invalid-manifest') {
+		return `No valid Obsidian manifest was found for ${pluginId}.`;
+	}
+	return formatGitHubRequestFailure(result, `Could not fetch the manifest for ${pluginId}.`);
 }
 
 /** Tries README.md then README.org from the GitHub API. Returns the raw API response or null. */
@@ -669,39 +767,62 @@ export async function getReadMe(item: PluginCommInfo): Promise<unknown> {
 	return null;
 }
 
+function getPluginRepositoryForModal(
+	modal: CPModal | QPSModal,
+	id: string
+): string | undefined {
+	const { commPlugins, unofficialPluginRepos } = modal.plugin.settings;
+	return modal instanceof QPSModal
+		? unofficialPluginRepos[id] || commPlugins[id]?.repo
+		: commPlugins[id]?.repo || unofficialPluginRepos[id];
+}
+
+export async function getManifestResult(
+	modal: CPModal | QPSModal,
+	id: string
+): Promise<PluginManifestFetchResult> {
+	const repo = getPluginRepositoryForModal(modal, id);
+	if (!repo) return { kind: 'missing-repository' };
+
+	const result = await fetchGitHubJson(
+		`https://raw.githubusercontent.com/${repo}/HEAD/manifest.json`
+	);
+	if (result.kind !== 'success') return result;
+	if (!isPluginManifest(result.data) || result.data.id !== id) {
+		return { kind: 'invalid-manifest' };
+	}
+	return { kind: 'success', data: result.data };
+}
+
+/** Returns a manifest when available; intended for background update scans. */
 export async function getManifest(
 	modal: CPModal | QPSModal,
 	id: string
 ): Promise<PluginManifest | null> {
-	// todo check if last release is ok same manifest version
-	const { commPlugins } = modal.plugin.settings;
-	const repo = commPlugins[id]?.repo;
-	const repoURL = `https://raw.githubusercontent.com/${repo}/HEAD/manifest.json`;
-
-	return (await fetchData(
-		repoURL,
-		`Error fetching manifest for ${id}:`
-	)) as PluginManifest | null;
+	const result = await getManifestResult(modal, id);
+	if (result.kind === 'success') return result.data;
+	if (result.kind === 'network-error') {
+		console.warn(`Network error fetching manifest for ${id}:`, result.error);
+	} else if (result.kind === 'http-error') {
+		console.warn(`HTTP ${result.status} fetching manifest for ${id}.`);
+	}
+	return null;
 }
 
 export async function getReleaseVersion(
 	modal: CPModal | QPSModal,
 	id: string,
 	manifest: PluginManifest
-): Promise<boolean> {
-	const { commPlugins } = modal.plugin.settings;
-	const repo = commPlugins[id].repo;
-	// manifest.version = "100.0.0" //debug
+): Promise<ReleaseCheckResult> {
+	const repo = getPluginRepositoryForModal(modal, id);
+	if (!repo) return { kind: 'missing-repository' };
 
-	const releaseUrl = `https://github.com/${repo}/releases/tag/${manifest.version}`;
-
-	try {
-		const response = await requestUrl(releaseUrl);
-		if (response) return true;
-		return false;
-	} catch {
-		return false;
-	}
+	const releaseUrl = `https://github.com/${repo}/releases/tag/${encodeURIComponent(manifest.version)}`;
+	const result = await requestGitHubResponse(releaseUrl);
+	if (result.kind === 'network-error') return result;
+	if (result.response.status === 200) return { kind: 'success', data: true };
+	if (result.response.status === 404) return { kind: 'success', data: false };
+	return { kind: 'http-error', status: result.response.status };
 }
 
 /** Sorts by the active sortBy setting, respecting the invertFiltersComm toggle. */

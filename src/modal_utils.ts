@@ -1,8 +1,8 @@
 import type Plugin from './main.ts';
 import { QPSModal } from './main_modal.ts';
-import type { App } from 'obsidian';
+import type { App, PluginManifest } from 'obsidian';
 import type { HotkeysSettingTab } from 'obsidian-typings';
-import { Notice } from 'obsidian';
+import { Notice, Platform } from 'obsidian';
 import { confirm } from './secondary_modals.ts';
 import { CPModal } from './community-plugins_modal.ts';
 import { getHkeyCondition } from './modal_components.ts';
@@ -181,6 +181,276 @@ export const pressDelay = (modal: CPModal | QPSModal): void => {
 /** Returns the list of installed plugin ids from Obsidian's manifest registry. */
 export function getInstalled(app: App): string[] {
 	return Object.keys(app.plugins.manifests);
+}
+
+/** Returns the current official community-plugin IDs, falling back to cached metadata. */
+export function getOfficialCommunityPluginIds(settings: QPSSettings): string[] {
+	return settings.plugins.length ? settings.plugins : Object.keys(settings.commPlugins);
+}
+
+/** Obsidian plugin IDs use lowercase alphanumerics separated by single hyphens. */
+export function isValidPluginId(id: unknown): id is string {
+	return (
+		typeof id === 'string' &&
+		id !== '.' &&
+		id !== '..' &&
+		/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id)
+	);
+}
+
+/** Validates the required fields and path-safe ID of an Obsidian plugin manifest. */
+export function isPluginManifest(value: unknown): value is PluginManifest {
+	if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
+	const manifest = value as Record<string, unknown>;
+	return (
+		isValidPluginId(manifest.id) &&
+		typeof manifest.name === 'string' &&
+		manifest.name.trim().length > 0 &&
+		typeof manifest.author === 'string' &&
+		typeof manifest.version === 'string' &&
+		manifest.version.trim().length > 0 &&
+		typeof manifest.minAppVersion === 'string' &&
+		typeof manifest.description === 'string'
+	);
+}
+
+/** Normalizes a GitHub repository URL, clone URL, or owner/repository path. */
+export function normalizeGitHubRepository(input: string): string | null {
+	const value = input.trim().replace(/^git\+/i, '');
+	if (!value) return null;
+
+	let path = value;
+	if (/^git@github\.com:/i.test(value)) {
+		path = value.replace(/^git@github\.com:/i, '');
+	} else if (/^(https?:\/\/|git:\/\/|ssh:\/\/|www\.github\.com\/|github\.com\/)/i.test(value)) {
+		const urlValue = /^(https?:\/\/|git:\/\/|ssh:\/\/)/i.test(value)
+			? value
+			: `https://${value}`;
+		try {
+			const url = new URL(urlValue);
+			if (!['github.com', 'www.github.com'].includes(url.hostname.toLowerCase())) {
+				return null;
+			}
+			path = url.pathname;
+		} catch {
+			return null;
+		}
+	} else if (/^[a-z][a-z0-9+.-]*:\/\//i.test(value) || value.startsWith('/')) {
+		return null;
+	} else if (/^github:/i.test(value)) {
+		path = value.replace(/^github:/i, '');
+	}
+
+	const parts = path.split('/').filter(Boolean);
+	if (parts.length !== 2) return null;
+	const owner = parts[0];
+	const rawRepository = parts[1];
+	if (!owner || !rawRepository) return null;
+	const repository = rawRepository.replace(/\.git$/i, '');
+	const validPart = (part: string | undefined): part is string =>
+		Boolean(part && /^[A-Za-z0-9_.-]+$/.test(part) && part !== '.' && part !== '..');
+	if (!validPart(owner) || !validPart(repository)) return null;
+	return `${owner}/${repository}`.toLowerCase();
+}
+
+interface InstalledPluginRepositoryInfo {
+	repository: string | null;
+	isDevelopment: boolean;
+}
+
+/** Finds trusted repository metadata and detects local development plugin folders. */
+function getInstalledPluginRepositoryInfo(
+	app: App,
+	pluginItem: PluginManifest,
+	configuredRepository?: string
+): InstalledPluginRepositoryInfo {
+	if (configuredRepository?.trim()) {
+		const repository = normalizeGitHubRepository(configuredRepository);
+		return { repository, isDevelopment: repository === null };
+	}
+	if (!Platform.isDesktop || !pluginItem.dir) {
+		return { repository: null, isDevelopment: false };
+	}
+
+	try {
+		const pluginPath = app.vault.adapter.getFullPath(pluginItem.dir);
+		if (!pluginPath) return { repository: null, isDevelopment: false };
+
+		const fs = window.require('fs');
+		const path = window.require('path');
+		const isDevelopment =
+			fs.existsSync(path.join(pluginPath, 'package.json')) ||
+			fs.existsSync(path.join(pluginPath, '.git'));
+		return { repository: null, isDevelopment };
+	} catch {
+		// Local source metadata is optional; marketplace plugins still match by catalog ID.
+		return { repository: null, isDevelopment: false };
+	}
+}
+
+/** Confirms an installed plugin's ID and known GitHub source match the catalog entry. */
+export function isOfficialCommunityPlugin(
+	app: App,
+	pluginItem: PluginManifest | undefined,
+	communityPlugin: PluginCommInfo,
+	configuredRepository?: string
+): boolean {
+	if (!pluginItem || pluginItem.id !== communityPlugin.id) return false;
+	const officialRepository = normalizeGitHubRepository(communityPlugin.repo);
+	if (!officialRepository) return false;
+
+	const installedSource = getInstalledPluginRepositoryInfo(
+		app,
+		pluginItem,
+		configuredRepository
+	);
+	if (installedSource.repository) {
+		return installedSource.repository === officialRepository;
+	}
+	if (installedSource.isDevelopment) return false;
+
+	// Obsidian's community installer stores only the manifest, not its repository URL.
+	// In that case an exact catalog ID is the only source identity the API exposes.
+	return true;
+}
+
+/** Identifies installed plugins that are outside the official community-plugin catalog. */
+export function isUnofficialPlugin(
+	app: App,
+	pluginItem: PluginInstalled,
+	settings: QPSSettings
+): boolean {
+	const officialIds = getOfficialCommunityPluginIds(settings);
+	if (officialIds.length > 0 && !officialIds.includes(pluginItem.id)) return true;
+
+	const officialPlugin = settings.commPlugins[pluginItem.id];
+	if (officialPlugin && officialIds.includes(pluginItem.id)) {
+		const installedManifest = app.plugins.manifests[pluginItem.id] ?? pluginItem;
+		return !isOfficialCommunityPlugin(
+			app,
+			installedManifest,
+			officialPlugin,
+			settings.unofficialPluginRepos[pluginItem.id]
+		);
+	}
+
+	if (officialIds.includes(pluginItem.id)) return false;
+	if (settings.unofficialPluginRepos[pluginItem.id]) return true;
+	return getInstalledPluginRepositoryInfo(app, pluginItem).isDevelopment;
+}
+
+interface PluginOperationContext {
+	app: App;
+	plugin: Plugin;
+}
+
+const pluginOperationQueues = new Map<string, Promise<void>>();
+
+/** Serializes QPS install, update, and uninstall operations for the same plugin ID. */
+export async function withPluginOperation<T>(
+	pluginId: string,
+	operation: () => Promise<T>
+): Promise<T> {
+	const previous = pluginOperationQueues.get(pluginId) ?? Promise.resolve();
+	let release!: () => void;
+	const current = new Promise<void>((resolve) => {
+		release = resolve;
+	});
+	const queued = previous.then(() => current);
+	pluginOperationQueues.set(pluginId, queued);
+
+	await previous;
+	try {
+		return await operation();
+	} finally {
+		release();
+		if (pluginOperationQueues.get(pluginId) === queued) {
+			pluginOperationQueues.delete(pluginId);
+		}
+	}
+}
+
+/** Installs a plugin while persisting or clearing its repository identity first. */
+export async function installPluginFromRepository(
+	context: PluginOperationContext,
+	repositoryAddress: string,
+	manifest: PluginManifest,
+	source: 'community' | 'unofficial'
+): Promise<boolean> {
+	const repository = normalizeGitHubRepository(repositoryAddress);
+	if (!repository) throw new Error('Invalid GitHub repository.');
+	if (!isPluginManifest(manifest)) throw new Error('Invalid plugin manifest.');
+
+	return withPluginOperation(manifest.id, async () => {
+		if (context.app.plugins.manifests[manifest.id]) return false;
+
+		const repositories = context.plugin.settings.unofficialPluginRepos;
+		const previousRepository = repositories[manifest.id];
+		if (source === 'unofficial') {
+			repositories[manifest.id] = repository;
+		} else {
+			delete repositories[manifest.id];
+		}
+
+		try {
+			await context.plugin.saveSettings();
+		} catch (error) {
+			if (previousRepository === undefined) {
+				delete repositories[manifest.id];
+			} else {
+				repositories[manifest.id] = previousRepository;
+			}
+			throw error;
+		}
+
+		try {
+			await context.app.plugins.installPlugin(repository, manifest.version, manifest);
+		} catch (error) {
+			if (source === 'unofficial' && !context.app.plugins.manifests[manifest.id]) {
+				delete repositories[manifest.id];
+				try {
+					await context.plugin.saveSettings();
+				} catch (saveError) {
+					console.error('Failed to clean up a plugin repository after install failure:', saveError);
+				}
+			}
+			throw error;
+		}
+
+		try {
+			await context.plugin.installedUpdate();
+		} catch (error) {
+			console.error('Plugin installed, but Quick Plugin Switcher could not refresh its plugin list:', error);
+		}
+		return true;
+	});
+}
+
+/** Uninstalls a plugin and clears its saved source before another operation can run. */
+export async function uninstallPluginAndClearSource(
+	context: PluginOperationContext,
+	pluginId: string
+): Promise<void> {
+	await withPluginOperation(pluginId, async () => {
+		if (context.app.plugins.manifests[pluginId]) {
+			await context.app.plugins.uninstallPlugin(pluginId);
+		}
+
+		delete context.plugin.settings.unofficialPluginRepos[pluginId];
+		try {
+			await context.plugin.installedUpdate();
+		} catch (error) {
+			console.error('Plugin uninstalled, but Quick Plugin Switcher could not refresh its plugin list:', error);
+			try {
+				await context.plugin.saveSettings();
+			} catch (saveError) {
+				console.error('Plugin uninstalled, but its saved repository could not be cleared:', saveError);
+				throw new Error(
+					'Plugin was uninstalled, but Quick Plugin Switcher could not save the cleared repository mapping.'
+				);
+			}
+		}
+	});
 }
 
 /** Returns only items currently marked as hidden in the active modal context. */

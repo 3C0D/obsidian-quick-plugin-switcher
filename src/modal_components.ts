@@ -1,5 +1,6 @@
 import { QPSModal } from './main_modal.ts';
 import {
+	AddGitHubPluginModal,
 	DescriptionModal,
 	PluginCommandAddedModal,
 	PluginCommandsModal,
@@ -30,12 +31,18 @@ import {
 	getElementFromMousePosition,
 	createInput,
 	focusSearchInput,
-	delayedReEnable
+	delayedReEnable,
+	installPluginFromRepository,
+	isUnofficialPlugin,
+	uninstallPluginAndClearSource,
+	withPluginOperation
 } from './modal_utils.ts';
 import { getSelectedContent, hasKeyStartingWith, isEnabled, withHint } from './utils.ts';
 import {
 	CPModal,
-	getManifest,
+	formatGitHubRequestFailure,
+	formatManifestFetchFailure,
+	getManifestResult,
 	getPluginsList,
 	getReleaseVersion,
 	handleNote,
@@ -59,6 +66,15 @@ import {
 import type QuickPluginSwitcher from './main.ts';
 import { translation } from './translate.ts';
 import { normalize } from 'path';
+import { compare, valid } from 'semver';
+
+/** Returns null for non-semver plugin versions instead of comparing them lexicographically. */
+function comparePluginVersions(left: string, right: string): number | null {
+	const normalizedLeft = valid(left);
+	const normalizedRight = valid(right);
+	if (!normalizedLeft || !normalizedRight) return null;
+	return compare(normalizedLeft, normalizedRight);
+}
 
 /** Shows the reset button only when mostSwitched filter is active and some plugins have been switched. */
 export const mostSwitchedResetButton = (
@@ -282,6 +298,7 @@ async function searchUpdates(modal: QPSModal): Promise<void> {
 	const { installed } = modal.plugin.settings;
 	let open = false;
 	let count = 0;
+	let failedChecks = 0;
 	for (const item of Object.values(installed)) {
 		// is dev ?
 		if (!item.dir) continue;
@@ -294,23 +311,41 @@ async function searchUpdates(modal: QPSModal): Promise<void> {
 			if (isDevPath) continue; // it's a dev plugin
 		}
 
-		const manifest = await getManifest(modal, item.id);
-		if (!manifest) continue;
-		const lastVersion = manifest.version;
-		if (!lastVersion || lastVersion <= item.version) {
-			item['toUpdate'] = false;
-			if (lastVersion && lastVersion <= item.version) open = true;
-		} else {
-			if (lastVersion > item.version) {
-				count += 1;
-				open = true;
-				item['toUpdate'] = true;
-			}
+		const manifestResult = await getManifestResult(modal, item.id);
+		if (manifestResult.kind !== 'success') {
+			item.toUpdate = false;
+			failedChecks++;
+			console.warn(formatManifestFetchFailure(manifestResult, item.id));
+			continue;
 		}
+		const installedVersion =
+			modal.app.plugins.manifests[item.id]?.version ?? item.version;
+		const versionComparison = comparePluginVersions(
+			manifestResult.data.version,
+			installedVersion
+		);
+		if (versionComparison === null) {
+			console.warn(`Skipping update check for ${item.id}: invalid semver version.`);
+			failedChecks++;
+			item.toUpdate = false;
+			continue;
+		}
+		if (versionComparison <= 0) {
+			item.toUpdate = false;
+			continue;
+		}
+		count += 1;
+		open = true;
+		item.toUpdate = true;
 	}
 	if (open) {
-		new Notice(`${count} plugins to update`, 3000);
+		const notice = failedChecks
+			? `${count} plugins to update; could not check ${failedChecks} other plugin${failedChecks === 1 ? '' : 's'}.`
+			: `${count} plugins to update`;
+		new Notice(notice, 3000);
 		await reOpenModal(modal);
+	} else if (failedChecks > 0) {
+		new Notice(`Could not check updates for ${failedChecks} plugin${failedChecks === 1 ? '' : 's'}.`);
 	} else {
 		new Notice('All plugins are up to date');
 	}
@@ -590,6 +625,10 @@ export const itemToggleClass = (
 	if (pluginItem.id === 'quick-plugin-switcher') {
 		itemContainer.toggleClass('qps-quick-plugin-switcher', true);
 	}
+	itemContainer.toggleClass(
+		'qps-unofficial-plugin',
+		isUnofficialPlugin(modal.app, pluginItem, settings)
+	);
 	if (pluginItem.isDesktopOnly === true) {
 		itemContainer.addClass('qps-desktop-only');
 	}
@@ -708,16 +747,15 @@ export const openGitHubRepo = async (
 	modal: QPSModal | CPModal,
 	plugin: PluginInstalled | PluginCommInfo
 ): Promise<void> => {
-	let repo: string;
-	if ('repo' in plugin) {
-		repo = plugin.repo;
-	} else {
-		const key = plugin.id;
-		const { commPlugins } = modal.plugin.settings;
-		const matchingPlugin = Object.values(commPlugins).find(
-			(plugin) => plugin.id === key
-		);
-		repo = matchingPlugin?.repo ?? '';
+	const key = plugin.id;
+	const { commPlugins, unofficialPluginRepos } = modal.plugin.settings;
+	const repo =
+		unofficialPluginRepos[key] ||
+		('groupCommInfo' in plugin ? plugin.repo : commPlugins[key]?.repo) ||
+		'';
+	if (!repo) {
+		new Notice('No GitHub repository is known for this plugin.', 3500);
+		return;
 	}
 	const repoURL = `https://github.com/${repo}`;
 	window.open(repoURL, '_blank'); // open
@@ -739,7 +777,7 @@ export const searchDivButtons = (modal: QPSModal, contentEl: HTMLElement): void 
 			cls: 'qps-toggle-plugins'
 		},
 		(el) => {
-			pluginCommandsButton(modal, el);
+			pluginActionsButton(modal, el);
 			powerButton(modal, el);
 			commButton(modal, el);
 			Check4UpdatesButton(modal, el);
@@ -747,12 +785,35 @@ export const searchDivButtons = (modal: QPSModal, contentEl: HTMLElement): void 
 	);
 };
 
-/** Opens the modal for managing commands added to the command palette. */
-export const pluginCommandsButton = (modal: QPSModal, el: HTMLSpanElement): void => {
+/** Opens the menu of additional actions for installed plugins. */
+export const pluginActionsButton = (modal: QPSModal, el: HTMLSpanElement): void => {
 	new ButtonComponent(el)
 		.setButtonText('⋮')
-		.setTooltip('Manage plugin commands')
-		.onClick(() => new PluginCommandsModal(modal.app, modal.plugin).open());
+		.setTooltip('More plugin actions')
+		.onClick((event: MouseEvent) => {
+			const menu = new Menu();
+			menu.addItem((item) =>
+				item
+					.setTitle('Manage plugin commands')
+					.setIcon('list')
+					.onClick(() =>
+						new PluginCommandsModal(modal.app, modal.plugin).open()
+					)
+			);
+			menu.addItem((item) =>
+				item
+					.setTitle('Add plugin from GitHub')
+					.setIcon('github')
+					.onClick(() =>
+						new AddGitHubPluginModal(
+							modal.app,
+							modal.plugin,
+							() => reOpenModal(modal, false, false)
+						).open()
+					)
+			);
+			menu.showAtMouseEvent(event);
+		});
 };
 
 export const searchCommDivButton = (modal: CPModal, contentEl: HTMLElement): void => {
@@ -1091,18 +1152,27 @@ export function contextMenuCPM(
 			.setDisabled(isInstalled(modal.app, id) || id === 'quick-plugin-switcher')
 			.setIcon('log-in')
 			.onClick(async () => {
-				const manifest = await getManifest(modal, id);
-				if (!manifest) {
-					new Notice(`Manifest ${id} not found`, 2500);
+				const manifestResult = await getManifestResult(modal, id);
+				if (manifestResult.kind !== 'success') {
+					new Notice(formatManifestFetchFailure(manifestResult, id), 4000);
 					return;
 				}
-				const lastVersion = manifest.version;
-				await modal.app.plugins.installPlugin(
-					matchingItem.repo,
-					lastVersion,
-					manifest
-				);
-				await reOpenModal(modal, false, false);
+				try {
+					const installed = await installPluginFromRepository(
+						modal,
+						matchingItem.repo,
+						manifestResult.data,
+						'community'
+					);
+					if (!installed) {
+						new Notice(`${matchingItem.name} is already installed.`, 2500);
+						return;
+					}
+					await reOpenModal(modal, false, false);
+				} catch (error: unknown) {
+					const message = error instanceof Error ? error.message : String(error);
+					new Notice(`Failed to install ${matchingItem.name}: ${message}`, 5000);
+				}
 			});
 	});
 
@@ -1176,7 +1246,7 @@ export function contextMenuCPM(
 			.setWarning(true)
 			.onClick(async () => {
 				try {
-					await modal.app.plugins.uninstallPlugin(id);
+					await uninstallPluginAndClearSource(modal, id);
 					new Notice(`${matchingItem.name} uninstalled`, 2500);
 					await reOpenModal(modal, false, false);
 				} catch (error: unknown) {
@@ -1456,9 +1526,8 @@ async function contextMenuQPS(
 				.setWarning(true)
 				.onClick(async () => {
 					try {
-						await modal.app.plugins.uninstallPlugin(matchingItem.id);
+						await uninstallPluginAndClearSource(modal, matchingItem.id);
 						new Notice(`${matchingItem.name} uninstalled`, 2500);
-						await modal.plugin.installedUpdate();
 						await reOpenModal(modal);
 					} catch (error: unknown) {
 						const message =
@@ -1484,52 +1553,93 @@ export async function updatePlugin(
 	matchingItem: PluginInstalled,
 	commPlugins: Record<string, PluginCommInfo>
 ): Promise<void> {
-	const { id, version } = matchingItem;
-	if (!matchingItem.dir) {
-		new Notice(`Not a published plugin`, 2500);
-		return;
-	}
-	const filePath = modal.app.vault.adapter.getFullPath(matchingItem.dir);
-	if (!filePath) return;
-
-	if (Platform.isDesktop) {
-		const devPath = normalize(filePath + '/package.json');
-		const isDevPath = await modal.app.vault.adapter.stat(devPath);
-		if (isDevPath) return; // file exists, return early
-	}
-
-	const manifest = await getManifest(modal, id);
-	if (!manifest) return;
-	console.log('manifest', manifest);
-	const hasRelease = await getReleaseVersion(modal, id, manifest);
-	const lastVersion = manifest.version;
-
-	if (!(id in commPlugins)) {
-		new Notice(`Not a published plugin`, 2500);
-	} else if (!manifest) {
-		new Notice(`No manifest in ${commPlugins[id].repo}`, 3500);
-	} else if (!hasRelease) {
-		new Notice(
-			`can't update, version ${manifest.version} in repo has not been released!`
-		);
-	} else if (lastVersion <= version) {
-		new Notice(`Already last version ${lastVersion}`, 2500);
-	} else {
+	const { id } = matchingItem;
+	await withPluginOperation(id, async () => {
 		try {
-			await modal.app.plugins.installPlugin(
-				commPlugins[id!].repo,
-				lastVersion,
-				manifest
+			if (!matchingItem.dir) {
+				new Notice('Not a published plugin', 2500);
+				return;
+			}
+			const filePath = modal.app.vault.adapter.getFullPath(matchingItem.dir);
+			if (!filePath) return;
+
+			if (Platform.isDesktop) {
+				const devPath = normalize(filePath + '/package.json');
+				const isDevPath = await modal.app.vault.adapter.stat(devPath);
+				if (isDevPath) return;
+			}
+
+			const repo = modal.plugin.settings.unofficialPluginRepos[id] || commPlugins[id]?.repo;
+			if (!repo) {
+				new Notice('Not a published plugin', 2500);
+				return;
+			}
+
+			const manifestResult = await getManifestResult(modal, id);
+			if (manifestResult.kind !== 'success') {
+				new Notice(formatManifestFetchFailure(manifestResult, id), 5000);
+				return;
+			}
+			const manifest = manifestResult.data;
+			const releaseResult = await getReleaseVersion(modal, id, manifest);
+			if (releaseResult.kind === 'missing-repository') {
+				new Notice('Not a published plugin', 2500);
+				return;
+			}
+			if (releaseResult.kind !== 'success') {
+				new Notice(
+					formatGitHubRequestFailure(
+						releaseResult,
+						`Could not verify release ${manifest.version} in ${repo}.`
+					),
+					5000
+				);
+				return;
+			}
+			if (!releaseResult.data) {
+				new Notice(`Version ${manifest.version} is not published as a GitHub release.`, 4000);
+				return;
+			}
+
+			const installedManifest = modal.app.plugins.manifests[id];
+			if (!installedManifest) {
+				new Notice(`${id} is no longer installed.`, 3500);
+				return;
+			}
+			const installedVersion = installedManifest.version;
+			const versionComparison = comparePluginVersions(
+				manifest.version,
+				installedVersion
 			);
-			new Notice(`version ${version} updated to ${lastVersion}`, 2500);
-			matchingItem.version = lastVersion;
-			await modal.plugin.installedUpdate();
-		} catch {
-			console.error('install failed');
+			if (versionComparison === null) {
+				new Notice(`Cannot compare plugin versions for ${id}.`, 4000);
+				return;
+			}
+			if (versionComparison <= 0) {
+				new Notice(
+					versionComparison === 0
+						? `Already at version ${installedVersion}.`
+						: `Skipped stale release ${manifest.version}; ${installedVersion} is installed.`,
+					3000
+				);
+				return;
+			}
+
+			await modal.app.plugins.installPlugin(repo, manifest.version, manifest);
+			try {
+				await modal.plugin.installedUpdate();
+			} catch (error) {
+				console.error('Plugin updated, but Quick Plugin Switcher could not refresh its plugin list:', error);
+			}
+			new Notice(`Updated ${id} from ${installedVersion} to ${manifest.version}.`, 3500);
+		} catch (error: unknown) {
+			const message = error instanceof Error ? error.message : String(error);
+			new Notice(`Failed to update ${id}: ${message}`, 5000);
+		} finally {
+			matchingItem.toUpdate = false;
+			await reOpenModal(modal);
 		}
-	}
-	matchingItem.toUpdate = false;
-	await reOpenModal(modal);
+	});
 }
 
 /** Finds the plugin data object from a DOM element using its data-plugin-id attribute. */
