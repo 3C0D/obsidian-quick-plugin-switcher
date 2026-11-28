@@ -422,6 +422,8 @@ async function searchUpdates(modal: QPSModal): Promise<void> {
 	let open = false;
 	let count = 0;
 	let failedChecks = 0;
+	let rateLimitStatus: 403 | 429 | undefined;
+	let pluginsAttempted = 0;
 	for (const item of installedPlugins) {
 		// is dev ?
 		if (!item.dir) continue;
@@ -434,7 +436,17 @@ async function searchUpdates(modal: QPSModal): Promise<void> {
 			if (isDevPath) continue; // it's a dev plugin
 		}
 
+		pluginsAttempted++;
 		const manifestResult = await getManifestResult(modal, item.id);
+		if (
+			manifestResult.kind === 'http-error' &&
+			(manifestResult.status === 403 || manifestResult.status === 429)
+		) {
+			failedChecks++;
+			rateLimitStatus = manifestResult.status;
+			console.warn(`GitHub rate limit reached (HTTP ${rateLimitStatus}); stopping update scan.`);
+			break;
+		}
 		if (manifestResult.kind !== 'success') {
 			item.toUpdate = false;
 			failedChecks++;
@@ -461,7 +473,12 @@ async function searchUpdates(modal: QPSModal): Promise<void> {
 		open = true;
 		item.toUpdate = true;
 	}
-	if (open) {
+	if (rateLimitStatus !== undefined) {
+		new Notice(
+			`GitHub rate limit reached (HTTP ${rateLimitStatus}). Stopped after checking ${pluginsAttempted} plugin${pluginsAttempted === 1 ? '' : 's'}; found ${count} update${count === 1 ? '' : 's'} and ${failedChecks} check${failedChecks === 1 ? '' : 's'} failed. Try again later.`,
+			7000
+		);
+	} else if (open) {
 		const notice = failedChecks
 			? `${count} official plugins to update; could not check ${failedChecks} other official plugin${failedChecks === 1 ? '' : 's'}.`
 			: `${count} official plugins to update`;
