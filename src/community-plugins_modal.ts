@@ -29,7 +29,8 @@ import {
 	getElementFromMousePosition,
 	getHidden,
 	focusSearchInput,
-	getHasNote
+	getHasNote,
+	normalizeGitHubRepository
 } from './modal_utils.ts';
 import {
 	addSearch,
@@ -676,6 +677,19 @@ export type ReleaseCheckResult =
 	| GitHubRequestResult<boolean>
 	| { kind: 'missing-repository' };
 
+export interface GitHubPluginRelease {
+	repository: string;
+	tagName: string;
+	manifest: PluginManifest;
+}
+
+export type PluginReleaseResult =
+	| GitHubRequestResult<GitHubPluginRelease>
+	| { kind: 'missing-repository' }
+	| { kind: 'no-release' }
+	| { kind: 'invalid-release' }
+	| { kind: 'invalid-manifest' };
+
 type GitHubResponseResult =
 	| { kind: 'response'; response: Awaited<ReturnType<typeof requestUrl>> }
 	| { kind: 'network-error'; error: unknown };
@@ -823,6 +837,122 @@ export async function getReleaseVersion(
 	if (result.response.status === 200) return { kind: 'success', data: true };
 	if (result.response.status === 404) return { kind: 'success', data: false };
 	return { kind: 'http-error', status: result.response.status };
+}
+
+interface GitHubReleaseAsset {
+	name: string;
+	browser_download_url: string;
+}
+
+interface GitHubReleaseData {
+	tag_name: string;
+	draft: boolean;
+	prerelease: boolean;
+	assets: GitHubReleaseAsset[];
+}
+
+function isGitHubReleaseData(value: unknown): value is GitHubReleaseData {
+	if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
+	const release = value as Record<string, unknown>;
+	return (
+		typeof release.tag_name === 'string' &&
+		release.tag_name.length > 0 &&
+		typeof release.draft === 'boolean' &&
+		typeof release.prerelease === 'boolean' &&
+		Array.isArray(release.assets) &&
+		release.assets.every(
+			(asset) =>
+				typeof asset === 'object' &&
+					asset !== null &&
+				typeof (asset as Record<string, unknown>).name === 'string' &&
+				typeof (asset as Record<string, unknown>).browser_download_url === 'string'
+		)
+	);
+}
+
+function isGitHubReleaseAssetUrl(url: string): boolean {
+	try {
+		const parsed = new URL(url);
+		return parsed.protocol === 'https:' && parsed.hostname === 'github.com';
+	} catch {
+		return false;
+	}
+}
+
+async function getReleaseManifest(
+	repository: string,
+	tagName: string,
+	assets: GitHubReleaseAsset[],
+	pluginId: string
+): Promise<PluginManifestFetchResult> {
+	const manifestAsset = assets.find((asset) => asset.name.toLowerCase() === 'manifest.json');
+	if (manifestAsset && isGitHubReleaseAssetUrl(manifestAsset.browser_download_url)) {
+		const assetResult = await fetchGitHubJson(manifestAsset.browser_download_url);
+		if (
+			assetResult.kind === 'success' &&
+			isPluginManifest(assetResult.data) &&
+			assetResult.data.id === pluginId
+		) {
+			return { kind: 'success', data: assetResult.data };
+		}
+	}
+
+	const rawManifestUrl =
+		`https://raw.githubusercontent.com/${repository}/` +
+		`${encodeURIComponent(tagName)}/manifest.json`;
+	const rawResult = await fetchGitHubJson(rawManifestUrl);
+	if (rawResult.kind !== 'success') {
+		if (rawResult.kind === 'http-error' && rawResult.status === 404) {
+			return { kind: 'invalid-manifest' };
+		}
+		return rawResult;
+	}
+	if (!isPluginManifest(rawResult.data) || rawResult.data.id !== pluginId) {
+		return { kind: 'invalid-manifest' };
+	}
+	return { kind: 'success', data: rawResult.data };
+}
+
+/** Reads the latest stable GitHub release and its manifest for an installed plugin. */
+export async function getLatestPluginRelease(
+	modal: CPModal | QPSModal,
+	id: string
+): Promise<PluginReleaseResult> {
+	const configuredRepository = getPluginRepositoryForModal(modal, id);
+	const repository = configuredRepository
+		? normalizeGitHubRepository(configuredRepository)
+		: null;
+	if (!repository) return { kind: 'missing-repository' };
+
+	const [owner, name] = repository.split('/');
+	const releaseResult = await fetchGitHubJson(
+		`https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/releases/latest`
+	);
+	if (releaseResult.kind === 'http-error' && releaseResult.status === 404) {
+		return { kind: 'no-release' };
+	}
+	if (releaseResult.kind !== 'success') return releaseResult;
+	if (!isGitHubReleaseData(releaseResult.data)) return { kind: 'invalid-release' };
+	if (releaseResult.data.draft || releaseResult.data.prerelease) {
+		return { kind: 'no-release' };
+	}
+
+	const manifestResult = await getReleaseManifest(
+		repository,
+		releaseResult.data.tag_name,
+		releaseResult.data.assets,
+		id
+	);
+	if (manifestResult.kind !== 'success') return manifestResult;
+
+	return {
+		kind: 'success',
+		data: {
+			repository,
+			tagName: releaseResult.data.tag_name,
+			manifest: manifestResult.data
+		}
+	};
 }
 
 /** Sorts by the active sortBy setting, respecting the invertFiltersComm toggle. */
