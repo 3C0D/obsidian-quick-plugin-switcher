@@ -8,6 +8,9 @@ import { CPModal } from './community-plugins_modal.ts';
 import { getHkeyCondition } from './modal_components.ts';
 import { Filters } from './types/variables.ts';
 import { getIndexFromSelectedGroup } from './groups.ts';
+import { runPluginBatch, runPluginRestoreBatch } from './plugin_batch.ts';
+import type { PluginBatchOptions, PluginBatchResult } from './plugin_batch.ts';
+import { isEnabled as isPluginEnabled } from './utils.ts';
 import { isValidPluginId } from './plugin_id.ts';
 export { isValidPluginId };
 
@@ -109,6 +112,64 @@ export const enablePluginImmediately = async (
 	}
 
 	await conditionalEnable(modal, id);
+};
+
+/** Builds injected plugin actions for the Obsidian-independent batch runner. */
+function pluginBatchOptions(
+	modal: QPSModal,
+	ids: readonly string[],
+	desiredEnabled: boolean,
+	enableAction: (id: string) => Promise<void> | void = (id) =>
+		enablePluginImmediately(modal, id)
+): PluginBatchOptions {
+	const { installed } = modal.plugin.settings;
+	return {
+		ids,
+		desiredEnabled,
+		disable: (id) => modal.app.plugins.disablePluginAndSave(id),
+		enable: enableAction,
+		isEnabled: (id) => isPluginEnabled(modal, id),
+		getName: (id) => installed[id]?.name,
+		setEnabled: (id, enabled) => {
+			if (installed[id]) installed[id].enabled = enabled;
+		}
+	};
+}
+
+export const runPluginBatchForModal = (
+	modal: QPSModal,
+	ids: readonly string[],
+	desiredEnabled: boolean,
+	enableAction?: (id: string) => Promise<void> | void
+): Promise<PluginBatchResult> =>
+	runPluginBatch(pluginBatchOptions(modal, ids, desiredEnabled, enableAction));
+
+export const runPluginRestoreBatchForModal = (
+	modal: QPSModal,
+	ids: readonly string[],
+	clearRestoreState: () => void
+): Promise<PluginBatchResult> =>
+	runPluginRestoreBatch(
+		pluginBatchOptions(modal, ids, true),
+		clearRestoreState
+	);
+
+export const showPluginBatchNotice = (
+	result: PluginBatchResult,
+	action: 'Disabled' | 'Re-enabled',
+	successMessage: string,
+	successCount: number
+): void => {
+	if (!result.failed.length) {
+		new Notice(successMessage, 8000);
+		return;
+	}
+
+	const failedNames = [...new Set(result.failed.map(({ name, id }) => name || id))];
+	new Notice(
+		`${action} ${successCount} plugin${successCount === 1 ? '' : 's'}. Failed: ${failedNames.join(', ')} (see console)`,
+		8000
+	);
 };
 
 /** Selects all text in an input, used to make it easy to replace the current value. */
@@ -532,6 +593,30 @@ export async function reOpenModal(
 	}
 	modal.searchInit = searchInit;
 	await modal.onOpen();
+}
+
+/** Persists and refreshes the installed-plugin modal after a bulk operation. */
+export async function finishPluginBatch(
+	modal: QPSModal,
+	reopen: () => Promise<void>
+): Promise<void> {
+	try {
+		modal.plugin.getLength();
+	} catch (error) {
+		console.error('Failed to update plugin counts after a bulk operation:', error);
+	}
+
+	try {
+		await modal.plugin.saveSettings();
+	} catch (error) {
+		console.error('Failed to save plugin state after a bulk operation:', error);
+	}
+
+	try {
+		await reopen();
+	} catch (error) {
+		console.error('Failed to refresh the plugin modal after a bulk operation:', error);
+	}
 }
 
 export async function openPluginSettings(
