@@ -1,0 +1,61 @@
+# Guide de travail pour les agents IA
+
+> Repères opérationnels pour modifier QPS sans supposer que les parcours desktop existent aussi sur mobile. Vérifié le 28 novembre 2026 ; relire le code avant toute modification, car lui seul fait autorité.
+
+## Invariants de plateforme
+
+- `manifest.json` déclare `isDesktopOnly: false` : toute nouvelle fonction doit préserver la compatibilité mobile, ou être explicitement masquée et gardée derrière le contrôle de plateforme adéquat.
+- Ne pas confondre `Platform.isDesktop`, `Platform.isDesktopApp`, `Platform.isMobile` et `app.isMobile`. Le projet les emploie pour des capacités différentes. Certaines options du catalogue sont masquées avec `Platform.isDesktopApp`, alors que leurs fonctions vérifient `Platform.isDesktop`. Examiner le chemin d’appel, pas seulement le helper ; aucun prédicat unique ne remplace cet audit.
+- Les API Electron (`window.electron`) et les accès Node (`window.require('fs')`, `window.require('path')`) sont réservés aux parcours filesystem desktop. Pour les fichiers du coffre, préférer `app.vault.*` ou `app.vault.adapter.*` ; dialogues système et chemins absolus hors du coffre n’ont pas d’équivalent portable automatique.
+- **Exception à ne pas recopier :** `src/modal_components.ts` importe statiquement `normalize` depuis le module Node `path` au niveau du module. Le build externalise les modules intégrés à Node ; l’appel observé est dans des chemins desktop, mais l’import lui-même n’est pas protégé par une condition. Vérifier le bundle et le démarrage sur Obsidian mobile avant de toucher à ce point ou d’ajouter un autre import Node statique.
+- Les imports de listes JSON et depuis un autre coffre utilisent un dialogue système et sont desktop seulement. Leur menu est exposé sous `Platform.isDesktopApp`. L’export a un chemin de sauvegarde dans le coffre pour le non-desktop, mais son menu n’est pas exposé sur mobile.
+- **Format des listes :** import et export utilisent un tableau d’identifiants. `getInstalled(app)` exporte les clés des manifests installés ; l’import filtre ensuite ces IDs contre le catalogue communautaire courant. Ne pas transformer le format en objet sans adapter simultanément l’import et les données sauvegardées.
+- Menus contextuels, survol et raccourcis clavier n’ont pas les mêmes affordances sur tactile. Les modals ajoutent boutons d’actions et chemins de tap/double-tap ; ne pas supprimer ces handlers en refactorisant les événements.
+- Les cibles Desktop/Mobile/Both et `isDesktopOnly` doivent rester cohérentes au démarrage, dans les commutateurs et dans les commandes QPS générées.
+
+## État et comportement à préserver
+
+- Les réglages sont persistés par coffre. Pour une nouvelle option, ajouter sa valeur par défaut dans `src/types/variables.ts` et réparer les anciennes valeurs de façon non destructive dans `loadSettings()` (`src/main.ts`). Ne pas remplacer tout l’état d’un plugin si cela risque d’effacer groupes, notes, délai, provenance ou cible.
+- Les groupes installés et communautaires sont séparés, numérotés de 1 à 6 et peuvent se chevaucher. Réduire le nombre via les réglages retire les associations supérieures après confirmation.
+- **Garde QPS à portée limitée :** les menus individuels protègent explicitement l’ID `quick-plugin-switcher`, mais `uninstallAllPluginsInGroup()` dans `src/groups.ts` ne le filtre pas. Le menu communautaire permet aussi d’affecter des groupes ; ne pas présenter la désinstallation par lot comme protégée.
+- L’état activé souhaité, l’état runtime, les délais et la cible de plateforme sont liés. Utiliser les API de gestion de plugins Obsidian et respecter les wrappers de synchronisation de `src/main.ts` ; éviter de modifier uniquement `settings.installed[id].enabled` ou d’appeler une autre API sans vérifier ses effets sur les délais.
+- Les timers de démarrage sont suivis et annulés au déchargement du plugin. Toute nouvelle tâche différée doit avoir le même soin de cycle de vie.
+- Sans identifiants du catalogue officiel, la provenance reste neutre : ne pas inférer « non officiel » depuis une absence de données. Les styles de provenance restent neutres et les filtres Official/Unofficial n’affichent pas d’entrées tant que le catalogue n’est pas disponible. Une source GitHub connue peut aussi participer à la classification.
+- Les noms, auteurs, descriptions et métadonnées du catalogue sont des entrées externes. Les cartes communautaires les rendent volontairement sous forme de nœuds texte, pas de HTML.
+- Les notes communautaires sont dans un fichier Markdown partagé ; leur titre H1 est le **nom affiché** du plugin, pas son ID. Des plugins de même nom peuvent entrer en collision. Le contenu des notes ne doit pas ajouter de H1. Cas sensible : le refus d’un H1 copie le texte vers le presse-papiers et emprunte le callback `null`, qui retire le corps de note courant du fichier ; tester la conservation des notes avant de modifier ce flux.
+
+## Garde-fous GitHub et ZIP
+
+- Les opérations de dépôt passent par les fonctions de normalisation/validation de `src/modal_utils.ts`. Ne pas construire un chemin de plugin à partir d’un identifiant non validé.
+- Ne pas contourner `preparePluginReleaseArchive()` / `extractPluginReleaseArchive()` dans `src/plugin_zip.ts`. Le flux valide le manifeste et les chemins de l’archive, limite la ZIP à 100 Mo, la taille décompressée à 256 Mo et à 10 000 entrées, puis restaure les fichiers principaux si une écriture échoue.
+- Ne jamais commencer à écrire une archive avant sa validation complète. La restauration porte sur `main.js`, `manifest.json` et `styles.css`, pas sur chaque fichier auxiliaire déjà présent ; ne pas présenter le rollback comme une transaction complète du dossier.
+- Le mode ZIP exécute du code tiers : garder l’avertissement utilisateur et les contrôles de confiance/URL. Une compilation réussie ne remplace pas un test manuel d’installation, de mise à jour et d’échec d’écriture dans Obsidian.
+- Les scans de mises à jour sont séparés entre plugins officiels et non officiels. Une réponse GitHub `403`/`429` doit arrêter le scan concerné sans effacer les mises à jour trouvées pendant ce scan.
+
+## CSS
+
+- Pour les styles du plugin, utiliser le fichier `styles.css` à la racine du dépôt, qui est celui livré à Obsidian.
+
+## Carte des modules
+
+- `src/main.ts` : cycle de vie, état du plugin, cibles, délais et catalogues.
+- `src/main_modal.ts` : modal des plugins installés.
+- `src/community-plugins_modal.ts` : modal communautaire, requêtes, notes et import/export.
+- `src/modal_components.ts` : recherche, menus, gestes, commandes et mises à jour.
+- `src/modal_utils.ts` : fonctions transversales, validation, provenance et opérations plugin.
+- `src/groups.ts` : création et modification des groupes.
+- `src/secondary_modals.ts` : README, notes, installation GitHub et dialogues.
+- `src/settings.ts`, `src/suggester.ts`, `src/types/variables.ts`, `src/types/global.d.ts` : réglages, suggestions et modèles.
+- `src/plugin_id.ts`, `src/plugin_zip.ts` : validation d’identifiant et sûreté des archives.
+- `src/translate.ts` : intégration facultative à `obsidian-translate`.
+- `styles.css` : feuille de style du plugin, à la racine du dépôt.
+
+## Vérifications avant de terminer
+
+1. Repérer les appels et comportements existants avant de modifier une fonction partagée ; conserver les commentaires existants. Les nouveaux commentaires et le code restent en anglais.
+2. Exécuter `yarn build`, `yarn lint` et `git diff --check`.
+3. Le dépôt ne définit pas de script `test` unitaire dans `package.json` : ne pas annoncer de tests automatisés inexistants.
+4. Pour une logique de plateforme, vérifier au minimum les parcours desktop et mobile dans Obsidian ou un environnement mobile fiable. Tester les menus tactiles, pas seulement les raccourcis.
+5. Pour une modification d’installation/mise à jour, tester une source réelle, les refus/erreurs réseau et le rollback avant d’affirmer que le parcours est validé.
+
+Voir aussi l’[inventaire des fonctionnalités](FONCTIONNALITES.md) pour la liste actuelle des fonctions utilisateur.

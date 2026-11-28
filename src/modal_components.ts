@@ -1187,12 +1187,14 @@ export const pluginActionsButton = (modal: QPSModal, el: HTMLSpanElement): void 
 	new ButtonComponent(el)
 		.setButtonText('⋮')
 		.setClass('qps-actions-menu-button')
-		.setTooltip('More plugin actions')
+		.setTooltip(
+			'Manage plugin switch commands in Obsidian’s Command Palette, and install unofficial plugins from GitHub.'
+		)
 		.onClick((event: MouseEvent) => {
 			const menu = new Menu();
 			menu.addItem((item) =>
 				item
-					.setTitle('Manage plugin commands')
+					.setTitle('Manage Command Palette switch commands')
 					.setIcon('list')
 					.onClick(() =>
 						new PluginCommandsModal(modal.app, modal.plugin).open()
@@ -1200,7 +1202,7 @@ export const pluginActionsButton = (modal: QPSModal, el: HTMLSpanElement): void 
 			);
 			menu.addItem((item) =>
 				item
-					.setTitle('Add plugin from GitHub')
+					.setTitle('Install unofficial plugin from GitHub')
 					.setIcon('github')
 					.onClick(() =>
 						new AddGitHubPluginModal(
@@ -1827,8 +1829,8 @@ async function contextMenuQPS(
 
 		if (Platform.isDesktop) {
 			const text = matchingItem.commandified
-				? 'Remove command from plugin'
-				: 'Add command to plugin';
+				? 'Remove switch command from Command Palette'
+				: 'Add switch command to Command Palette';
 			const disabled =
 				(Platform.isDesktop && matchingItem.target === TargetPlatform.Mobile) ||
 				(Platform.isMobile && matchingItem.target === TargetPlatform.Desktop);

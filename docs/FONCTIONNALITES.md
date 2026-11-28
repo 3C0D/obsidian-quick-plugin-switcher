@@ -1,0 +1,139 @@
+# Inventaire fonctionnel — Quick Plugin Switcher
+
+> État vérifié le 28 novembre 2026 contre le code et le manifest `8.2.1`. `isDesktopOnly` vaut `false` et `minAppVersion` vaut `1.5.7`. Ce document décrit ce qui est implémenté, pas une feuille de route.
+
+## Vue d’ensemble
+
+QPS propose deux fenêtres qui partagent les réglages du coffre courant :
+
+1. **Plugins installés** (`QPSModal`) pour gérer les plugins déjà installés.
+2. **Plugins communautaires** (`CPModal`) pour parcourir le catalogue officiel, installer des plugins et organiser leurs groupes.
+
+La fenêtre principale s’ouvre depuis l’icône de ruban ou la commande `Quick Plugin Switcher: Open modal`. À son ouverture, QPS synchronise son inventaire et tente d’actualiser en arrière-plan le catalogue communautaire et ses statistiques. Les données récupérées sont conservées dans les réglages ; les appels simultanés sont regroupés et une actualisation réussie est limitée à une par période de deux minutes. Un échec ne met pas à jour cette échéance et peut être retenté.
+
+## Plugins installés
+
+### Recherche, filtres et affichage
+
+- Recherche par nom ; la case **Author** ajoute l’auteur à la recherche.
+- Filtres : **All**, **Enabled**, **Disabled**, **Enabled First**, **Most Switched**, **Official Plugins**, **Unofficial Plugins**, **By Group** et **Hidden**.
+- Le filtre **Most Switched** classe selon les bascules enregistrées par QPS ; un bouton permet de remettre les compteurs à zéro après confirmation.
+- La provenance officielle/non officielle dépend du catalogue chargé, de ses identifiants et, lorsque disponible, de la source GitHub connue. Sans identifiants de catalogue, QPS ne classe pas les plugins comme non officiels ; les deux filtres de provenance restent vides tant que le catalogue n’est pas disponible.
+- Les lignes indiquent notamment le nom et la version, l’état activé, les groupes, un éventuel délai de démarrage, la cible de plateforme, les mises à jour disponibles et le marqueur desktop-only.
+
+### Actions par plugin
+
+Le menu contextuel desktop ou le bouton d’actions sur mobile donne accès aux actions applicables :
+
+- activer ou désactiver le plugin ;
+- ouvrir une fiche courte (nom, version, auteur, URL d’auteur et description), la page communautaire ou le dépôt GitHub connu ;
+- ouvrir les réglages ou raccourcis Obsidian du plugin, lorsqu’ils existent ;
+- ouvrir le dossier du plugin dans le gestionnaire de fichiers (desktop) ;
+- définir la cible **Desktop**, **Mobile** ou **Both** ;
+- définir ou retirer un délai de démarrage en secondes ;
+- ajouter ou retirer des groupes ;
+- ajouter ou retirer une commande QPS de bascule dans la palette Obsidian (desktop) ; la fenêtre de gestion liste les plugins installés dans un menu déroulant, avec `+` pour ajouter le plugin choisi et une corbeille pour retirer une commande existante ;
+- mettre à jour ou désinstaller le plugin.
+
+Les menus individuels protègent QPS lui-même des actions de désactivation et de désinstallation. Les plugins déclarés desktop-only restent visibles sur mobile, mais QPS y désactive leur commutateur et refuse de les activer.
+
+### Groupes, délais et bascules globales
+
+- Les groupes installés et les groupes communautaires sont deux ensembles distincts. Chacun peut compter de 1 à 6 groupes (4 par défaut).
+- Un plugin peut appartenir à plusieurs groupes. Les groupes peuvent être renommés, masqués, filtrés et vidés ; leurs menus proposent aussi des actions de lot.
+- Sur desktop, les touches `1`–`6` ajoutent un plugin au groupe correspondant ; `0`, `Delete` ou `Backspace` retirent un ou plusieurs groupes. Les menus tactiles exposent les mêmes opérations sur mobile. Le raccourci `h` masque ou affiche le contenu du groupe ciblé.
+- Un double-clic (double-tap sur mobile) sur le nom d’un plugin ouvre l’éditeur de délai ; un double-clic sur la pastille d’un groupe ou l’action **Delay group** définit un délai commun à ses membres. Ce dernier écrase leur délai individuel. Le délai de QPS lui-même ne peut pas être modifié.
+- Le menu d’alimentation peut désactiver les plugins activés sauf QPS et mémoriser lesquels réactiver ensuite ; il peut aussi activer/désactiver les membres d’un groupe et annuler une mémorisation de réactivation.
+- Raccourcis sur une ligne installée : `1`–`6` ajouter au groupe, `0`/`Delete`/`Backspace` retirer un ou plusieurs groupes, `c` page communautaire, `f` dossier (desktop app), `g` dépôt GitHub, `s` réglages, `h` raccourcis Obsidian, `i` ou `Ctrl`/`Cmd` fiche courte.
+
+### Cibles de plateforme et commandes
+
+La cible **Desktop**, **Mobile** ou **Both** est enregistrée dans les réglages QPS et ne modifie pas le manifest du plugin ciblé. Au démarrage, QPS désactive pour la session un plugin dont la cible ne correspond pas à l’appareil ; si elle correspond, il l’active immédiatement ou après le délai configuré. Une commande de bascule créée par QPS affiche une notification et ne bascule pas le plugin sur une plateforme incompatible.
+
+### Barre d’actions et mises à jour
+
+- **More plugin actions** : ouvrir la gestion des commandes de bascule dans la palette Obsidian, ou installer un plugin non officiel depuis un dépôt GitHub public.
+- Dans la fenêtre de gestion des commandes, la liste déroulante contient les plugins installés ; le bouton `+` ajoute le plugin choisi à la palette et la corbeille retire une commande existante. L’ajout est aussi disponible depuis le menu contextuel de chaque plugin installé.
+- **Alimentation** : désactivation/réactivation groupée.
+- **Catalogue communautaire** : ouvrir la seconde fenêtre.
+- **Mises à jour** : rechercher, annuler ou appliquer les mises à jour officielles et non officielles. Les plugins de développement sont ignorés par les vérifications desktop. Une réponse GitHub `403`/`429` arrête le scan concerné ; les mises à jour trouvées pendant ce scan restent marquées.
+
+## Plugins communautaires
+
+### Catalogue, recherche et tri
+
+- Le catalogue officiel `community-plugins.json` et les statistiques `community-plugin-stats.json` sont récupérés depuis le dépôt `obsidian-releases` et mis en cache dans les réglages QPS. Le cache existant reste disponible si un rafraîchissement échoue.
+- La recherche couvre le nom, l’auteur et la description ; les correspondances sont surlignées.
+- Les cartes sont rendues progressivement, par lots de 50, au fur et à mesure du défilement.
+- Filtres : **All**, **Enabled**, **Installed**, **Not Installed**, **By Group**, **Hidden** et **With Note**. Le sélecteur de groupe ne propose que les groupes non vides. Le compteur **Not Installed** est affiché sur desktop, pas sur mobile.
+- Tris : téléchargements, ordre alphabétique, mise à jour récente et ordre du catalogue ; **Inv** inverse le sens du tri.
+- Une carte affiche le nom, l’auteur, la description, les états installé/activé, les téléchargements, la date relative de mise à jour, les groupes et l’état de sa note.
+
+### Actions par plugin et par groupe
+
+Selon l’état du plugin, les menus permettent d’installer, activer/désactiver, désinstaller, ouvrir la page communautaire, le dépôt GitHub ou le README, modifier les groupes et gérer la note. Une sélection de texte dans le menu communautaire peut être copiée ou envoyée à la fonction de traduction.
+
+Raccourcis sur une carte communautaire : `1`–`6` ajouter au groupe, `0`/`Delete`/`Backspace` retirer un ou plusieurs groupes, `g` dépôt GitHub, `n` note, `i` page communautaire, `t` traduction du texte sélectionné, `Ctrl`/`Cmd` ou double-clic pour le README. Sur mobile, le double-tap et les menus tactiles sont les parcours mis en avant.
+
+Les menus individuels empêchent l’installation, l’activation/désactivation et la désinstallation de QPS depuis sa propre fiche. Les actions groupées suivent un chemin distinct : le désinstallateur communautaire de groupe ne filtre pas explicitement l’ID de QPS. La protection individuelle ne s’applique donc pas à toutes les opérations en lot.
+
+Les groupes communautaires proposent l’affectation et le retrait de groupes, le masquage, l’installation en lot, l’installation avec activation, la désinstallation des plugins installés du groupe et le nettoyage des associations.
+
+### Import, export et migration
+
+Le menu d’options du catalogue (exposé par le chemin desktop) propose : installer les plugins d’un autre coffre, avec ou sans activation ; sauvegarder la liste installée ; installer depuis une liste JSON, avec ou sans activation.
+
+- L’import d’une liste JSON attend un **tableau d’identifiants** et n’installe que ceux présents dans le catalogue communautaire courant.
+- L’export sérialise lui aussi un **tableau d’identifiants de plugins installés** (`app.plugins.manifests`) : ce fichier est au format accepté par l’import. Les plugins non présents dans le catalogue courant restent ignorés lors de l’installation depuis cette liste.
+- L’import depuis un autre coffre lit les manifests de `.obsidian/plugins`, ignore les dossiers de développement et réinstalle les identifiants qui existent dans le catalogue communautaire. Il ne copie pas les dossiers de plugin.
+- Le code d’export a également une branche qui écrit `installed-plugins-AAAA-MM-JJ.json` à la racine du coffre sur un chemin non-desktop, mais le menu qui appelle cet export n’est actuellement exposé que par `Platform.isDesktopApp`.
+
+### README, notes et traduction
+
+- Le README est chargé depuis GitHub (QPS essaie `README.md`, puis `README.org`), rendu dans une fenêtre Obsidian et ses liens relatifs sont adaptés à l’affichage hors de GitHub. La fenêtre donne également accès au dépôt et, selon l’état du plugin, à l’installation, l’activation, la désactivation, la désinstallation, aux réglages et raccourcis Obsidian. Une sélection de texte peut être copiée ou traduite.
+- Les notes sont enregistrées dans un seul fichier Markdown `Community plugins notes.md`, à la racine du coffre ou dans le dossier configuré. Les titres H1, basés sur le nom affiché du plugin, servent de séparateurs ; le texte d’une note ne doit donc pas contenir de titre H1. Des plugins de même nom peuvent entrer en collision.
+- La traduction d’un texte sélectionné requiert le plugin externe `obsidian-translate` avec un traducteur valide ; QPS lui transmet une langue source anglaise et laisse le plugin externe déterminer la langue cible.
+
+## Plugins GitHub et archives ZIP
+
+Depuis **More plugin actions** de la fenêtre principale, **Add plugin from GitHub** accepte l’URL d’un dépôt public ou un propriétaire et un nom de dépôt. Le mode avancé peut installer la ZIP de la dernière release et enregistrer cette préférence pour les mises à jour suivantes ; le manifeste de release reste la source de version.
+
+Avant extraction, QPS vérifie le manifeste, l’identifiant du plugin, les chemins de l’archive, un maximum de 100 Mo compressés, 256 Mo décompressés et 10 000 entrées. Les fichiers principaux existants (`main.js`, `manifest.json`, `styles.css`) sont sauvegardés/restaurés si une écriture échoue. Ce mode exécute du code fourni par le dépôt : ne l’utiliser qu’avec des sources de confiance.
+
+## Réglages persistants
+
+La page de réglages expose :
+
+- le nombre de groupes installés et communautaires (1–6) ; réduire ce nombre demande confirmation et retire les associations aux groupes supprimés ;
+- l’affichage de la ligne d’aide des raccourcis ;
+- la conservation de la dernière valeur des menus déroulants ;
+- le dossier du fichier de notes communautaires, avec suggestion de dossiers du coffre.
+
+L’inventaire, les filtres, groupes, délais, cibles de plateforme, compteurs, commandes QPS, sources GitHub et cache communautaire sont conservés par `loadData()` / `saveData()` dans le coffre courant.
+
+## Différences desktop / mobile
+
+| Capacité | Desktop | Mobile / non desktop |
+| --- | --- | --- |
+| Actions d’une ligne | Menu contextuel, gestes souris et raccourcis clavier. | Bouton d’actions et gestes tactiles ; les doubles-taps remplacent certains doubles-clics. |
+| Ligne d’aide des raccourcis | Affichée si le réglage est activé. | Masquée ; les parcours mis en avant sont les menus tactiles, les boutons et les infobulles. |
+| Ouvrir le dossier d’un plugin | Disponible dans l’interface desktop. | Non proposé. |
+| Importer une liste JSON ou un autre coffre | Dialogues système et accès au système de fichiers. | Import indisponible. |
+| Exporter la liste installée | Dialogue système. | Le code sait sauvegarder dans le coffre, mais le menu d’export n’est pas actuellement exposé sur mobile. |
+| Ajouter une commande QPS dans la palette | Disponible. | Non proposé. |
+| Plugin desktop-only ou cible incompatible | Peut être ciblé séparément. | Visible, mais QPS empêche son activation quand la plateforme ne convient pas. |
+
+## Repères dans le code
+
+| Domaine | Fichiers |
+| --- | --- |
+| Cycle de vie, synchronisation et délais | [`src/main.ts`](../src/main.ts) |
+| Fenêtre des plugins installés | [`src/main_modal.ts`](../src/main_modal.ts) |
+| Catalogue, cartes, notes et import/export | [`src/community-plugins_modal.ts`](../src/community-plugins_modal.ts) |
+| Menus, recherche, actions et raccourcis | [`src/modal_components.ts`](../src/modal_components.ts) |
+| Règles transversales, installation et état de provenance | [`src/modal_utils.ts`](../src/modal_utils.ts) |
+| Groupes | [`src/groups.ts`](../src/groups.ts) |
+| Réglages et autocomplétion des dossiers | [`src/settings.ts`](../src/settings.ts), [`src/suggester.ts`](../src/suggester.ts) |
+| README, notes, installation GitHub | [`src/secondary_modals.ts`](../src/secondary_modals.ts) |
+| Traduction | [`src/translate.ts`](../src/translate.ts) |
+| Validation et extraction ZIP | [`src/plugin_id.ts`](../src/plugin_id.ts), [`src/plugin_zip.ts`](../src/plugin_zip.ts) |
