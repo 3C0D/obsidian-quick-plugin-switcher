@@ -40,7 +40,8 @@ import { base64ToUint8Array, getSelectedContent, isEnabled } from './utils.ts';
 import {
 	extractPluginReleaseArchive,
 	MAX_RELEASE_ZIP_SIZE,
-	preparePluginReleaseArchive
+	preparePluginReleaseArchive,
+	removePluginFolderAfterFailedZipInstall
 } from './plugin_zip.ts';
 import {
 	getCommandPaletteName,
@@ -352,34 +353,41 @@ export class AddGitHubPluginModal extends Modal {
 			releaseTag = release.tagName;
 		}
 
+		const archiveFilesToInstall = archiveFiles;
+		const installer = archiveFilesToInstall
+			? async () => {
+					await extractPluginReleaseArchive(this.app, manifest, archiveFilesToInstall);
+					await this.app.plugins.loadManifests();
+				}
+			: undefined;
+
 		try {
 			const installed = await installPluginFromRepository(
 				{ app: this.app, plugin: this.plugin },
 				repository,
 				manifest,
 				'unofficial',
-				{ releaseTag, useReleaseZip }
+				{ releaseTag, useReleaseZip, installer }
 			);
 			if (!installed) {
 				new Notice(`${manifest.name} is already installed.`, 3500);
 				return;
 			}
-			if (archiveFiles) {
+		} catch (error: unknown) {
+			if (useReleaseZip) {
 				try {
-					await extractPluginReleaseArchive(this.app, manifest, archiveFiles);
-				} catch (error: unknown) {
-					try {
+					if (this.app.plugins.manifests[manifest.id]) {
 						await uninstallPluginAndClearSource(
 							{ app: this.app, plugin: this.plugin },
 							manifest.id
 						);
-					} catch (rollbackError) {
-						console.error('Could not roll back the failed ZIP installation:', rollbackError);
+					} else {
+						await removePluginFolderAfterFailedZipInstall(this.app, manifest);
 					}
-					throw error;
+				} catch (rollbackError: unknown) {
+					console.error('Could not roll back the failed ZIP installation:', rollbackError);
 				}
 			}
-		} catch (error: unknown) {
 			const message = error instanceof Error ? error.message : String(error);
 			new Notice(`Failed to install ${manifest.name}: ${message}`, 5000);
 			return;

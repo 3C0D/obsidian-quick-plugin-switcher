@@ -8,6 +8,8 @@ import { CPModal } from './community-plugins_modal.ts';
 import { getHkeyCondition } from './modal_components.ts';
 import { Filters } from './types/variables.ts';
 import { getIndexFromSelectedGroup } from './groups.ts';
+import { isValidPluginId } from './plugin_id.ts';
+export { isValidPluginId };
 
 /**
  * Reset most switched values.
@@ -185,17 +187,13 @@ export function getInstalled(app: App): string[] {
 
 /** Returns the current official community-plugin IDs, falling back to cached metadata. */
 export function getOfficialCommunityPluginIds(settings: QPSSettings): string[] {
-	return settings.plugins.length ? settings.plugins : Object.keys(settings.commPlugins);
+	const pluginIds = Array.isArray(settings.plugins) ? settings.plugins : [];
+	return pluginIds.length ? pluginIds : Object.keys(settings.commPlugins ?? {});
 }
 
-/** Obsidian plugin IDs use lowercase alphanumerics separated by single hyphens. */
-export function isValidPluginId(id: unknown): id is string {
-	return (
-		typeof id === 'string' &&
-		id !== '.' &&
-		id !== '..' &&
-		/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id)
-	);
+/** Reports whether an official community-plugin catalog is available for classification. */
+export function isCommunityPluginCatalogLoaded(settings: QPSSettings): boolean {
+	return getOfficialCommunityPluginIds(settings).length > 0;
 }
 
 /** Validates the required fields and path-safe ID of an Obsidian plugin manifest. */
@@ -321,8 +319,9 @@ export function isUnofficialPlugin(
 	settings: QPSSettings
 ): boolean {
 	const officialIds = getOfficialCommunityPluginIds(settings);
-	// Without cached official IDs, source identity is indeterminate; never label it official.
-	if (officialIds.length === 0 || !officialIds.includes(pluginItem.id)) return true;
+	// Keep unknown catalog state neutral until official IDs are available again.
+	if (officialIds.length === 0) return false;
+	if (!officialIds.includes(pluginItem.id)) return true;
 
 	const officialPlugin = settings.commPlugins[pluginItem.id];
 	if (!officialPlugin) {
@@ -373,6 +372,7 @@ export async function withPluginOperation<T>(
 interface PluginInstallOptions {
 	releaseTag?: string;
 	useReleaseZip?: boolean;
+	installer?: () => Promise<void>;
 }
 
 /** Installs a plugin while persisting its repository and optional ZIP-install mode. */
@@ -386,6 +386,9 @@ export async function installPluginFromRepository(
 	const repository = normalizeGitHubRepository(repositoryAddress);
 	if (!repository) throw new Error('Invalid GitHub repository.');
 	if (!isPluginManifest(manifest)) throw new Error('Invalid plugin manifest.');
+	if (options.useReleaseZip && !options.installer) {
+		throw new Error('ZIP mode requires a validated release archive installer.');
+	}
 
 	return withPluginOperation(manifest.id, async () => {
 		if (context.app.plugins.manifests[manifest.id]) return false;
@@ -418,11 +421,15 @@ export async function installPluginFromRepository(
 		}
 
 		try {
-			await context.app.plugins.installPlugin(
-				repository,
-				options.releaseTag ?? manifest.version,
-				manifest
-			);
+			if (options.installer) {
+				await options.installer();
+			} else {
+				await context.app.plugins.installPlugin(
+					repository,
+					options.releaseTag ?? manifest.version,
+					manifest
+				);
+			}
 		} catch (error) {
 			if (!context.app.plugins.manifests[manifest.id]) {
 				restoreSourceSettings();

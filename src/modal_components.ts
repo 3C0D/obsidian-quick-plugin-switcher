@@ -22,6 +22,7 @@ import {
 } from 'obsidian';
 import {
 	conditionalEnable,
+	isCommunityPluginCatalogLoaded,
 	isInstalled,
 	openDirectoryInFileManager,
 	openPluginSettings,
@@ -238,6 +239,7 @@ export const getFilters = (modal: CPModal, contentEl: HTMLElement): void => {
 
 function getPendingPluginUpdates(modal: QPSModal): PluginInstalled[] {
 	const settings = modal.plugin.settings;
+	if (!isCommunityPluginCatalogLoaded(settings)) return [];
 	return Object.values(settings.installed).filter(
 		(item) => item.toUpdate === true && !isUnofficialPlugin(modal.app, item, settings)
 	);
@@ -245,6 +247,7 @@ function getPendingPluginUpdates(modal: QPSModal): PluginInstalled[] {
 
 function getPendingUnofficialPluginUpdates(modal: QPSModal): PluginInstalled[] {
 	const settings = modal.plugin.settings;
+	if (!isCommunityPluginCatalogLoaded(settings)) return [];
 	return Object.values(settings.installed).filter(
 		(item) => item.toUpdate === true && isUnofficialPlugin(modal.app, item, settings)
 	);
@@ -257,14 +260,25 @@ export const Check4UpdatesButton = (modal: QPSModal, el: HTMLSpanElement): void 
 		.setClass('update-button')
 		.setTooltip('Manage official and unofficial plugin updates')
 		.buttonEl.addEventListener('click', (evt: MouseEvent) => {
+			const catalogLoaded = isCommunityPluginCatalogLoaded(modal.plugin.settings);
 			const pendingUpdates = getPendingPluginUpdates(modal);
 			const pendingUnofficialUpdates = getPendingUnofficialPluginUpdates(modal);
 			const menu = new Menu();
+
+			if (!catalogLoaded) {
+				menu.addItem((item) =>
+					item
+						.setTitle('Community catalog not loaded, try again online')
+						.setDisabled(true)
+				);
+				menu.addSeparator();
+			}
 
 			menu.addItem((item) =>
 				item
 					.setTitle('Search for official plugin updates')
 					.setIcon('search')
+					.setDisabled(!catalogLoaded)
 					.onClick(async () => {
 						await searchUpdates(modal);
 					})
@@ -311,6 +325,7 @@ export const Check4UpdatesButton = (modal: QPSModal, el: HTMLSpanElement): void 
 				item
 					.setTitle('Search for unofficial plugin updates')
 					.setIcon('search')
+					.setDisabled(!catalogLoaded)
 					.onClick(async () => {
 						await searchUnofficialPluginUpdates(modal);
 					})
@@ -395,6 +410,10 @@ export const checkbox = (
  */
 async function searchUpdates(modal: QPSModal): Promise<void> {
 	const settings = modal.plugin.settings;
+	if (!isCommunityPluginCatalogLoaded(settings)) {
+		new Notice('Community catalog not loaded, try again online', 3500);
+		return;
+	}
 	const { installed } = settings;
 	const installedPlugins = Object.values(installed).filter(
 		(item) => !isUnofficialPlugin(modal.app, item, settings)
@@ -487,6 +506,8 @@ async function updateUnofficialPlugin(
 
 			const release = releaseResult.data;
 			const { repository, tagName, manifest } = release;
+			const useReleaseZip =
+				modal.plugin.settings.unofficialPluginZipMode?.[pluginItem.id] === true;
 			const installedVersion =
 				modal.app.plugins.manifests[pluginItem.id]?.version ?? pluginItem.version;
 			const versionComparison = comparePluginVersions(manifest.version, installedVersion);
@@ -507,7 +528,7 @@ async function updateUnofficialPlugin(
 			}
 
 			let archiveFiles: ReturnType<typeof preparePluginReleaseArchive> | undefined;
-			if (modal.plugin.settings.unofficialPluginZipMode?.[pluginItem.id]) {
+			if (useReleaseZip) {
 				const zipAsset = getPluginReleaseZipAsset(release);
 				if (!zipAsset) {
 					new Notice(
@@ -542,10 +563,15 @@ async function updateUnofficialPlugin(
 				}
 			}
 
-			// Always use the external release manifest for the version and tag metadata.
-			await modal.app.plugins.installPlugin(repository, tagName, manifest);
-			if (archiveFiles) {
+			// The external release manifest remains the version reference in both install paths.
+			if (useReleaseZip) {
+				if (!archiveFiles) throw new Error('The release ZIP was not prepared.');
+				if (wasEnabled) await modal.app.plugins.disablePluginAndSave(pluginItem.id);
 				await extractPluginReleaseArchive(modal.app, manifest, archiveFiles);
+				await modal.app.plugins.loadManifests();
+				if (wasEnabled) await modal.app.plugins.enablePluginAndSave(pluginItem.id);
+			} else {
+				await modal.app.plugins.installPlugin(repository, tagName, manifest);
 			}
 			try {
 				await modal.plugin.installedUpdate();
@@ -563,7 +589,13 @@ async function updateUnofficialPlugin(
 			const message = error instanceof Error ? error.message : String(error);
 			new Notice(`Failed to update ${pluginItem.id}: ${message}`, 5000);
 		} finally {
-			if (!wasEnabled && isEnabled(modal, pluginItem.id)) {
+			if (wasEnabled && !isEnabled(modal, pluginItem.id)) {
+				try {
+					await modal.app.plugins.enablePluginAndSave(pluginItem.id);
+				} catch (error) {
+					console.error(`Could not restore the enabled state for ${pluginItem.id}:`, error);
+				}
+			} else if (!wasEnabled && isEnabled(modal, pluginItem.id)) {
 				try {
 					await modal.app.plugins.disablePlugin(pluginItem.id);
 				} catch (error) {
@@ -580,6 +612,10 @@ async function updateUnofficialPlugin(
 
 async function searchUnofficialPluginUpdates(modal: QPSModal): Promise<void> {
 	const settings = modal.plugin.settings;
+	if (!isCommunityPluginCatalogLoaded(settings)) {
+		new Notice('Community catalog not loaded, try again online', 3500);
+		return;
+	}
 	const unofficialPlugins = Object.values(settings.installed).filter((item) =>
 		isUnofficialPlugin(modal.app, item, settings)
 	);
@@ -596,6 +632,8 @@ async function searchUnofficialPluginUpdates(modal: QPSModal): Promise<void> {
 
 	let updatesFound = 0;
 	let failedChecks = 0;
+	let rateLimitStatus: 403 | 429 | undefined;
+	let pluginsAttempted = 0;
 	const progressNotice = new Notice(
 		`Searching unofficial plugin updates (0/${pluginsToCheck.length})...`,
 		0
@@ -603,6 +641,7 @@ async function searchUnofficialPluginUpdates(modal: QPSModal): Promise<void> {
 
 	try {
 		for (let index = 0; index < pluginsToCheck.length; index++) {
+			pluginsAttempted = index + 1;
 			const pluginItem = pluginsToCheck[index];
 			progressNotice.setMessage(
 				`Searching unofficial plugin updates (${index + 1}/${pluginsToCheck.length}): ${pluginItem.id}`
@@ -615,6 +654,15 @@ async function searchUnofficialPluginUpdates(modal: QPSModal): Promise<void> {
 				}
 
 				const releaseResult = await getLatestPluginRelease(modal, pluginItem.id);
+				if (
+					releaseResult.kind === 'http-error' &&
+					(releaseResult.status === 403 || releaseResult.status === 429)
+				) {
+					failedChecks++;
+					rateLimitStatus = releaseResult.status;
+					console.warn(`GitHub rate limit reached (HTTP ${rateLimitStatus}); stopping update scan.`);
+					break;
+				}
 				if (releaseResult.kind !== 'success') {
 					failedChecks++;
 					console.warn(formatPluginReleaseFailure(releaseResult, pluginItem.id));
@@ -643,7 +691,12 @@ async function searchUnofficialPluginUpdates(modal: QPSModal): Promise<void> {
 		progressNotice.hide();
 	}
 
-	if (updatesFound > 0) {
+	if (rateLimitStatus !== undefined) {
+		new Notice(
+			`GitHub rate limit reached (HTTP ${rateLimitStatus}). Stopped after ${pluginsAttempted}/${pluginsToCheck.length} plugin checks; found ${updatesFound} update${updatesFound === 1 ? '' : 's'} and ${failedChecks} check${failedChecks === 1 ? '' : 's'} failed. Try again later.`,
+			7000
+		);
+	} else if (updatesFound > 0) {
 		new Notice(
 			`${updatesFound} unofficial plugin update${updatesFound === 1 ? '' : 's'} found${failedChecks ? `; could not check ${failedChecks} other plugin${failedChecks === 1 ? '' : 's'}` : ''}.`,
 			4000
@@ -944,9 +997,11 @@ export const itemToggleClass = (
 	if (pluginItem.id === 'quick-plugin-switcher') {
 		itemContainer.toggleClass('qps-quick-plugin-switcher', true);
 	}
-	const isUnofficial = isUnofficialPlugin(modal.app, pluginItem, settings);
-	itemContainer.toggleClass('qps-unofficial-plugin', isUnofficial);
-	itemContainer.toggleClass('qps-official-plugin', !isUnofficial);
+	const catalogLoaded = isCommunityPluginCatalogLoaded(settings);
+	const isUnofficial =
+		catalogLoaded && isUnofficialPlugin(modal.app, pluginItem, settings);
+	itemContainer.toggleClass('qps-unofficial-plugin', catalogLoaded && isUnofficial);
+	itemContainer.toggleClass('qps-official-plugin', catalogLoaded && !isUnofficial);
 	itemContainer.toggleClass(
 		'qps-no-groups',
 		pluginItem.groupInfo.groupIndices.length === 0
@@ -954,7 +1009,7 @@ export const itemToggleClass = (
 	if (pluginItem.isDesktopOnly === true) {
 		itemContainer.addClass('qps-desktop-only');
 	}
-	if (pluginItem.toUpdate === true) {
+	if (pluginItem.toUpdate === true && catalogLoaded) {
 		itemContainer.toggleClass(
 			isUnofficial ? 'qps-update-unofficial' : 'qps-update',
 			true
@@ -1733,14 +1788,13 @@ async function contextMenuQPS(
 		}
 
 		const isDevPlugin = isDevelopmentPlugin(modal, matchingItem);
-		const isUnofficial = isUnofficialPlugin(
-			modal.app,
-			matchingItem,
-			plugin.settings
-		);
+		const catalogLoaded = isCommunityPluginCatalogLoaded(plugin.settings);
+		const isUnofficial =
+			catalogLoaded && isUnofficialPlugin(modal.app, matchingItem, plugin.settings);
 
 		menu.addItem((item) => {
-			const disabled = matchingItem.id === 'quick-plugin-switcher' || isDevPlugin;
+			const disabled =
+				matchingItem.id === 'quick-plugin-switcher' || isDevPlugin || !catalogLoaded;
 			const { commPlugins } = plugin.settings;
 			item.setTitle('Update plugin')
 				.setDisabled(disabled)

@@ -39,6 +39,7 @@ import {
 	getElementFromMousePosition,
 	modeSort,
 	getHidden,
+	isCommunityPluginCatalogLoaded,
 	isUnofficialPlugin
 } from './modal_utils.ts';
 import { DescriptionModal } from './secondary_modals.ts';
@@ -389,6 +390,7 @@ export class QPSModal extends Modal {
 		const { plugin } = this;
 		const { settings } = plugin;
 		const { installed, filters } = settings;
+		const catalogLoaded = isCommunityPluginCatalogLoaded(settings);
 
 		let listItems = doSearchQPS(this, value, installed);
 		listItems = modeSort(this, plugin, listItems);
@@ -401,17 +403,15 @@ export class QPSModal extends Modal {
 			) {
 				return false;
 			}
-			if (
-				filters === Filters.official &&
-				isUnofficialPlugin(this.app, installed[id], settings)
-			) {
-				return false;
-			}
-			if (
-				filters === Filters.unofficial &&
-				!isUnofficialPlugin(this.app, installed[id], settings)
-			) {
-				return false;
+			if (filters === Filters.official || filters === Filters.unofficial) {
+				if (!catalogLoaded) return false;
+				const unofficial = isUnofficialPlugin(this.app, installed[id], settings);
+				if (
+					(filters === Filters.official && unofficial) ||
+					(filters === Filters.unofficial && !unofficial)
+				) {
+					return false;
+				}
 			}
 			if (filters === Filters.enabled && !installed[id].enabled) {
 				return false;
