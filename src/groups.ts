@@ -1,4 +1,4 @@
-import { DropdownComponent, Menu, Notice, Platform } from 'obsidian';
+import { DropdownComponent, Menu, Notice, Platform, setTooltip } from 'obsidian';
 import { CPModal, getManifest } from './community-plugins_modal.ts';
 import { QPSModal } from './main_modal.ts';
 import {
@@ -57,6 +57,11 @@ export const addDelayToGroup = (
 	const currentValue = (settings.groups[groupNumber]?.time || 0).toString();
 	const input = createInput(span, currentValue);
 	if (!input) return;
+	setTooltip(
+		input,
+		'Delay in seconds. 0 or empty cancels.',
+		{ placement: 'top' }
+	);
 
 	input.onblur = async (): Promise<void> => {
 		await setDelay(input, settings, groupNumber, span, modal);

@@ -5,7 +5,8 @@ import {
 	Modal,
 	Platform,
 	ToggleComponent,
-	setIcon
+	setIcon,
+	setTooltip
 } from 'obsidian';
 import { removeItem } from './utils.ts';
 import type QuickPluginSwitcher from './main.ts';
@@ -168,8 +169,8 @@ export class QPSModal extends Modal {
 				all: `All(${plugin.lengthAll})`,
 				enabled: `Enabled(${plugin.lengthEnabled})`,
 				disabled: `Disabled(${plugin.lengthDisabled})`,
-				enabledFirst: `Enabled First(${plugin.lengthAll})`,
-				mostSwitched: `Most Switched(${plugin.lengthAll})`,
+				enabledFirst: 'Enabled First',
+				mostSwitched: 'Most Switched',
 				byGroup: `By Group`,
 				hidden: `Hidden(${getHidden(this, Object.keys(settings.installed)).length})`
 			})
@@ -203,6 +204,13 @@ export class QPSModal extends Modal {
 						},
 						(el) => {
 							circleCSSModif(this, el, i);
+							setTooltip(
+								el,
+								this.app.isMobile
+									? 'Group color. Double-tap: shared startup delay.'
+									: 'Group color. Double-click: shared startup delay.',
+								{ placement: 'top' }
+							);
 						}
 					);
 
@@ -213,6 +221,11 @@ export class QPSModal extends Modal {
 							text: `${groupKey}`
 						},
 						(el) => {
+							setTooltip(
+								el,
+								`${this.app.isMobile ? 'Double-tap' : 'Double-click'}: rename. H: hide/show this group's plugins.`,
+								{ placement: 'top' }
+							);
 							const { plugin } = this;
 							const { settings } = plugin;
 							const hidden = settings.groups[i]?.hidden;
@@ -225,46 +238,148 @@ export class QPSModal extends Modal {
 						}
 					);
 
-					const groupNumberText = cont.createSpan({
-						cls: 'shortcut-number',
-						text: `${i}:`
-					});
+					const groupNumberText = cont.createSpan(
+						{
+							cls: 'shortcut-number',
+							text: `${i}:`
+						},
+						(el) =>
+							setTooltip(
+								el,
+								`Press ${i} over a plugin to add it to this group.`,
+								{ placement: 'top' }
+							)
+					);
 					span.insertBefore(groupNumberText, span.firstChild);
 				}
 			);
 		}
 
 		if (!this.app.isMobile) {
-			contentEl.createSpan({
-				text: `> (h)👁️ (🖱️x2)name`
-			});
+			contentEl.createSpan({ text: '> ' });
+			contentEl.createSpan(
+				{ text: '(h)👁️ ' },
+				(el) =>
+					setTooltip(
+						el,
+						'Over a group: hide/show its plugins.',
+						{ placement: 'top' }
+					)
+			);
+			contentEl.createSpan(
+				{ text: '(🖱️x2)name' },
+				(el) =>
+					setTooltip(el, 'Double-click a group name: rename.', {
+						placement: 'top'
+					})
+			);
 		} else {
-			contentEl.createSpan({
-				text: `(🖱️x2)name,icon:delay (🖱️...)context-menu`
-			});
+			contentEl.createSpan(
+				{ text: '(🖱️x2)name,' },
+				(el) =>
+					setTooltip(el, 'Double-tap a group name: rename.', {
+						placement: 'top'
+					})
+			);
+			contentEl.createSpan(
+				{ text: 'icon:delay ' },
+				(el) =>
+					setTooltip(
+						el,
+						'Double-tap circle: shared delay.',
+						{ placement: 'top' }
+					)
+			);
+			contentEl.createSpan(
+				{ text: '(🖱️...)context-menu' },
+				(el) =>
+					setTooltip(
+						el,
+						'Long-press: group options.',
+						{ placement: 'top' }
+					)
+			);
 		}
 	}
 
 	setHotKeysdesc(): void {
 		const numberOfGroups = this.plugin.settings.numberOfGroups;
-		this.hotkeysDesc.createSpan(
-			{
-				text: `(1-${numberOfGroups})➕ (0/Del)❌ (f)📁 `
-			},
-			(el) => {
-				el.createSpan({ text: '(g)' }, (el) => {
-					const gitHubIcon = el.createSpan({ cls: 'git-hub-icon' });
-					setIcon(gitHubIcon, 'github');
+		this.hotkeysDesc.createSpan({}, (el) => {
+			el.createSpan(
+				{ text: `(1-${numberOfGroups})➕ ` },
+				(hint) =>
+					setTooltip(
+						hint,
+						'Over a plugin: add to a group.',
+						{ placement: 'top' }
+					)
+			);
+			el.createSpan(
+				{ text: '(0/Del)❌ ' },
+				(hint) =>
+					setTooltip(
+						hint,
+						'Over a plugin: remove its group.',
+						{ placement: 'top' }
+					)
+			);
+			el.createSpan(
+				{ text: '(f)📁 ' },
+				(hint) =>
+					setTooltip(hint, 'Over a plugin: open its folder.', {
+						placement: 'top'
+					})
+			);
+			el.createSpan({ text: '(g)' }, (hint) => {
+				setTooltip(hint, 'Over a plugin: open its GitHub.', {
+					placement: 'top'
 				});
-				el.createSpan({
-					text: ` (ctrl/i)ℹ️ (s)⚙️ (h)⌨️ (c)🌐 `
-				});
-				el.createSpan({
+				const gitHubIcon = hint.createSpan({ cls: 'git-hub-icon' });
+				setIcon(gitHubIcon, 'github');
+			});
+			el.createSpan(
+				{ text: ' (ctrl/i)ℹ️ ' },
+				(hint) =>
+					setTooltip(
+						hint,
+						'Over a plugin: short info.',
+						{ placement: 'top' }
+					)
+			);
+			el.createSpan(
+				{ text: '(s)⚙️ ' },
+				(hint) =>
+					setTooltip(hint, 'Over a plugin: its settings.', {
+						placement: 'top'
+					})
+			);
+			el.createSpan(
+				{ text: '(h)⌨️ ' },
+				(hint) =>
+					setTooltip(hint, 'Over a plugin: its hotkeys.', {
+						placement: 'top'
+					})
+			);
+			el.createSpan(
+				{ text: '(c)🌐 ' },
+				(hint) =>
+					setTooltip(hint, 'Over a plugin: community page.', {
+						placement: 'top'
+					})
+			);
+			el.createSpan(
+				{
 					cls: 'qps-hk-desc-last-part',
-					text: `(🖱️x2)delay`
-				});
-			}
-		);
+					text: '(🖱️x2)delay'
+				},
+				(hint) =>
+					setTooltip(
+						hint,
+						'Double-click a plugin name: startup delay. 0 or empty cancels.',
+						{ placement: 'top' }
+					)
+			);
+		});
 	}
 
 	async addItems(value: string): Promise<void> {
@@ -298,7 +413,7 @@ export class QPSModal extends Modal {
 			const input = itemTextComponent(installed[id], itemContainer);
 			itemContainer.setAttribute('data-plugin-id', id);
 			itemToggleClass(this, installed[id], itemContainer);
-			addGroupCircles(input, installed[id]);
+			addGroupCircles(this, input, installed[id]);
 
 			if (this.app.isMobile) {
 				itemContainer.createEl('div', { cls: 'button-container' }, (el) =>
@@ -310,16 +425,32 @@ export class QPSModal extends Modal {
 
 	/** Sets the delay for a plugin and re-enables it so the delay takes effect immediately. */
 	addDelay = async (id: string, input: HTMLInputElement): Promise<void> => {
+		await this.updateDelay(id, input.value);
+	};
+
+	removeDelay = async (id: string): Promise<void> => {
+		await this.updateDelay(id, '');
+	};
+
+	private updateDelay = async (id: string, value: string): Promise<void> => {
 		const { plugin } = this;
 		const { settings } = plugin;
 		const { installed } = settings;
-		installed[id].delayed = true;
-		installed[id].time = parseInt(input.value) || 0;
+		const pluginItem = installed[id];
+		const wasDelayed = pluginItem.delayed;
+		pluginItem.time = Math.max(0, Number.parseInt(value, 10) || 0);
+		pluginItem.delayed = pluginItem.time > 0;
 
-		if (installed[id].time === 0) {
-			installed[id].delayed = false;
+		if (
+			wasDelayed &&
+			!pluginItem.delayed &&
+			pluginItem.enabled &&
+			pluginItem.target !== TargetPlatform.Desktop &&
+			pluginItem.target !== TargetPlatform.Mobile
+		) {
+			await this.app.plugins.enablePluginAndSave(id);
 		}
-		if (installed[id].delayed && installed[id].enabled) {
+		if (pluginItem.delayed && pluginItem.enabled) {
 			await delayedReEnable(this, id);
 		}
 		await reOpenModal(this);
@@ -366,6 +497,7 @@ const itemTogglePluginButton = (
 		false;
 	const enabled = desktopOnlyOff ? false : pluginItem.enabled;
 	new ToggleComponent(itemContainer)
+		.setTooltip('Enable/disable.')
 		.setValue(enabled)
 		.setDisabled(disable)
 		.onChange(async () => {
@@ -383,13 +515,29 @@ const insertElements = (input: HTMLElement, tempDiv: HTMLDivElement): void => {
 	);
 };
 
-const addGroupCircles = (input: HTMLElement, item: PluginInstalled): void => {
+const addGroupCircles = (
+	modal: QPSModal,
+	input: HTMLElement,
+	item: PluginInstalled
+): void => {
 	const indices = item.groupInfo.groupIndices;
 	if (!indices.length) return;
 
 	const makeDiv = (parts: number[]): HTMLDivElement => {
 		const div = document.createElement('div');
 		div.innerHTML = getCirclesItem(parts);
+		const indicator = div.firstElementChild as HTMLElement | null;
+		if (indicator) {
+			const groupNames = parts.map(
+				(index) =>
+					modal.plugin.settings.groups[index]?.name ||
+						Groups[`Group${index}`] ||
+						`Group ${index}`
+			);
+			setTooltip(indicator, `Group: ${groupNames.join(', ')}.`, {
+				placement: 'top'
+			});
+		}
 		return div;
 	};
 

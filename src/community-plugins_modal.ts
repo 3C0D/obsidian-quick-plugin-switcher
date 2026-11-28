@@ -9,7 +9,8 @@ import {
 	normalizePath,
 	prepareSimpleSearch,
 	requestUrl,
-	setIcon
+	setIcon,
+	setTooltip
 } from 'obsidian';
 import type QuickPluginSwitcher from './main.ts';
 import {
@@ -243,6 +244,9 @@ export class CPModal extends Modal {
 						},
 						(el) => {
 							circleCSSModif(this, el, i);
+							setTooltip(el, 'Group color on plugin cards.', {
+								placement: 'top'
+							});
 						}
 					);
 
@@ -253,6 +257,11 @@ export class CPModal extends Modal {
 							text: `${groupKey}`
 						},
 						(el) => {
+							setTooltip(
+								el,
+								`${modal.app.isMobile ? 'Double-tap' : 'Double-click'}: rename. H: hide/show this group's plugins.`,
+								{ placement: 'top' }
+							);
 							const { plugin } = modal;
 							const { settings } = plugin;
 							const hidden = settings.groupsComm[i]?.hidden;
@@ -265,44 +274,119 @@ export class CPModal extends Modal {
 						}
 					);
 
-					const groupNumberText = cont.createSpan({
-						cls: 'shortcut-number',
-						text: `${i}:`
-					});
+					const groupNumberText = cont.createSpan(
+						{
+							cls: 'shortcut-number',
+							text: `${i}:`
+						},
+						(el) =>
+							setTooltip(
+								el,
+								`Press ${i} over a plugin to add it to this group.`,
+								{ placement: 'top' }
+							)
+					);
 					span.insertBefore(groupNumberText, span.firstChild);
 				}
 			);
 		}
 		if (!this.app.isMobile) {
-			contentEl.createSpan({
-				text: `> (h)👁️ (🖱️x2)name`
-			});
+			contentEl.createSpan({ text: '> ' });
+			contentEl.createSpan(
+				{ text: '(h)👁️ ' },
+				(el) =>
+					setTooltip(
+						el,
+						'Over a group: hide/show its plugins.',
+						{ placement: 'top' }
+					)
+			);
+			contentEl.createSpan(
+				{ text: '(🖱️x2)name' },
+				(el) =>
+					setTooltip(el, 'Double-click a group name: rename.', {
+						placement: 'top'
+					})
+			);
 		} else {
-			contentEl.createSpan({
-				text: `(🖱️x2)name,icon:delay (🖱️...)context-menu`
-			});
+			contentEl.createSpan(
+				{ text: '(🖱️x2)name ' },
+				(el) =>
+					setTooltip(el, 'Double-tap a group name: rename.', {
+						placement: 'top'
+					})
+			);
+			contentEl.createSpan(
+				{ text: '(🖱️...)context-menu' },
+				(el) =>
+					setTooltip(
+						el,
+						'Long-press: group options.',
+						{ placement: 'top' }
+					)
+			);
 		}
 	}
 
 	setHotKeysdesc(): void {
 		const numberOfGroups = this.plugin.settings.numberOfGroupsComm;
-		this.hotkeysDesc.createSpan(
-			{
-				text: `(1-${numberOfGroups})➕ (0/Del)❌ `
-			},
-			(el) => {
-				el.createSpan({ text: '(g)' }, (el) => {
-					const gitHubIcon = el.createSpan({ cls: 'git-hub-icon' });
-					setIcon(gitHubIcon, 'github');
+		this.hotkeysDesc.createSpan({}, (el) => {
+			el.createSpan(
+				{ text: `(1-${numberOfGroups})➕ ` },
+				(hint) =>
+					setTooltip(
+						hint,
+						'Over a plugin: add to a group.',
+						{ placement: 'top' }
+					)
+			);
+			el.createSpan(
+				{ text: '(0/Del)❌ ' },
+				(hint) =>
+					setTooltip(
+						hint,
+						'Over a plugin: remove its group.',
+						{ placement: 'top' }
+					)
+			);
+			el.createSpan({ text: '(g)' }, (hint) => {
+				setTooltip(hint, 'Over a plugin: open its GitHub.', {
+					placement: 'top'
 				});
-				el.createSpan({
-					text: ` (🖱️x2/ctrl)Readme `
-				});
-				el.createSpan({ text: '(n)📝 ' });
-				el.createSpan({ text: '(i)🌐 ' });
-				el.createSpan({ text: '(t)translate' });
-			}
-		);
+				const gitHubIcon = hint.createSpan({ cls: 'git-hub-icon' });
+				setIcon(gitHubIcon, 'github');
+			});
+			el.createSpan(
+				{ text: ' (🖱️x2/ctrl)Readme ' },
+				(hint) =>
+					setTooltip(
+						hint,
+						'Open the Readme.',
+						{ placement: 'top' }
+					)
+			);
+			el.createSpan(
+				{ text: '(n)📝 ' },
+				(hint) =>
+					setTooltip(hint, 'Over a plugin: plugin notes.', {
+						placement: 'top'
+					})
+			);
+			el.createSpan(
+				{ text: '(i)🌐 ' },
+				(hint) =>
+					setTooltip(hint, 'Over a plugin: community page.', {
+						placement: 'top'
+					})
+			);
+			el.createSpan(
+				{ text: '(t)translate' },
+				(hint) =>
+					setTooltip(hint, 'Translate the selected text.', {
+						placement: 'top'
+					})
+			);
+		});
 	}
 
 	async addItems(value: string): Promise<void> {
@@ -811,6 +895,18 @@ const addGroupCircles = (modal: CPModal, el: HTMLElement, item: string): void =>
 	const insertElements = (parts: number[]): void => {
 		const div = document.createElement('div');
 		div.innerHTML = getCirclesItem(parts);
+		const indicator = div.firstElementChild as HTMLElement | null;
+		if (indicator) {
+			const groupNames = parts.map(
+				(index) =>
+					settings.groupsComm[index]?.name ||
+						GroupsComm[`Group${index}`] ||
+						`Group ${index}`
+			);
+			setTooltip(indicator, `Group: ${groupNames.join(', ')}.`, {
+				placement: 'top'
+			});
+		}
 		Array.from(div.children).forEach((child) =>
 			el.insertAdjacentElement('afterend', child)
 		);

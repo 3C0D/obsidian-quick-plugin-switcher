@@ -10,7 +10,8 @@ import {
 	Setting,
 	TextComponent,
 	debounce,
-	prepareSimpleSearch
+	prepareSimpleSearch,
+	setTooltip
 } from 'obsidian';
 import { DescriptionModal } from './secondary_modals.ts';
 import {
@@ -237,6 +238,13 @@ export const checkbox = (
 	if (modal instanceof QPSModal && settings.filters === Filters.byGroup) return;
 	const isQPS = modal instanceof QPSModal;
 	contentEl.createDiv({ text: text, cls: 'qps-comm-invert' }, (el) => {
+		if (isQPS) {
+			setTooltip(
+				el,
+				'Also search installed plugins by author.',
+				{ placement: 'top' }
+			);
+		}
 		el.createEl(
 			'input',
 			{
@@ -605,6 +613,15 @@ export const itemTextComponent = (
 	const text = new TextComponent(itemContainer).setValue(customValue);
 	const input = text.inputEl;
 	input.readOnly = true;
+	setTooltip(
+		input,
+		pluginItem.id === 'quick-plugin-switcher'
+			? 'Delay unavailable.'
+			: Platform.isMobile
+				? 'Double-tap: startup delay.'
+				: 'Double-click: startup delay.',
+		{ placement: 'top' }
+	);
 	return input;
 };
 
@@ -861,8 +878,8 @@ export function handleDblClick(
 	const targetGroup = elementFromPoint?.closest('.qps-groups-name') as HTMLElement;
 
 	const pluginItemBlock = elementFromPoint?.closest(
-		'.qps-item-line input'
-	) as HTMLDivElement;
+		'.qps-item-line input[readonly]'
+	) as HTMLInputElement | null;
 
 	const targetGroupIcon = elementFromPoint?.closest(
 		'.qps-circle-title-group'
@@ -891,14 +908,16 @@ export function handleDblClick(
 	if (pluginItemBlock) {
 		const matchingItem = findMatchingItem(
 			modal,
-			pluginItemBlock.parentElement as HTMLElement
+			pluginItemBlock.closest('.qps-item-line') as HTMLElement
 		);
 		if (!matchingItem) return;
-		handleInputDblClick(
-			modal as QPSModal,
-			pluginItemBlock,
-			matchingItem as PluginInstalled
-		);
+		if (modal instanceof QPSModal) {
+			openDelayEditor(
+				modal,
+				pluginItemBlock,
+				matchingItem as PluginInstalled
+			);
+		}
 	}
 
 	if (targetGroup) {
@@ -914,43 +933,46 @@ export function handleDblClick(
 	}
 }
 
-// create temp input in input to modify delayed entering time
-const handleInputDblClick = async (
+// Replaces a plugin name with an inline delay editor; the current delay stays intact until saved.
+const openDelayEditor = (
 	modal: QPSModal,
-	itemContainer: HTMLDivElement,
+	pluginNameInput: HTMLInputElement,
 	pluginItem: PluginInstalled
-): Promise<void> => {
-	if (pluginItem.id === 'quick-plugin-switcher') return;
+): void => {
+	if (pluginItem.id === 'quick-plugin-switcher' || !pluginNameInput) return;
 	const currentValue = pluginItem.time.toString();
+	const input = createInput(pluginNameInput, currentValue);
+	if (!input) return;
+
 	modal.isDblClick = true;
-	if (!itemContainer) {
-		return;
-	}
-	const input = createInput(itemContainer, currentValue);
+	setTooltip(
+		input,
+		'Delay in seconds. 0 or empty cancels.',
+		{ placement: 'top' }
+	);
 
-	if (!pluginItem.delayed) {
-		if (!input) return;
-		const setDelay = (): void => {
-			setTimeout(async () => {
+	let saved = false;
+	const setDelay = (): void => {
+		if (saved) return;
+		saved = true;
+		input.onblur = null;
+		input.onkeydown = null;
+		setTimeout(async () => {
+			try {
 				await modal.addDelay(pluginItem.id, input);
+			} finally {
 				modal.isDblClick = false;
-			}, 100);
-		};
-
-		input.onkeydown = (event) => {
-			if (event.key === 'Enter') {
-				setDelay();
 			}
-		};
-		input.onblur = setDelay;
-	} else {
-		pluginItem.delayed = false;
-		modal.isDblClick = false;
-		if (!(pluginItem.target === 0 || pluginItem.target === 1)) {
-			await modal.app.plugins.enablePluginAndSave(pluginItem.id);
+		}, 100);
+	};
+
+	input.onkeydown = (event) => {
+		if (event.key === 'Enter') {
+			event.preventDefault();
+			setDelay();
 		}
-		await reOpenModal(modal);
-	}
+	};
+	input.onblur = setDelay;
 };
 
 export async function handleContextMenu(
@@ -1264,6 +1286,41 @@ async function contextMenuQPS(
 
 	if (isInstalled(modal.app, matchingItem.id)) {
 		menu.addSeparator();
+		const delayTitle = matchingItem.delayed ? 'Edit delay' : 'Set delay';
+		const delayDisabled = matchingItem.id === 'quick-plugin-switcher';
+		menu.addItem((item) =>
+			item
+				.setTitle(withHint(delayTitle, 'dbl-click'))
+				.setIcon('timer')
+				.setDisabled(delayDisabled)
+				.onClick(() => {
+					const pluginNameInput = Array.from(
+						modal.items.querySelectorAll<HTMLInputElement>(
+							'.qps-item-line input[readonly]'
+						)
+					).find(
+						(input) =>
+							input.closest('.qps-item-line')?.getAttribute('data-plugin-id') ===
+							matchingItem.id
+					);
+					if (pluginNameInput) {
+						window.setTimeout(
+							() => openDelayEditor(modal, pluginNameInput, matchingItem),
+							0
+						);
+					}
+				})
+		);
+		if (matchingItem.delayed) {
+			menu.addItem((item) =>
+				item
+					.setTitle('Remove delay')
+					.setDisabled(delayDisabled)
+					.onClick(async () => {
+						await modal.removeDelay(matchingItem.id);
+					})
+			);
+		}
 
 		// Check if it's a dev plugin (has package.json)
 		let isDevPlugin = false;
