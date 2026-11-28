@@ -42,6 +42,7 @@ import {
 	uninstallPluginAndClearSource,
 	withPluginOperation
 } from './modal_utils.ts';
+import { withPluginBatchLock } from './plugin_batch.ts';
 import type { PluginBatchResult } from './plugin_batch.ts';
 import { getSelectedContent, hasKeyStartingWith, isEnabled, withHint } from './utils.ts';
 import {
@@ -844,6 +845,10 @@ export const powerButton = (modal: QPSModal, el: HTMLSpanElement): void => {
 		console.error(`${operation} failed unexpectedly:`, error);
 		result.failed.push({ id: 'batch', name: operation, message });
 	};
+	const clearRestoreState = (): void => {
+		settings.wasEnabled = [];
+		plugin.settings.wasEnabled = [];
+	};
 
 	const disableAllPlugins = async (): Promise<void> => {
 		// Use Object.keys() to safely iterate only over own properties.
@@ -855,7 +860,9 @@ export const powerButton = (modal: QPSModal, el: HTMLSpanElement): void => {
 			recordUnexpectedFailure(result, 'Disable all plugins', error);
 		} finally {
 			// Remember only plugins that actually reached the disabled state.
-			settings.wasEnabled = result.succeeded.filter((id) => Boolean(installed[id]));
+			const actuallyDisabled = result.succeeded.filter((id) => Boolean(installed[id]));
+			settings.wasEnabled = actuallyDisabled;
+			plugin.settings.wasEnabled = actuallyDisabled;
 			await finishPluginBatch(modal, () => reOpenModal(modal, false, false));
 		}
 		showPluginBatchNotice(
@@ -878,14 +885,12 @@ export const powerButton = (modal: QPSModal, el: HTMLSpanElement): void => {
 					console.error(`Could not cancel the startup delay for plugin ${id}:`, error);
 				}
 			}
-			result = await runPluginRestoreBatchForModal(modal, ids, () => {
-				settings.wasEnabled = [];
-			});
+			result = await runPluginRestoreBatchForModal(modal, ids, clearRestoreState);
 		} catch (error: unknown) {
 			recordUnexpectedFailure(result, 'Re-enable previously enabled plugins', error);
 		} finally {
 			// Clear this before rendering so the action returns to "Disable all plugins".
-			settings.wasEnabled = [];
+			clearRestoreState();
 			await finishPluginBatch(modal, async () => {
 				// Re-sync live plugin state and rebuild the modal through its normal open path.
 				try {
@@ -909,44 +914,52 @@ export const powerButton = (modal: QPSModal, el: HTMLSpanElement): void => {
 		.setTooltip('toggle plugins: you can disable some plugins and enable them later')
 		.buttonEl.addEventListener('click', (evt: MouseEvent) => {
 			const menu = new Menu();
-			if (plugin.lengthEnabled === 1 && settings.wasEnabled.length === 0) {
+			const shouldRestore = settings.wasEnabled.length > 0;
+			if (plugin.lengthEnabled === 1 && !shouldRestore) {
 				menu.addItem((item) => item.setTitle('No enabled plugins'));
 			} else {
 				menu.addItem((item) =>
 					item
 						.setTitle(
-							settings.wasEnabled.length > 0
+							shouldRestore
 								? 'Re-enable previously enabled plugins'
 								: 'Disable all plugins'
 						)
-						.setIcon(settings.wasEnabled.length > 0 ? 'power' : 'power-off')
+						.setIcon(shouldRestore ? 'power' : 'power-off')
 						.onClick(async () => {
-							// Restore a saved set first, even if the enabled count is stale.
-							if (settings.wasEnabled.length > 0) {
-								await reEnablePreviouslyEnabledPlugins();
-							} else if (plugin.lengthEnabled > 1) {
-								await disableAllPlugins();
-							}
+							menu.hide();
+							await withPluginBatchLock(plugin, async () => {
+								if (shouldRestore !== (plugin.settings.wasEnabled.length > 0)) return;
+								// Restore a saved set first, even if the enabled count is stale.
+								if (shouldRestore) {
+									await reEnablePreviouslyEnabledPlugins();
+								} else if (plugin.lengthEnabled > 1) {
+									await disableAllPlugins();
+								}
+							});
 						})
 				);
-				if (settings.wasEnabled.length > 0) {
+				if (shouldRestore) {
 					menu.addItem((item) =>
 						item
 							.setTitle('Skip re-enable')
 							.setIcon('reset')
 							.onClick(async () => {
-								const confirmReset = await confirm(
-									modal.app,
-									'reset to disable',
-									300
-								);
-								if (confirmReset) {
-									settings.wasEnabled = [];
-									await modal.plugin.saveSettings();
-									new Notice('Done', 2500);
-								} else {
-									new Notice('Operation cancelled', 2500);
-								}
+								menu.hide();
+								await withPluginBatchLock(plugin, async () => {
+									const confirmReset = await confirm(
+										modal.app,
+										'reset to disable',
+										300
+									);
+									if (confirmReset) {
+										clearRestoreState();
+										await modal.plugin.saveSettings();
+										new Notice('Done', 2500);
+									} else {
+										new Notice('Operation cancelled', 2500);
+									}
+								});
 							})
 					);
 				}
@@ -963,43 +976,52 @@ export const powerButton = (modal: QPSModal, el: HTMLSpanElement): void => {
 					const inGroup = Object.keys(installed).filter((id) =>
 						installed[id].groupInfo.groupIndices.includes(groupIndex)
 					);
-					const previousWasEnabled = inGroup.filter(
-						(id) => installed[id].groupInfo.groupWasEnabled
-					);
+					const idsToRestore = inGroup
+						.filter((id) => installed[id].groupInfo.groupWasEnabled)
+						.slice();
+					const shouldRestoreGroup = idsToRestore.length > 0;
 
 					if (
 						inGroup.length > 0 &&
-						(inGroup.some((id) => isEnabled(modal, id)) ||
-							previousWasEnabled.length > 0)
+						(inGroup.some((id) => isEnabled(modal, id)) || shouldRestoreGroup)
 					) {
 						menu.addItem((item) =>
 							item
-								.setTitle(
-									previousWasEnabled.length > 0
-										? `Re-enable ${groupValue}`
-										: groupValue
-								)
-								.setIcon(
-									previousWasEnabled.length > 0 ? 'power' : 'power-off'
-								)
+								.setTitle(shouldRestoreGroup ? `Re-enable ${groupValue}` : groupValue)
+								.setIcon(shouldRestoreGroup ? 'power' : 'power-off')
 								.onClick(async () => {
-									const idsToRestore = inGroup.filter(
-										(id) => installed[id].groupInfo.groupWasEnabled
-									);
-									let result = emptyBatchResult();
-									if (idsToRestore.length === 0) {
+									menu.hide();
+									await withPluginBatchLock(plugin, async () => {
+										const currentGroupRestoreMode = inGroup.some(
+											(id) => installed[id]?.groupInfo.groupWasEnabled
+										);
+										if (shouldRestoreGroup !== currentGroupRestoreMode) return;
+										let result = emptyBatchResult();
 										try {
-											result = await runPluginBatchForModal(modal, inGroup, false);
+											if (shouldRestoreGroup) {
+												// Cancel pending delays before restoring any plugin in this group.
+												for (const id of new Set(idsToRestore)) {
+													try {
+														plugin.cancelDelayedPluginEnable(id);
+													} catch (error) {
+														console.error(`Could not cancel the startup delay for plugin ${id}:`, error);
+													}
+												}
+												result = await runPluginBatchForModal(modal, idsToRestore, true);
+											} else {
+												result = await runPluginBatchForModal(modal, inGroup, false);
+											}
 										} catch (error: unknown) {
 											recordUnexpectedFailure(
 												result,
-												`Disable ${groupValue}`,
+												`${shouldRestoreGroup ? 'Re-enable' : 'Disable'} ${groupValue}`,
 												error
 											);
 										} finally {
 											for (const id of inGroup) {
 												if (installed[id]) {
-													installed[id].groupInfo.groupWasEnabled = result.succeeded.includes(id);
+													installed[id].groupInfo.groupWasEnabled =
+														shouldRestoreGroup ? false : result.succeeded.includes(id);
 												}
 											}
 											await finishPluginBatch(modal, () =>
@@ -1008,66 +1030,36 @@ export const powerButton = (modal: QPSModal, el: HTMLSpanElement): void => {
 										}
 										showPluginBatchNotice(
 											result,
-											'Disabled',
-											'All plugins disabled',
+											shouldRestoreGroup ? 'Re-enabled' : 'Disabled',
+											shouldRestoreGroup ? 'All plugins re-enabled' : 'All plugins disabled',
 											result.succeeded.length
 										);
-									} else {
-										// Cancel pending delays before restoring any plugin in this group.
-										for (const id of new Set(idsToRestore)) {
-											try {
-												plugin.cancelDelayedPluginEnable(id);
-											} catch (error) {
-												console.error(`Could not cancel the startup delay for plugin ${id}:`, error);
-											}
-										}
-										try {
-											result = await runPluginBatchForModal(modal, idsToRestore, true);
-										} catch (error: unknown) {
-											recordUnexpectedFailure(
-												result,
-												`Re-enable ${groupValue}`,
-												error
-											);
-										} finally {
-											for (const id of inGroup) {
-												if (installed[id]) {
-													installed[id].groupInfo.groupWasEnabled = false;
-												}
-											}
-											await finishPluginBatch(modal, () =>
-												reOpenModal(modal, false, false)
-											);
-										}
-										showPluginBatchNotice(
-											result,
-											'Re-enabled',
-											'All plugins re-enabled',
-											result.succeeded.length
-										);
-									}
-								})
+									});
+							})
 						);
-						if (previousWasEnabled.length > 0) {
+						if (shouldRestoreGroup) {
 							menu.addItem((item) =>
 								item
 									.setTitle('Skip re-enable')
 									.setIcon('reset')
 									.onClick(async () => {
-										const confirmReset = await confirm(
-											modal.app,
-											'skip re-enable ?',
-											200
-										);
-										if (confirmReset) {
-											for (const id of previousWasEnabled) {
-												installed[id].groupInfo.groupWasEnabled = false;
+										menu.hide();
+										await withPluginBatchLock(plugin, async () => {
+											const confirmReset = await confirm(
+												modal.app,
+												'skip re-enable ?',
+												200
+											);
+											if (confirmReset) {
+												for (const id of idsToRestore) {
+													installed[id].groupInfo.groupWasEnabled = false;
+												}
+												await modal.plugin.saveSettings();
+												new Notice('Done', 2500);
+											} else {
+												new Notice('Operation cancelled', 2500);
 											}
-											await modal.plugin.saveSettings();
-										new Notice('Done', 2500);
-									} else {
-										new Notice('Operation cancelled', 2500);
-									}
+										});
 									})
 							);
 						}

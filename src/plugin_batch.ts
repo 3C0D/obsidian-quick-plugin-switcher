@@ -22,6 +22,23 @@ export interface PluginBatchOptions {
   setEnabled?: (id: string, enabled: boolean) => void;
 }
 
+const activeBatchOwners = new WeakSet<object>();
+
+/** Prevents overlapping bulk operations from competing over the same plugin state. */
+export async function withPluginBatchLock(
+  owner: object,
+  operation: () => Promise<void>
+): Promise<boolean> {
+  if (activeBatchOwners.has(owner)) return false;
+  activeBatchOwners.add(owner);
+  try {
+    await operation();
+    return true;
+  } finally {
+    activeBatchOwners.delete(owner);
+  }
+}
+
 function errorMessage(error: unknown): string {
   if (error instanceof Error) return error.message || error.name;
   return String(error);
