@@ -406,7 +406,8 @@ export class CPModal extends Modal {
 				itemContainer.createDiv(
 					{ cls: 'qps-community-item-author' },
 					(el: HTMLElement) => {
-						this.appendHighlightedText(el, value, `by ${commPlugins[item].author}`);
+						el.appendText('by ');
+						this.appendHighlightedText(el, value, commPlugins[item].author);
 					}
 				);
 
