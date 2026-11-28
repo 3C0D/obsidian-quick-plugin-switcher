@@ -865,7 +865,9 @@ export const powerButton = (modal: QPSModal, el: HTMLSpanElement): void => {
 								}
 								for (const id of pluginIdsToRestore) {
 									if (!installed[id]) continue;
-									await enablePluginImmediately(modal, id);
+									if (!isEnabled(modal, id)) {
+										await enablePluginImmediately(modal, id);
+									}
 									installed[id].enabled = true;
 								}
 							// Clear this before rendering so the action returns to "Disable all plugins".
