@@ -250,7 +250,7 @@ export default class QuickPluginSwitcher extends Plugin {
 						return;
 					}
 
-				return oldMethod.call(this, pluginId);
+					return oldMethod.call(this, pluginId);
 				};
 			}
 		});
