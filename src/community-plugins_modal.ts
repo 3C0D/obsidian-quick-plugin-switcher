@@ -136,10 +136,13 @@ export class CPModal extends Modal {
 		this.itemRenderObserver = null;
 	}
 
-	/** Cancels pending search work and incremental rendering before a refresh or close. */
+	/**
+	 * Cancels pending search work and incremental rendering before a refresh or close.
+	 * Keep the debounce cancel callback registered so work scheduled during an awaited
+	 * settings save can still be cancelled by the following onOpen/onClose call.
+	 */
 	cancelPendingCommunityWork(): void {
 		this.searchDebounceCancel?.();
-		this.searchDebounceCancel = null;
 		this.cancelPendingItemRender();
 	}
 
@@ -368,7 +371,10 @@ export class CPModal extends Modal {
 					}
 					sentinel.remove();
 				} else {
+					// Move and re-observe the sentinel to notify again if it remains visible.
+					observer.unobserve(sentinel);
 					this.items.appendChild(sentinel);
+					observer.observe(sentinel);
 				}
 			},
 			{ root: getScrollContainer(this.items) }
