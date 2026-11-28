@@ -321,22 +321,22 @@ export function isUnofficialPlugin(
 	settings: QPSSettings
 ): boolean {
 	const officialIds = getOfficialCommunityPluginIds(settings);
-	if (officialIds.length > 0 && !officialIds.includes(pluginItem.id)) return true;
+	// Without cached official IDs, source identity is indeterminate; never label it official.
+	if (officialIds.length === 0 || !officialIds.includes(pluginItem.id)) return true;
 
 	const officialPlugin = settings.commPlugins[pluginItem.id];
-	if (officialPlugin && officialIds.includes(pluginItem.id)) {
-		const installedManifest = app.plugins.manifests[pluginItem.id] ?? pluginItem;
-		return !isOfficialCommunityPlugin(
-			app,
-			installedManifest,
-			officialPlugin,
-			settings.unofficialPluginRepos[pluginItem.id]
-		);
+	if (!officialPlugin) {
+		// The official catalog ID list is trusted even if its richer metadata is unavailable.
+		return false;
 	}
 
-	if (officialIds.includes(pluginItem.id)) return false;
-	if (settings.unofficialPluginRepos[pluginItem.id]) return true;
-	return getInstalledPluginRepositoryInfo(app, pluginItem).isDevelopment;
+	const installedManifest = app.plugins.manifests[pluginItem.id] ?? pluginItem;
+	return !isOfficialCommunityPlugin(
+		app,
+		installedManifest,
+		officialPlugin,
+		settings.unofficialPluginRepos[pluginItem.id]
+	);
 }
 
 interface PluginOperationContext {
