@@ -844,8 +844,8 @@ export const powerButton = (modal: QPSModal, el: HTMLSpanElement): void => {
 						)
 						.setIcon(settings.wasEnabled.length > 0 ? 'power' : 'power-off')
 						.onClick(async () => {
-							// disable all except this plugin
-							if (plugin.lengthEnabled > 1) {
+							// Restore a saved set first, even if the enabled count is stale.
+							if (settings.wasEnabled.length === 0 && plugin.lengthEnabled > 1) {
 								// Use Object.keys() to safely iterate only over own properties
 								for (const id of Object.keys(installed)) {
 									if (id === 'quick-plugin-switcher') continue;
