@@ -206,7 +206,9 @@ export class QPSModal extends Modal {
 							circleCSSModif(this, el, i);
 							setTooltip(
 								el,
-								'This color identifies the group on plugin rows. Double-click or double-tap to set a shared startup delay for every plugin in the group.',
+								this.app.isMobile
+									? 'Group color. Double-tap: shared startup delay.'
+									: 'Group color. Double-click: shared startup delay.',
 								{ placement: 'top' }
 							);
 						}
@@ -221,7 +223,7 @@ export class QPSModal extends Modal {
 						(el) => {
 							setTooltip(
 								el,
-								`${this.app.isMobile ? 'Double-tap' : 'Double-click'} to rename. Hover over this group and press H to hide its plugins; press H again to show them.`,
+								`${this.app.isMobile ? 'Double-tap' : 'Double-click'}: rename. H: hide/show this group's plugins.`,
 								{ placement: 'top' }
 							);
 							const { plugin } = this;
@@ -244,7 +246,7 @@ export class QPSModal extends Modal {
 						(el) =>
 							setTooltip(
 								el,
-								`Hover over a plugin name and press ${i} to add the plugin to ${groupKey}.`,
+								`Press ${i} over a plugin to add it to this group.`,
 								{ placement: 'top' }
 							)
 					);
@@ -260,14 +262,14 @@ export class QPSModal extends Modal {
 				(el) =>
 					setTooltip(
 						el,
-						'Press H while hovering a group to hide its plugins. Press H again to show them.',
+						'Over a group: hide/show its plugins.',
 						{ placement: 'top' }
 					)
 			);
 			contentEl.createSpan(
 				{ text: '(🖱️x2)name' },
 				(el) =>
-					setTooltip(el, 'Double-click a group name to rename it.', {
+					setTooltip(el, 'Double-click a group name: rename.', {
 						placement: 'top'
 					})
 			);
@@ -275,7 +277,7 @@ export class QPSModal extends Modal {
 			contentEl.createSpan(
 				{ text: '(🖱️x2)name,' },
 				(el) =>
-					setTooltip(el, 'Double-tap a group name to rename it.', {
+					setTooltip(el, 'Double-tap a group name: rename.', {
 						placement: 'top'
 					})
 			);
@@ -284,7 +286,7 @@ export class QPSModal extends Modal {
 				(el) =>
 					setTooltip(
 						el,
-						'Double-tap a group color circle to set a shared startup delay for its plugins.',
+						'Double-tap circle: shared delay.',
 						{ placement: 'top' }
 					)
 			);
@@ -293,7 +295,7 @@ export class QPSModal extends Modal {
 				(el) =>
 					setTooltip(
 						el,
-						'Open group options with a long-press or context click.',
+						'Long-press: group options.',
 						{ placement: 'top' }
 					)
 			);
@@ -308,7 +310,7 @@ export class QPSModal extends Modal {
 				(hint) =>
 					setTooltip(
 						hint,
-						`Hover over a plugin name and press a number from 1 to ${numberOfGroups} to add it to that group. The colored circle next to the name marks its group.`,
+						'Over a plugin: add to a group.',
 						{ placement: 'top' }
 					)
 			);
@@ -317,19 +319,19 @@ export class QPSModal extends Modal {
 				(hint) =>
 					setTooltip(
 						hint,
-						'Hover over a plugin name and press 0, Delete, or Backspace to remove its group. If it has several groups, choose which one to remove.',
+						'Over a plugin: remove its group.',
 						{ placement: 'top' }
 					)
 			);
 			el.createSpan(
 				{ text: '(f)📁 ' },
 				(hint) =>
-					setTooltip(hint, 'Hover over a plugin name and press F to open its folder in your file manager.', {
+					setTooltip(hint, 'Over a plugin: open its folder.', {
 						placement: 'top'
 					})
 			);
 			el.createSpan({ text: '(g)' }, (hint) => {
-				setTooltip(hint, 'Hover over a plugin name and press G to open its GitHub repository.', {
+				setTooltip(hint, 'Over a plugin: open its GitHub.', {
 					placement: 'top'
 				});
 				const gitHubIcon = hint.createSpan({ cls: 'git-hub-icon' });
@@ -340,28 +342,28 @@ export class QPSModal extends Modal {
 				(hint) =>
 					setTooltip(
 						hint,
-						'Hover over a plugin name and press I or Ctrl/Cmd to open its short information.',
+						'Over a plugin: short info.',
 						{ placement: 'top' }
 					)
 			);
 			el.createSpan(
 				{ text: '(s)⚙️ ' },
 				(hint) =>
-					setTooltip(hint, 'Hover over a plugin name and press S to open the plugin’s settings.', {
+					setTooltip(hint, 'Over a plugin: its settings.', {
 						placement: 'top'
 					})
 			);
 			el.createSpan(
 				{ text: '(h)⌨️ ' },
 				(hint) =>
-					setTooltip(hint, 'Hover over a plugin name and press H to open the plugin’s hotkey settings.', {
+					setTooltip(hint, 'Over a plugin: its hotkeys.', {
 						placement: 'top'
 					})
 			);
 			el.createSpan(
 				{ text: '(c)🌐 ' },
 				(hint) =>
-					setTooltip(hint, 'Hover over a plugin name and press C to open its official community page.', {
+					setTooltip(hint, 'Over a plugin: community page.', {
 						placement: 'top'
 					})
 			);
@@ -373,7 +375,7 @@ export class QPSModal extends Modal {
 				(hint) =>
 					setTooltip(
 						hint,
-						'Double-click a plugin name to edit its startup delay in seconds. Press Enter or click away to save; enter 0 or leave blank to clear it.',
+						'Double-click a plugin name: startup delay. 0 or empty cancels.',
 						{ placement: 'top' }
 					)
 			);
@@ -423,12 +425,20 @@ export class QPSModal extends Modal {
 
 	/** Sets the delay for a plugin and re-enables it so the delay takes effect immediately. */
 	addDelay = async (id: string, input: HTMLInputElement): Promise<void> => {
+		await this.updateDelay(id, input.value);
+	};
+
+	removeDelay = async (id: string): Promise<void> => {
+		await this.updateDelay(id, '');
+	};
+
+	private updateDelay = async (id: string, value: string): Promise<void> => {
 		const { plugin } = this;
 		const { settings } = plugin;
 		const { installed } = settings;
 		const pluginItem = installed[id];
 		const wasDelayed = pluginItem.delayed;
-		pluginItem.time = Math.max(0, Number.parseInt(input.value, 10) || 0);
+		pluginItem.time = Math.max(0, Number.parseInt(value, 10) || 0);
 		pluginItem.delayed = pluginItem.time > 0;
 
 		if (
@@ -487,7 +497,7 @@ const itemTogglePluginButton = (
 		false;
 	const enabled = desktopOnlyOff ? false : pluginItem.enabled;
 	new ToggleComponent(itemContainer)
-		.setTooltip('Enable or disable this plugin.')
+		.setTooltip('Enable/disable.')
 		.setValue(enabled)
 		.setDisabled(disable)
 		.onChange(async () => {
@@ -524,7 +534,7 @@ const addGroupCircles = (
 						Groups[`Group${index}`] ||
 						`Group ${index}`
 			);
-			setTooltip(indicator, `Belongs to ${groupNames.join(', ')}.`, {
+			setTooltip(indicator, `Group: ${groupNames.join(', ')}.`, {
 				placement: 'top'
 			});
 		}

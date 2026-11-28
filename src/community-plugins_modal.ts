@@ -244,7 +244,7 @@ export class CPModal extends Modal {
 						},
 						(el) => {
 							circleCSSModif(this, el, i);
-							setTooltip(el, 'This color identifies the group on plugin cards.', {
+							setTooltip(el, 'Group color on plugin cards.', {
 								placement: 'top'
 							});
 						}
@@ -259,7 +259,7 @@ export class CPModal extends Modal {
 						(el) => {
 							setTooltip(
 								el,
-								`${modal.app.isMobile ? 'Double-tap' : 'Double-click'} to rename. Hover over this group and press H to hide its plugins; press H again to show them.`,
+								`${modal.app.isMobile ? 'Double-tap' : 'Double-click'}: rename. H: hide/show this group's plugins.`,
 								{ placement: 'top' }
 							);
 							const { plugin } = modal;
@@ -282,7 +282,7 @@ export class CPModal extends Modal {
 						(el) =>
 							setTooltip(
 								el,
-								`Hover over a community plugin and press ${i} to assign it to ${groupKey}.`,
+								`Press ${i} over a plugin to add it to this group.`,
 								{ placement: 'top' }
 							)
 					);
@@ -297,14 +297,14 @@ export class CPModal extends Modal {
 				(el) =>
 					setTooltip(
 						el,
-						'Press H while hovering a group to hide its plugins. Press H again to show them.',
+						'Over a group: hide/show its plugins.',
 						{ placement: 'top' }
 					)
 			);
 			contentEl.createSpan(
 				{ text: '(🖱️x2)name' },
 				(el) =>
-					setTooltip(el, 'Double-click a group name to rename it.', {
+					setTooltip(el, 'Double-click a group name: rename.', {
 						placement: 'top'
 					})
 			);
@@ -312,7 +312,7 @@ export class CPModal extends Modal {
 			contentEl.createSpan(
 				{ text: '(🖱️x2)name ' },
 				(el) =>
-					setTooltip(el, 'Double-tap a group name to rename it.', {
+					setTooltip(el, 'Double-tap a group name: rename.', {
 						placement: 'top'
 					})
 			);
@@ -321,7 +321,7 @@ export class CPModal extends Modal {
 				(el) =>
 					setTooltip(
 						el,
-						'Open group options with a long-press or context click.',
+						'Long-press: group options.',
 						{ placement: 'top' }
 					)
 			);
@@ -336,7 +336,7 @@ export class CPModal extends Modal {
 				(hint) =>
 					setTooltip(
 						hint,
-						`Hover over a community plugin and press a number from 1 to ${numberOfGroups} to assign it to that group. Its colored circle indicates the group on the card.`,
+						'Over a plugin: add to a group.',
 						{ placement: 'top' }
 					)
 			);
@@ -345,12 +345,12 @@ export class CPModal extends Modal {
 				(hint) =>
 					setTooltip(
 						hint,
-						'Hover over a plugin and press 0, Delete, or Backspace to remove its only group. If it has several groups, choose which one to remove.',
+						'Over a plugin: remove its group.',
 						{ placement: 'top' }
 					)
 			);
 			el.createSpan({ text: '(g)' }, (hint) => {
-				setTooltip(hint, 'Hover over a community plugin and press G to open its GitHub repository.', {
+				setTooltip(hint, 'Over a plugin: open its GitHub.', {
 					placement: 'top'
 				});
 				const gitHubIcon = hint.createSpan({ cls: 'git-hub-icon' });
@@ -361,28 +361,28 @@ export class CPModal extends Modal {
 				(hint) =>
 					setTooltip(
 						hint,
-						'Double-click a community plugin or hover over it and press Ctrl/Cmd to open its GitHub Readme.',
+						'Open the Readme.',
 						{ placement: 'top' }
 					)
 			);
 			el.createSpan(
 				{ text: '(n)📝 ' },
 				(hint) =>
-					setTooltip(hint, 'Hover over a community plugin and press N to open or create its notes.', {
+					setTooltip(hint, 'Over a plugin: plugin notes.', {
 						placement: 'top'
 					})
 			);
 			el.createSpan(
 				{ text: '(i)🌐 ' },
 				(hint) =>
-					setTooltip(hint, 'Hover over a community plugin and press I to open its official community page.', {
+					setTooltip(hint, 'Over a plugin: community page.', {
 						placement: 'top'
 					})
 			);
 			el.createSpan(
 				{ text: '(t)translate' },
 				(hint) =>
-					setTooltip(hint, 'Select text, hover over a community plugin, and press T to translate it.', {
+					setTooltip(hint, 'Translate the selected text.', {
 						placement: 'top'
 					})
 			);
@@ -903,7 +903,7 @@ const addGroupCircles = (modal: CPModal, el: HTMLElement, item: string): void =>
 						GroupsComm[`Group${index}`] ||
 						`Group ${index}`
 			);
-			setTooltip(indicator, `Belongs to ${groupNames.join(', ')}.`, {
+			setTooltip(indicator, `Group: ${groupNames.join(', ')}.`, {
 				placement: 'top'
 			});
 		}

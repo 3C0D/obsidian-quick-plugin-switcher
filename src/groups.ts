@@ -59,7 +59,7 @@ export const addDelayToGroup = (
 	if (!input) return;
 	setTooltip(
 		input,
-		'Type a shared startup delay in seconds. Press Enter or click away to save; enter 0 or leave blank to remove it.',
+		'Delay in seconds. 0 or empty cancels.',
 		{ placement: 'top' }
 	);
 

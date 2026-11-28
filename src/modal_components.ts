@@ -241,7 +241,7 @@ export const checkbox = (
 		if (isQPS) {
 			setTooltip(
 				el,
-				'When checked, search also includes the authors of installed plugins.',
+				'Also search installed plugins by author.',
 				{ placement: 'top' }
 			);
 		}
@@ -616,8 +616,10 @@ export const itemTextComponent = (
 	setTooltip(
 		input,
 		pluginItem.id === 'quick-plugin-switcher'
-			? 'Startup delay cannot be set for Quick Plugin Switcher.'
-			: 'Double-click the plugin name to edit its startup delay in seconds. Enter 0 or leave blank to clear it.',
+			? 'Delay unavailable.'
+			: Platform.isMobile
+				? 'Double-tap: startup delay.'
+				: 'Double-click: startup delay.',
 		{ placement: 'top' }
 	);
 	return input;
@@ -938,14 +940,14 @@ const openDelayEditor = (
 	pluginItem: PluginInstalled
 ): void => {
 	if (pluginItem.id === 'quick-plugin-switcher' || !pluginNameInput) return;
-	const currentValue = pluginItem.delayed ? pluginItem.time.toString() : '';
+	const currentValue = pluginItem.time.toString();
 	const input = createInput(pluginNameInput, currentValue);
 	if (!input) return;
 
 	modal.isDblClick = true;
 	setTooltip(
 		input,
-		'Enter the startup delay in seconds. Press Enter or click away to save; enter 0 or leave blank to clear it.',
+		'Delay in seconds. 0 or empty cancels.',
 		{ placement: 'top' }
 	);
 
@@ -1284,11 +1286,13 @@ async function contextMenuQPS(
 
 	if (isInstalled(modal.app, matchingItem.id)) {
 		menu.addSeparator();
+		const delayTitle = matchingItem.delayed ? 'Edit delay' : 'Set delay';
+		const delayDisabled = matchingItem.id === 'quick-plugin-switcher';
 		menu.addItem((item) =>
 			item
-				.setTitle('Set delay')
+				.setTitle(withHint(delayTitle, 'dbl-click'))
 				.setIcon('timer')
-				.setDisabled(matchingItem.id === 'quick-plugin-switcher')
+				.setDisabled(delayDisabled)
 				.onClick(() => {
 					const pluginNameInput = Array.from(
 						modal.items.querySelectorAll<HTMLInputElement>(
@@ -1307,6 +1311,16 @@ async function contextMenuQPS(
 					}
 				})
 		);
+		if (matchingItem.delayed) {
+			menu.addItem((item) =>
+				item
+					.setTitle('Remove delay')
+					.setDisabled(delayDisabled)
+					.onClick(async () => {
+						await modal.removeDelay(matchingItem.id);
+					})
+			);
+		}
 
 		// Check if it's a dev plugin (has package.json)
 		let isDevPlugin = false;
