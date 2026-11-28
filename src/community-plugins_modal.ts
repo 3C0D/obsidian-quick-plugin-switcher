@@ -199,10 +199,15 @@ export class CPModal extends Modal {
 		const { settings } = this.plugin;
 		const commPluginIds = Object.keys(settings.commPlugins);
 		const installedPluginIds = getInstalled(this.app);
+		const enabledPluginIds = new Set(Object.keys(this.app.plugins.plugins));
+		const enabledPluginCount = commPluginIds.filter((id) =>
+			enabledPluginIds.has(id)
+		).length;
 		//dropdown filters
 		new DropdownComponent(contentEl)
 			.addOptions({
 				all: `All(${commPluginIds.length})`,
+				enabled: `Enabled(${enabledPluginCount})`,
 				installed: `Installed(${installedPluginIds.length})`,
 				notInstalled: Platform.isMobile
 					? 'Not Installed'
@@ -400,7 +405,7 @@ export class CPModal extends Modal {
 		const enabledIds = new Set(Object.keys(this.app.plugins.plugins));
 
 		let listItems = doSearchCPM(value, commPlugins);
-		listItems = cpmModeSort(this, listItems, installedIds);
+		listItems = cpmModeSort(this, listItems, installedIds, enabledIds);
 		sortItemsBy(this, listItems);
 
 		// Match the former item-rendering behavior before dividing results into batches.
@@ -743,16 +748,18 @@ function sortItemsBy(modal: CPModal, listItems: string[]): string[] {
 	return (sortFunctions[sortBy] || sortFunctions['Downloads'])();
 }
 
-/** Applies the active filter mode (installed, notInstalled, byGroup, hidden, hasNote). */
+/** Applies the active filter mode (enabled, installed, notInstalled, byGroup, hidden, hasNote). */
 function cpmModeSort(
 	modal: CPModal,
 	listItems: string[],
-	installedIds: ReadonlySet<string>
+	installedIds: ReadonlySet<string>,
+	enabledIds: ReadonlySet<string>
 ): string[] {
 	const { settings } = modal.plugin;
 	const { filtersComm, commPlugins } = settings;
 
 	const sortFunctions: { [key: string]: () => string[] } = {
+		[CommFilters.enabled]: () => listItems.filter((item) => enabledIds.has(item)),
 		[CommFilters.installed]: () =>
 			listItems.filter((item) => installedIds.has(item)),
 		[CommFilters.notInstalled]: () =>
