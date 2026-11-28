@@ -24,6 +24,7 @@ export default class QuickPluginSwitcher extends Plugin {
 	lengthEnabled = 0;
 	reset = false;
 	private scheduledTimeouts = new Set<number>();
+	private communityInfoUpdate: Promise<void> | null = null;
 	private unloading = false;
 
 	async onload(): Promise<void> {
@@ -345,15 +346,22 @@ export default class QuickPluginSwitcher extends Plugin {
 		}
 	}
 
-	/** Fetches community plugins list and stats, merges into settings preserving group/note data. */
+	/**
+	 * Fetches community plugins and stats, preserving group/note data;
+	 * exeAfterDelay persists the merge.
+	 */
 	async pluginsCommInfo(): Promise<boolean> {
 		console.warn('Fetching community plugins info...');
 		try {
-			const plugins = (await fetchData(COMMPLUGINS)) as PluginCommInfo[];
-			const stats = (await fetchData(COMMPLUGINSTATS)) as Record<
+			const [pluginsResponse, statsResponse] = await Promise.all([
+				fetchData(COMMPLUGINS),
+				fetchData(COMMPLUGINSTATS)
+			]);
+			const plugins = pluginsResponse as PluginCommInfo[] | null;
+			const stats = statsResponse as Record<
 				string,
 				{ downloads: number; updated: number }
-			>;
+			> | null;
 
 			if (!plugins || !stats) {
 				console.error('Failed to fetch plugin data or stats.');
@@ -378,7 +386,6 @@ export default class QuickPluginSwitcher extends Plugin {
 
 			this.settings.pluginStats = { ...this.settings.pluginStats, ...stats };
 			this.settings.plugins = plugins.map((plugin: PluginCommInfo) => plugin.id);
-			await this.saveSettings();
 			console.log('Community plugins info updated successfully.');
 			return true;
 		} catch (error) {
@@ -387,22 +394,34 @@ export default class QuickPluginSwitcher extends Plugin {
 		}
 	}
 
-	/** Throttles func to at most once every 2 minutes to avoid hammering the GitHub API. */
+	/** Throttles community data refreshes for two minutes and coalesces concurrent requests. */
 	exeAfterDelay = async (func: () => Promise<boolean>): Promise<void> => {
-		const currentTime: number = Date.now();
-		const timeSinceLastFetch = currentTime - this.settings.lastFetchExe;
+		if (this.communityInfoUpdate) {
+			await this.communityInfoUpdate;
+			return;
+		}
 
-		if (timeSinceLastFetch < 120000) {
+		const currentTime = Date.now();
+		if (currentTime - this.settings.lastFetchExe < 120000) {
 			console.log('Skipping fetch: less than 2 minutes since last update');
 			return;
 		}
 
-		const success = await func();
-		if (success) {
-			this.settings.lastFetchExe = currentTime;
-			await this.saveSettings();
-		} else {
-			console.warn('Community plugins update failed, please check your connection');
+		const update = (async (): Promise<void> => {
+			const success = await func();
+			if (success) {
+				this.settings.lastFetchExe = Date.now();
+				await this.saveSettings();
+			} else {
+				console.warn('Community plugins update failed, please check your connection');
+			}
+		})();
+		this.communityInfoUpdate = update;
+
+		try {
+			await update;
+		} finally {
+			if (this.communityInfoUpdate === update) this.communityInfoUpdate = null;
 		}
 	};
 

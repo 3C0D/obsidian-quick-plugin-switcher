@@ -187,15 +187,10 @@ export function getInstalled(app: App): string[] {
 export function getHidden(modal: QPSModal | CPModal, listItems: string[]): string[] {
 	const { settings } = modal.plugin;
 	const { installed, commPlugins } = settings;
-	let hiddens: string[];
 	if (modal instanceof QPSModal) {
-		hiddens = listItems.filter((key) => installed[key].groupInfo.hidden === true);
-	} else {
-		hiddens = listItems.filter(
-			(key) => commPlugins[key].groupCommInfo.hidden === true
-		);
+		return listItems.filter((key) => installed[key].groupInfo.hidden === true);
 	}
-	return listItems.filter((item) => hiddens.includes(item));
+	return listItems.filter((key) => commPlugins[key].groupCommInfo.hidden === true);
 }
 
 /** Filters community plugins that currently have a note attached. */
@@ -208,12 +203,16 @@ export function isInstalled(app: App, id: string): boolean {
 	return getInstalled(app).includes(id);
 }
 
+/** Re-opens a modal, optionally skipping settings persistence for view-only refreshes. */
 export async function reOpenModal(
 	modal: QPSModal | CPModal,
-	searchInit = false
+	searchInit = false,
+	persistSettings = true
 ): Promise<void> {
-	// Persist first so re-rendered modal always reflects latest state.
-	await modal.plugin.saveSettings();
+	if (modal instanceof CPModal) modal.cancelPendingCommunityWork();
+	if (persistSettings) {
+		await modal.plugin.saveSettings();
+	}
 	modal.searchInit = searchInit;
 	await modal.onOpen();
 }
