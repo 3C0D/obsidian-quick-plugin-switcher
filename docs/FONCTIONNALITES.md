@@ -16,8 +16,7 @@ La fenêtre principale s’ouvre depuis l’icône de ruban ou la commande `Quic
 ### Recherche, filtres et affichage
 
 - Recherche par nom ; la case **Author** ajoute l’auteur à la recherche.
-- Filtres : **All**, **Enabled**, **Disabled**, **Enabled First**, **Most Switched**, **Official Plugins**, **Unofficial Plugins**, **By Group** et **Hidden**.
-- Le filtre **Most Switched** classe selon les bascules enregistrées par QPS ; un bouton permet de remettre les compteurs à zéro après confirmation.
+- Filtres : **All**, **Enabled**, **Disabled**, **Enabled First**, **Official Plugins**, **Unofficial Plugins**, **By Group** et **Hidden**.
 - La provenance officielle/non officielle dépend du catalogue chargé, de ses identifiants et, lorsque disponible, de la source GitHub connue. Sans identifiants de catalogue, QPS ne classe pas les plugins comme non officiels ; les deux filtres de provenance restent vides tant que le catalogue n’est pas disponible.
 - Les lignes indiquent notamment le nom et la version, l’état activé, les groupes, un éventuel délai de démarrage, la cible de plateforme, les mises à jour disponibles et le marqueur desktop-only.
 

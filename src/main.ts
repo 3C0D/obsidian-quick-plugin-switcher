@@ -3,7 +3,7 @@ import { around } from 'monkey-around';
 import { QPSModal } from './main_modal.ts';
 import { isEnabled } from './utils.ts';
 import { QPSSettingTab } from './settings.ts';
-import { fetchData, updateNotes } from './community-plugins_modal.ts';
+import { CPModal, fetchData, updateNotes } from './community-plugins_modal.ts';
 import {
 	COMMPLUGINS,
 	COMMPLUGINSTATS,
@@ -22,7 +22,6 @@ export default class QuickPluginSwitcher extends Plugin {
 	lengthAll = 0;
 	lengthDisabled = 0;
 	lengthEnabled = 0;
-	reset = false;
 	private scheduledTimeouts = new Set<number>();
 	private delayedPluginTimeouts = new Map<string, number>();
 	private immediatePluginEnables = new Set<string>();
@@ -233,24 +232,42 @@ export default class QuickPluginSwitcher extends Plugin {
 		);
 	}
 
+	openInstalledModal(): QPSModal {
+		const modal = new QPSModal(this.app, this);
+		modal.open();
+		return modal;
+	}
+
+	openCommunityModal(): CPModal {
+		const modal = new CPModal(this.app, this);
+		modal.open();
+		return modal;
+	}
+
 	async openQuickPluginSwitcherModal(): Promise<void> {
 		if (!this.settings.keepDropDownValues) {
 			this.settings.filters = Filters.all;
 			this.settings.filtersComm = CommFilters.all;
 		}
 		await this.installedUpdate();
-		const modal = new QPSModal(this.app, this);
-		modal.open();
+		const modal = this.openInstalledModal();
 		focusSearchInput(10);
-		const communityInfoUpdated = await this.exeAfterDelay(
-			this.pluginsCommInfo.bind(this)
-		);
-		if (communityInfoUpdated && modal.containerEl.isConnected) {
-			await reOpenModal(modal, false, false);
-		}
 		this.scheduleTimeout(async () => {
 			await updateNotes(this);
 		}, 700);
+		void this.exeAfterDelay(this.pluginsCommInfo.bind(this))
+			.then(async (communityInfoUpdated) => {
+				if (
+					!this.unloading &&
+					communityInfoUpdated &&
+					modal.containerEl.isConnected
+				) {
+					await reOpenModal(modal, false, false);
+				}
+			})
+			.catch((error: unknown) => {
+				console.error('Failed to refresh community plugins info:', error);
+			});
 	}
 
 	/**
@@ -366,7 +383,6 @@ export default class QuickPluginSwitcher extends Plugin {
 			} else {
 				const complement = {
 					enabled: isEnabled(this, key) || false,
-					switched: 0,
 					groupInfo: {
 						hidden: false,
 						groupIndices: [],

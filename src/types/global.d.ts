@@ -15,7 +15,6 @@ declare global {
 
 	interface PluginInstalled extends PluginManifest {
 		enabled: boolean;
-		switched: number;
 		groupInfo: PluginGroupInfo;
 		delayed: boolean;
 		time: number;

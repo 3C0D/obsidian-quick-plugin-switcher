@@ -1,10 +1,9 @@
 import type Plugin from './main.ts';
-import { QPSModal } from './main_modal.ts';
+import type { QPSModal } from './main_modal.ts';
 import type { App, PluginManifest } from 'obsidian';
 import type { HotkeysSettingTab } from 'obsidian-typings';
 import { Notice, Platform } from 'obsidian';
-import { confirm } from './secondary_modals.ts';
-import { CPModal } from './community-plugins_modal.ts';
+import type { CPModal } from './community-plugins_modal.ts';
 import { getHkeyCondition } from './modal_components.ts';
 import { Filters } from './types/variables.ts';
 import { getIndexFromSelectedGroup } from './groups.ts';
@@ -13,22 +12,6 @@ import type { PluginBatchOptions, PluginBatchResult } from './plugin_batch.ts';
 import { isEnabled as isPluginEnabled } from './utils.ts';
 import { isValidPluginId } from './plugin_id.ts';
 export { isValidPluginId };
-
-/**
- * Reset most switched values.
- */
-export const reset = async (modal: QPSModal): Promise<void> => {
-	const { plugin } = modal;
-	const confirmed = await confirm(modal.app, 'Reset most switched values?', 250);
-	if (confirmed) {
-		plugin.reset = true; //if true, reset done in modal>addItems()
-		plugin.getLength();
-		await reOpenModal(modal);
-		new Notice('Done', 2500);
-	} else {
-		new Notice('Operation cancelled', 2500);
-	}
-};
 
 /** Sorts installed plugins by name alphabetically. */
 export const sortByName = (plugin: Plugin, listItems: string[]): string[] => {
@@ -90,7 +73,6 @@ export const conditionalEnable = async (modal: QPSModal, id: string): Promise<vo
 		await modal.app.plugins.enablePlugin(id);
 		await modal.plugin.saveSettings();
 	} else {
-		installed[id].switched++; // besoin que là?
 		await modal.app.plugins.enablePluginAndSave(id);
 	}
 };
@@ -179,7 +161,6 @@ export const selectValue = (input: HTMLInputElement | null): void => {
 
 /**
  * Sorts and filters the plugin list according to the active filter mode.
- * Also handles resetting switched counts when plugin.reset is true.
  */
 export const modeSort = (
 	modal: QPSModal,
@@ -188,11 +169,6 @@ export const modeSort = (
 ): string[] => {
 	const { settings } = plugin;
 	const { installed, filters } = settings;
-
-	if (plugin.reset) {
-		listItems.forEach((id) => (installed[id].switched = 0));
-		plugin.reset = false;
-	}
 
 	const sortFunctions: { [key: string]: () => string[] } = {
 		[Filters.enabledFirst]: () => {
@@ -216,13 +192,6 @@ export const modeSort = (
 					)
 				: sortByName(plugin, [...listItems]);
 		},
-		[Filters.mostSwitched]: () =>
-			[...listItems].sort(
-				(a, b) =>
-					installed[b].switched - installed[a].switched ||
-					// Stable tie-breaker for deterministic ordering.
-					installed[a].name.localeCompare(installed[b].name)
-			),
 		[Filters.hidden]: () => getHidden(modal, listItems),
 		[Filters.all]: () => sortByName(plugin, [...listItems])
 	};
@@ -338,6 +307,27 @@ interface InstalledPluginRepositoryInfo {
 	isDevelopment: boolean;
 }
 
+/** Detects local development plugin folders on desktop (contains package.json or .git). */
+export function isDevelopmentPlugin(
+	app: App,
+	pluginItem: PluginManifest
+): boolean {
+	if (!Platform.isDesktop || !pluginItem.dir) return false;
+	try {
+		const pluginPath = app.vault.adapter.getFullPath(pluginItem.dir);
+		if (!pluginPath) return false;
+
+		const fs = window.require('fs');
+		const path = window.require('path');
+		return (
+			fs.existsSync(path.join(pluginPath, 'package.json')) ||
+			fs.existsSync(path.join(pluginPath, '.git'))
+		);
+	} catch {
+		return false;
+	}
+}
+
 /** Finds trusted repository metadata and detects local development plugin folders. */
 function getInstalledPluginRepositoryInfo(
 	app: App,
@@ -348,24 +338,10 @@ function getInstalledPluginRepositoryInfo(
 		const repository = normalizeGitHubRepository(configuredRepository);
 		return { repository, isDevelopment: repository === null };
 	}
-	if (!Platform.isDesktop || !pluginItem.dir) {
-		return { repository: null, isDevelopment: false };
-	}
-
-	try {
-		const pluginPath = app.vault.adapter.getFullPath(pluginItem.dir);
-		if (!pluginPath) return { repository: null, isDevelopment: false };
-
-		const fs = window.require('fs');
-		const path = window.require('path');
-		const isDevelopment =
-			fs.existsSync(path.join(pluginPath, 'package.json')) ||
-			fs.existsSync(path.join(pluginPath, '.git'));
-		return { repository: null, isDevelopment };
-	} catch {
-		// Local source metadata is optional; marketplace plugins still match by catalog ID.
-		return { repository: null, isDevelopment: false };
-	}
+	return {
+		repository: null,
+		isDevelopment: isDevelopmentPlugin(app, pluginItem)
+	};
 }
 
 /** Confirms an installed plugin's ID and known GitHub source match the catalog entry. */
@@ -565,7 +541,7 @@ export async function uninstallPluginAndClearSource(
 export function getHidden(modal: QPSModal | CPModal, listItems: string[]): string[] {
 	const { settings } = modal.plugin;
 	const { installed, commPlugins } = settings;
-	if (modal instanceof QPSModal) {
+	if (modal.modalKind === 'installed') {
 		return listItems.filter((key) => installed[key].groupInfo.hidden === true);
 	}
 	return listItems.filter((key) => commPlugins[key].groupCommInfo.hidden === true);
@@ -587,7 +563,7 @@ export async function reOpenModal(
 	searchInit = false,
 	persistSettings = true
 ): Promise<void> {
-	if (modal instanceof CPModal) modal.cancelPendingCommunityWork();
+	if (modal.modalKind === 'community') modal.cancelPendingCommunityWork();
 	if (persistSettings) {
 		await modal.plugin.saveSettings();
 	}
@@ -648,7 +624,7 @@ export const showHotkeysFor = async function (
 	pluginItem: PluginInstalled | PluginCommInfo
 ): Promise<void> {
 	const enabled =
-		modal instanceof CPModal
+		modal.modalKind === 'community'
 			? modal.plugin.settings.installed[pluginItem.id].enabled
 			: (pluginItem as PluginInstalled).enabled;
 
@@ -668,7 +644,7 @@ export const showHotkeysFor = async function (
 	// Defensive guard: setting tab activation is async and can fail silently.
 	if (!tab) return;
 	let name = pluginItem.name;
-	if (modal instanceof CPModal) {
+	if (modal.modalKind === 'community') {
 		name = modal.plugin.settings.installed[pluginItem.id].name;
 	}
 	tab.searchComponent.inputEl.value = name + ':';

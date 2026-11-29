@@ -102,11 +102,6 @@
   border-bottom: 1.3px double;
 }
 
-.qps-most-switched input {
-  color: rgba(186, 129, 75, 0.999);
-
-}
-
 .qps-update input {
   border: 3px double rgb(203, 175, 117);
 }
