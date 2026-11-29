@@ -32,7 +32,7 @@ L'installation d'un plugin depuis un ZIP.
 
 - Un ZIP n'écrase jamais votre `data.json` (vos réglages) ni `community-catalog.json` (le cache du catalogue) situés à la racine du dossier du plugin, même écrits en majuscules (`DATA.JSON`) ou placés dans un dossier à l'intérieur du ZIP (`mon-plugin/data.json`).
 - Une mise à jour conserve vos réglages octet pour octet.
-- Si l'écriture plante en plein milieu, les anciens fichiers du plugin sont remis.
+- Si l'écriture plante en plein milieu, chaque fichier écrasé est remis dans son état d'avant et les fichiers créés par l'archive sont supprimés.
 
 Fin normale : `Release ZIP tests passed.`
 

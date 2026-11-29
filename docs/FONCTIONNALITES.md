@@ -97,7 +97,7 @@ Le menu d’options du catalogue (exposé par le chemin desktop) propose : insta
 
 Depuis **More plugin actions** de la fenêtre principale, **Add plugin from GitHub** accepte l’URL d’un dépôt public ou un propriétaire et un nom de dépôt. Le mode avancé peut installer la ZIP de la dernière release et enregistrer cette préférence pour les mises à jour suivantes ; le manifeste de release reste la source de version.
 
-Avant extraction, QPS vérifie le manifeste, l’identifiant du plugin, les chemins de l’archive, un maximum de 100 Mo compressés, 256 Mo décompressés et 10 000 entrées. Les fichiers principaux existants (`main.js`, `manifest.json`, `styles.css`) sont sauvegardés/restaurés si une écriture échoue. Ce mode exécute du code fourni par le dépôt : ne l’utiliser qu’avec des sources de confiance.
+Avant extraction, QPS vérifie le manifeste, l’identifiant du plugin, les chemins de l’archive, un maximum de 100 Mo compressés, 256 Mo décompressés et 10 000 entrées. Chaque fichier existant que l'archive va écraser est sauvegardé avant l'écriture et restauré si une écriture échoue ; les fichiers créés par l'archive sont alors supprimés. Ce mode exécute du code fourni par le dépôt : ne l’utiliser qu’avec des sources de confiance.
 
 ## Réglages persistants
 
