@@ -8,7 +8,7 @@ import {
 	ReadMeModal,
 	confirm
 } from './secondary_modals.ts';
-import type { SearchComponent, MenuItem } from 'obsidian';
+import type { App, SearchComponent, MenuItem } from 'obsidian';
 import {
 	ButtonComponent,
 	Menu,
@@ -39,6 +39,8 @@ import {
 	installPluginFromRepository,
 	isUnofficialPlugin,
 	normalizeGitHubRepository,
+	orderUpdatesWithSelfLast,
+	SELF_PLUGIN_ID,
 	uninstallPluginAndClearSource,
 	withPluginOperation
 } from './modal_utils.ts';
@@ -102,6 +104,71 @@ function getUnofficialPluginRepository(
 		modal.plugin.settings.unofficialPluginRepos[pluginItem.id] ||
 		modal.plugin.settings.commPlugins[pluginItem.id]?.repo;
 	return repository ? normalizeGitHubRepository(repository) ?? undefined : undefined;
+}
+
+/**
+ * Ensures Obsidian loads the newly updated Quick Plugin Switcher instance and
+ * reopens the QPS window from that new instance so no stale modal/code remains active.
+ */
+async function finishSelfPluginUpdate(
+	app: App,
+	oldPlugin: QuickPluginSwitcher,
+	selfId: string,
+	reopenModal: boolean
+): Promise<void> {
+	const currentInstance = app.plugins.getPlugin(selfId);
+	if (currentInstance === oldPlugin) {
+		await app.plugins.disablePlugin(selfId);
+		await app.plugins.enablePlugin(selfId);
+	} else if (!currentInstance) {
+		await app.plugins.enablePlugin(selfId);
+	}
+
+	if (!reopenModal) return;
+
+	const reloadedPlugin = app.plugins.getPlugin(selfId) as
+		| (QuickPluginSwitcher & { openQuickPluginSwitcherModal?: () => Promise<void> })
+		| null;
+	if (typeof reloadedPlugin?.openQuickPluginSwitcherModal === 'function') {
+		await reloadedPlugin.openQuickPluginSwitcherModal();
+	} else {
+		app.commands.executeCommandById(`${selfId}:quick-plugin-switcher-modal`);
+	}
+}
+
+/** Ensures QPS remains enabled and reopens its window if a self-update fails mid-way. */
+async function recoverSelfPluginAfterError(
+	app: App,
+	oldPlugin: QuickPluginSwitcher,
+	modal: QPSModal,
+	selfId: string,
+	reopenModal: boolean
+): Promise<void> {
+	try {
+		if (!app.plugins.getPlugin(selfId)) {
+			await app.plugins.enablePlugin(selfId);
+		}
+	} catch (reloadError) {
+		console.error(`Could not re-enable ${selfId} after a failed self-update:`, reloadError);
+		return;
+	}
+
+	if (!reopenModal) return;
+
+	const activePlugin = app.plugins.getPlugin(selfId) as
+		| (QuickPluginSwitcher & { openQuickPluginSwitcherModal?: () => Promise<void> })
+		| null;
+	if (activePlugin && activePlugin !== oldPlugin) {
+		if (typeof activePlugin.openQuickPluginSwitcherModal === 'function') {
+			await activePlugin.openQuickPluginSwitcherModal();
+		} else {
+			app.commands.executeCommandById(`${selfId}:quick-plugin-switcher-modal`);
+		}
+	} else if (!oldPlugin.isUnloading()) {
+		await oldPlugin.openQuickPluginSwitcherModal();
+	} else if (modal.containerEl.isConnected) {
+		modal.close();
+	}
 }
 
 export const addSearch = async (
@@ -277,16 +344,7 @@ export const Check4UpdatesButton = (modal: QPSModal, el: HTMLSpanElement): void 
 					.setIcon('checkmark')
 					.setDisabled(pendingUpdates.length === 0)
 					.onClick(async () => {
-						const updatesToApply = getPendingPluginUpdates(modal);
-						await Promise.allSettled(
-							updatesToApply.map((pluginItem) =>
-								updatePlugin(
-									modal,
-									pluginItem,
-									modal.plugin.settings.commPlugins
-								)
-							)
-						);
+						await applyOfficialPluginUpdates(modal);
 					})
 			);
 
@@ -460,16 +518,21 @@ async function updateUnofficialPlugin(
 	reportIfNotUpdated = false
 ): Promise<void> {
 	await withPluginOperation(pluginItem.id, async () => {
+		const isSelfUpdate = pluginItem.id === SELF_PLUGIN_ID;
+		const app = modal.app;
+		const oldPlugin = modal.plugin;
 		const wasEnabled = isEnabled(modal, pluginItem.id);
-		const currentItem = modal.plugin.settings.installed[pluginItem.id];
+		let modalWasOpen = false;
+		let selfReloadHandled = false;
+		const currentItem = oldPlugin.settings.installed[pluginItem.id];
 		if (currentItem) currentItem.toUpdate = false;
 		pluginItem.toUpdate = false;
 		try {
-			if (!modal.app.plugins.manifests[pluginItem.id]) {
+			if (!app.plugins.manifests[pluginItem.id]) {
 				new Notice(`${pluginItem.id} is no longer installed.`, 3500);
 				return;
 			}
-			if (isDevelopmentPlugin(modal.app, pluginItem)) {
+			if (isDevelopmentPlugin(app, pluginItem)) {
 				if (reportIfNotUpdated) {
 					new Notice(`Development plugin ${pluginItem.id} was not updated.`, 3500);
 				}
@@ -484,8 +547,8 @@ async function updateUnofficialPlugin(
 				let discoveryResult;
 				try {
 					discoveryResult = await discoverUnofficialPluginRepository(
-						modal.app,
-						modal.plugin.settings,
+						app,
+						oldPlugin.settings,
 						pluginItem
 					);
 				} finally {
@@ -499,9 +562,9 @@ async function updateUnofficialPlugin(
 					return;
 				}
 				if (discoveryResult.kind === 'found') {
-					modal.plugin.settings.unofficialPluginRepos[pluginItem.id] =
+					oldPlugin.settings.unofficialPluginRepos[pluginItem.id] =
 						discoveryResult.repository;
-					await modal.plugin.saveSettings();
+					await oldPlugin.saveSettings();
 				} else {
 					new Notice(
 						`No GitHub repository is configured for ${pluginItem.id}. Right-click the plugin and choose "Set GitHub repository".`,
@@ -520,9 +583,9 @@ async function updateUnofficialPlugin(
 			const release = releaseResult.data;
 			const { repository, tagName, manifest } = release;
 			const useReleaseZip =
-				modal.plugin.settings.unofficialPluginZipMode?.[pluginItem.id] === true;
+				oldPlugin.settings.unofficialPluginZipMode?.[pluginItem.id] === true;
 			const installedVersion =
-				modal.app.plugins.manifests[pluginItem.id]?.version ?? pluginItem.version;
+				app.plugins.manifests[pluginItem.id]?.version ?? pluginItem.version;
 			const versionComparison = comparePluginVersions(manifest.version, installedVersion);
 			if (versionComparison === null) {
 				new Notice(`Cannot compare plugin versions for ${pluginItem.id}.`, 4000);
@@ -576,18 +639,43 @@ async function updateUnofficialPlugin(
 				}
 			}
 
+			if (isSelfUpdate) {
+				modalWasOpen = modal.containerEl.isConnected;
+				// Persist cleared update state before unloading and reloading this plugin.
+				await oldPlugin.saveSettings();
+				if (modalWasOpen) modal.close();
+				selfReloadHandled = true;
+			}
+
 			// Always use the external release manifest for the version and tag metadata.
 			if (useReleaseZip) {
 				if (!archiveFiles) throw new Error('The release ZIP was not prepared.');
-				if (wasEnabled) await modal.app.plugins.disablePluginAndSave(pluginItem.id);
-				await extractPluginReleaseArchive(modal.app, manifest, archiveFiles);
-				await modal.app.plugins.loadManifests();
-				if (wasEnabled) await modal.app.plugins.enablePluginAndSave(pluginItem.id);
+				if (isSelfUpdate) {
+					if (wasEnabled) await app.plugins.disablePlugin(pluginItem.id);
+					await extractPluginReleaseArchive(app, manifest, archiveFiles);
+					await app.plugins.loadManifests();
+					if (wasEnabled) await app.plugins.enablePlugin(pluginItem.id);
+				} else {
+					if (wasEnabled) await app.plugins.disablePluginAndSave(pluginItem.id);
+					await extractPluginReleaseArchive(app, manifest, archiveFiles);
+					await app.plugins.loadManifests();
+					if (wasEnabled) await app.plugins.enablePluginAndSave(pluginItem.id);
+				}
 			} else {
-				await modal.app.plugins.installPlugin(repository, tagName, manifest);
+				await app.plugins.installPlugin(repository, tagName, manifest);
 			}
+
+			if (isSelfUpdate) {
+				new Notice(
+					`Updated ${pluginItem.id} from ${installedVersion} to ${manifest.version}. Restarting Quick Plugin Switcher...`,
+					3500
+				);
+				await finishSelfPluginUpdate(app, oldPlugin, pluginItem.id, modalWasOpen);
+				return;
+			}
+
 			try {
-				await modal.plugin.installedUpdate();
+				await oldPlugin.installedUpdate();
 			} catch (error) {
 				console.error(
 					`Plugin ${pluginItem.id} was updated, but Quick Plugin Switcher could not refresh its plugin list:`,
@@ -601,24 +689,41 @@ async function updateUnofficialPlugin(
 		} catch (error: unknown) {
 			const message = error instanceof Error ? error.message : String(error);
 			new Notice(`Failed to update ${pluginItem.id}: ${message}`, 5000);
-		} finally {
-			if (wasEnabled && !isEnabled(modal, pluginItem.id)) {
-				try {
-					await modal.app.plugins.enablePluginAndSave(pluginItem.id);
-				} catch (error) {
-					console.error(`Could not restore the enabled state for ${pluginItem.id}:`, error);
-				}
-			} else if (!wasEnabled && isEnabled(modal, pluginItem.id)) {
-				try {
-					await modal.app.plugins.disablePlugin(pluginItem.id);
-				} catch (error) {
-					console.error(`Could not restore the disabled state for ${pluginItem.id}:`, error);
-				}
+			if (selfReloadHandled) {
+				await recoverSelfPluginAfterError(
+					app,
+					oldPlugin,
+					modal,
+					pluginItem.id,
+					modalWasOpen
+				);
 			}
-			const latestItem = modal.plugin.settings.installed[pluginItem.id];
-			if (latestItem) latestItem.toUpdate = false;
-			pluginItem.toUpdate = false;
-			await reOpenModal(modal);
+		} finally {
+			if (!selfReloadHandled) {
+				if (wasEnabled && !isEnabled(modal, pluginItem.id)) {
+					try {
+						await app.plugins.enablePluginAndSave(pluginItem.id);
+					} catch (error) {
+						console.error(
+							`Could not restore the enabled state for ${pluginItem.id}:`,
+							error
+						);
+					}
+				} else if (!wasEnabled && isEnabled(modal, pluginItem.id)) {
+					try {
+						await app.plugins.disablePlugin(pluginItem.id);
+					} catch (error) {
+						console.error(
+							`Could not restore the disabled state for ${pluginItem.id}:`,
+							error
+						);
+					}
+				}
+				const latestItem = oldPlugin.settings.installed[pluginItem.id];
+				if (latestItem) latestItem.toUpdate = false;
+				pluginItem.toUpdate = false;
+				await reOpenModal(modal);
+			}
 		}
 	});
 }
@@ -752,11 +857,33 @@ async function searchUnofficialPluginUpdates(modal: QPSModal): Promise<void> {
 	await reOpenModal(modal);
 }
 
+async function applyOfficialPluginUpdates(modal: QPSModal): Promise<void> {
+	const orderedUpdates = orderUpdatesWithSelfLast(getPendingPluginUpdates(modal));
+	const otherUpdates = orderedUpdates.filter((item) => item.id !== SELF_PLUGIN_ID);
+	const selfUpdate = orderedUpdates.find((item) => item.id === SELF_PLUGIN_ID);
+
+	if (otherUpdates.length > 0) {
+		await Promise.allSettled(
+			otherUpdates.map((pluginItem) =>
+				updatePlugin(modal, pluginItem, modal.plugin.settings.commPlugins)
+			)
+		);
+	}
+
+	if (selfUpdate && !modal.plugin.isUnloading()) {
+		const latestSelf = modal.plugin.settings.installed[SELF_PLUGIN_ID];
+		if (latestSelf?.toUpdate) {
+			await updatePlugin(modal, latestSelf, modal.plugin.settings.commPlugins);
+		}
+	}
+}
+
 async function applyUnofficialPluginUpdates(modal: QPSModal): Promise<void> {
-	const updatesToApply = getPendingUnofficialPluginUpdates(modal).map(
-		(item) => item.id
-	);
+	const updatesToApply = orderUpdatesWithSelfLast(
+		getPendingUnofficialPluginUpdates(modal)
+	).map((item) => item.id);
 	for (const id of updatesToApply) {
+		if (modal.plugin.isUnloading()) break;
 		const pluginItem = modal.plugin.settings.installed[id];
 		if (!pluginItem?.toUpdate) continue;
 		await updateUnofficialPlugin(modal, pluginItem);
@@ -1920,8 +2047,7 @@ async function contextMenuQPS(
 			catalogLoaded && isUnofficialPlugin(modal.app, matchingItem, plugin.settings);
 
 		menu.addItem((item) => {
-			const disabled =
-				matchingItem.id === 'quick-plugin-switcher' || isDevPlugin || !catalogLoaded;
+			const disabled = isDevPlugin || !catalogLoaded;
 			const { commPlugins } = plugin.settings;
 			item.setTitle('Update plugin')
 				.setDisabled(disabled)
@@ -2081,13 +2207,18 @@ export async function updatePlugin(
 ): Promise<void> {
 	const { id } = matchingItem;
 	await withPluginOperation(id, async () => {
-		const currentItem = modal.plugin.settings.installed[id];
+		const isSelfUpdate = id === SELF_PLUGIN_ID;
+		const app = modal.app;
+		const oldPlugin = modal.plugin;
+		let modalWasOpen = false;
+		let selfReloadHandled = false;
+		const currentItem = oldPlugin.settings.installed[id];
 		if (currentItem) currentItem.toUpdate = false;
 		matchingItem.toUpdate = false;
 		try {
-			if (isDevelopmentPlugin(modal.app, matchingItem)) return;
+			if (isDevelopmentPlugin(app, matchingItem)) return;
 
-			const repo = modal.plugin.settings.unofficialPluginRepos[id] || commPlugins[id]?.repo;
+			const repo = oldPlugin.settings.unofficialPluginRepos[id] || commPlugins[id]?.repo;
 			if (!repo) {
 				new Notice('Not a published plugin', 2500);
 				return;
@@ -2119,7 +2250,7 @@ export async function updatePlugin(
 				return;
 			}
 
-			const installedManifest = modal.app.plugins.manifests[id];
+			const installedManifest = app.plugins.manifests[id];
 			if (!installedManifest) {
 				new Notice(`${id} is no longer installed.`, 3500);
 				return;
@@ -2143,9 +2274,26 @@ export async function updatePlugin(
 				return;
 			}
 
-			await modal.app.plugins.installPlugin(repo, manifest.version, manifest);
+			if (isSelfUpdate) {
+				modalWasOpen = modal.containerEl.isConnected;
+				await oldPlugin.saveSettings();
+				if (modalWasOpen) modal.close();
+				selfReloadHandled = true;
+			}
+
+			await app.plugins.installPlugin(repo, manifest.version, manifest);
+
+			if (isSelfUpdate) {
+				new Notice(
+					`Updated ${id} from ${installedVersion} to ${manifest.version}. Restarting Quick Plugin Switcher...`,
+					3500
+				);
+				await finishSelfPluginUpdate(app, oldPlugin, id, modalWasOpen);
+				return;
+			}
+
 			try {
-				await modal.plugin.installedUpdate();
+				await oldPlugin.installedUpdate();
 			} catch (error) {
 				console.error('Plugin updated, but Quick Plugin Switcher could not refresh its plugin list:', error);
 			}
@@ -2153,11 +2301,16 @@ export async function updatePlugin(
 		} catch (error: unknown) {
 			const message = error instanceof Error ? error.message : String(error);
 			new Notice(`Failed to update ${id}: ${message}`, 5000);
+			if (selfReloadHandled) {
+				await recoverSelfPluginAfterError(app, oldPlugin, modal, id, modalWasOpen);
+			}
 		} finally {
-			const latestItem = modal.plugin.settings.installed[id];
-			if (latestItem) latestItem.toUpdate = false;
-			matchingItem.toUpdate = false;
-			await reOpenModal(modal);
+			if (!selfReloadHandled) {
+				const latestItem = oldPlugin.settings.installed[id];
+				if (latestItem) latestItem.toUpdate = false;
+				matchingItem.toUpdate = false;
+				await reOpenModal(modal);
+			}
 		}
 	});
 }

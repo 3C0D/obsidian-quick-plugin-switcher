@@ -216,6 +216,7 @@ export class CPModal extends Modal {
 	}
 
 	async onOpen(): Promise<void> {
+		this.plugin.trackModal(this);
 		this.cancelPendingCommunityWork();
 		this.removeListeners();
 		const { plugin, contentEl } = this;
@@ -641,11 +642,14 @@ export class CPModal extends Modal {
 	}
 
 	async onClose(): Promise<void> {
+		this.plugin.untrackModal(this);
 		this.cancelPendingCommunityWork();
 		const { contentEl } = this;
 		contentEl.empty();
 		this.removeListeners();
+		if (this.plugin.isUnloading()) return;
 		await this.plugin.installedUpdate();
+		if (this.plugin.isUnloading()) return;
 		this.plugin.openInstalledModal();
 		focusSearchInput(100);
 	}
