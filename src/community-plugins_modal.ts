@@ -87,7 +87,8 @@ function getCommunityPluginState(
 				app,
 				installedManifest,
 				settings.commPlugins[id],
-				settings.unofficialPluginRepos[id]
+				settings.unofficialPluginRepos[id],
+				settings
 			)
 		) {
 			continue;

@@ -456,7 +456,7 @@ async function searchUpdates(modal: QPSModal): Promise<void> {
 	let rateLimitReset: number | undefined;
 	let pluginsAttempted = 0;
 	for (const item of installedPlugins) {
-		if (isDevelopmentPlugin(modal.app, item)) continue;
+		if (isDevelopmentPlugin(modal.app, item, settings)) continue;
 
 		pluginsAttempted++;
 		const manifestResult = await getManifestResult(modal, item.id);
@@ -536,7 +536,7 @@ async function updateUnofficialPlugin(
 				new Notice(`${pluginItem.id} is no longer installed.`, 3500);
 				return;
 			}
-			if (isDevelopmentPlugin(app, pluginItem)) {
+			if (isDevelopmentPlugin(app, pluginItem, oldPlugin.settings)) {
 				if (reportIfNotUpdated) {
 					new Notice(`Development plugin ${pluginItem.id} was not updated.`, 3500);
 				}
@@ -751,7 +751,7 @@ async function searchUnofficialPluginUpdates(modal: QPSModal): Promise<void> {
 	);
 	unofficialPlugins.forEach((item) => (item.toUpdate = false));
 	const pluginsToCheck = unofficialPlugins.filter(
-		(item) => !isDevelopmentPlugin(modal.app, item)
+		(item) => !isDevelopmentPlugin(modal.app, item, settings)
 	);
 
 	if (pluginsToCheck.length === 0) {
@@ -1896,7 +1896,8 @@ export function contextMenuCPM(
 				try {
 					const confirmed = await confirmDevelopmentPluginUninstall(
 						modal.app,
-						[{ id, name: matchingItem.name }]
+						[{ id, name: matchingItem.name }],
+						{ settings: modal.plugin.settings }
 					);
 					if (!confirmed) return;
 					const uninstalled = await uninstallPluginAndClearSource(modal, id, {
@@ -2062,7 +2063,7 @@ async function contextMenuQPS(
 			);
 		}
 
-		const isDevPlugin = isDevelopmentPlugin(modal.app, matchingItem);
+		const isDevPlugin = isDevelopmentPlugin(modal.app, matchingItem, plugin.settings);
 		const catalogLoaded = isCommunityPluginCatalogLoaded(plugin.settings);
 		const isUnofficial =
 			catalogLoaded && isUnofficialPlugin(modal.app, matchingItem, plugin.settings);
@@ -2215,7 +2216,8 @@ async function contextMenuQPS(
 					try {
 						const confirmed = await confirmDevelopmentPluginUninstall(
 							modal.app,
-							[{ id: matchingItem.id, name: matchingItem.name }]
+							[{ id: matchingItem.id, name: matchingItem.name }],
+							{ settings: plugin.settings }
 						);
 						if (!confirmed) return;
 						const uninstalled = await uninstallPluginAndClearSource(
@@ -2261,7 +2263,7 @@ export async function updatePlugin(
 		if (currentItem) currentItem.toUpdate = false;
 		matchingItem.toUpdate = false;
 		try {
-			if (isDevelopmentPlugin(app, matchingItem)) {
+			if (isDevelopmentPlugin(app, matchingItem, oldPlugin.settings)) {
 				new Notice(`Development plugin ${id} was not updated.`, 3500);
 				return;
 			}

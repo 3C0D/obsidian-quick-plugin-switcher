@@ -427,7 +427,13 @@ export class AddGitHubPluginModal extends Modal {
 		// If the plugin is already installed, link its unofficial GitHub repository for updates.
 		const installedManifest = this.app.plugins.manifests[branchManifest.id];
 		if (installedManifest) {
-			if (isInstalledDevelopmentPlugin(this.app, branchManifest.id)) {
+			if (
+				isInstalledDevelopmentPlugin(
+					this.app,
+					branchManifest.id,
+					this.plugin.settings
+				)
+			) {
 				new Notice(
 					`${branchManifest.name} is a local development plugin; GitHub repository and release ZIP settings were not saved.`,
 					5000
@@ -827,10 +833,13 @@ export interface DevelopmentPluginSummary {
 export async function confirmDevelopmentPluginUninstall(
 	app: App,
 	plugins: readonly DevelopmentPluginSummary[],
-	options: { hasOtherPluginsInGroup?: boolean } = {}
+	options: {
+		hasOtherPluginsInGroup?: boolean;
+		settings?: Pick<QPSSettings, 'unofficialPluginZipMode'>;
+	} = {}
 ): Promise<boolean> {
 	const devPlugins = plugins.filter((plugin) =>
-		isInstalledDevelopmentPlugin(app, plugin.id)
+		isInstalledDevelopmentPlugin(app, plugin.id, options.settings)
 	);
 	if (devPlugins.length === 0) return true;
 
@@ -1014,7 +1023,8 @@ export class ReadMeModal extends Modal {
 					try {
 						const confirmed = await confirmDevelopmentPluginUninstall(
 							this.app,
-							[{ id: pluginItem.id, name: pluginItem.name }]
+							[{ id: pluginItem.id, name: pluginItem.name }],
+							{ settings: this.modal.plugin.settings }
 						);
 						if (!confirmed) return;
 						const uninstalled = await uninstallPluginAndClearSource(

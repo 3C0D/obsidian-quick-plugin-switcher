@@ -316,7 +316,7 @@ async function uninstallAllPluginsInGroup(
 	if (!installedIds.length) return;
 
 	const devPlugins = installedIds
-		.filter((id) => isInstalledDevelopmentPlugin(modal.app, id))
+		.filter((id) => isInstalledDevelopmentPlugin(modal.app, id, settings))
 		.map((id) => ({ id, name: commPlugins[id]?.name ?? id }));
 	const devPluginIds = new Set(devPlugins.map((item) => item.id));
 	let allowDevUninstall = true;
@@ -324,7 +324,10 @@ async function uninstallAllPluginsInGroup(
 		allowDevUninstall = await confirmDevelopmentPluginUninstall(
 			modal.app,
 			devPlugins,
-			{ hasOtherPluginsInGroup: installedIds.length > devPlugins.length }
+			{
+				hasOtherPluginsInGroup: installedIds.length > devPlugins.length,
+				settings
+			}
 		);
 	}
 
