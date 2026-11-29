@@ -1,10 +1,30 @@
 import { unzipSync } from 'fflate';
 import { normalizePath, type App, type PluginManifest } from 'obsidian';
+import { COMMUNITY_CATALOG_FILENAME } from './types/variables.ts';
 
 export const MAX_RELEASE_ZIP_SIZE = 100 * 1024 * 1024;
 const MAX_UNCOMPRESSED_SIZE = 256 * 1024 * 1024;
 const MAX_ARCHIVE_ENTRIES = 10_000;
 const CORE_PLUGIN_FILES = ['main.js', 'manifest.json', 'styles.css'];
+
+/**
+ * Plugin-owned state files that a release ZIP must never overwrite:
+ * - `data.json` is where Obsidian stores the settings of every plugin;
+ * - `community-catalog.json` is QPS's own community-plugin catalog cache.
+ * Only the root of the plugin folder is protected: a nested file with the same name is an
+ * ordinary plugin resource.
+ */
+export const PROTECTED_PLUGIN_STATE_FILES: readonly string[] = [
+	'data.json',
+	COMMUNITY_CATALOG_FILENAME
+];
+
+/** True for a root-level plugin state file that must not be extracted from a release ZIP. */
+export function isProtectedPluginStateFile(relativePath: string): boolean {
+	const normalized = normalizeArchivePath(relativePath);
+	if (!normalized || normalized.includes('/')) return false;
+	return PROTECTED_PLUGIN_STATE_FILES.includes(normalized.toLowerCase());
+}
 
 export interface PluginArchiveFile {
 	relativePath: string;
@@ -48,7 +68,11 @@ function normalizeArchivePath(path: string): string | null {
 	return segments.join('/');
 }
 
-/** Parses and validates a release ZIP before writing any files to the vault. */
+/**
+ * Parses and validates a release ZIP before writing any files to the vault.
+ * Plugin state files (`data.json`, `community-catalog.json`) are excluded: they belong to
+ * the installed plugin, never to a release archive.
+ */
 export function preparePluginReleaseArchive(
 	zipData: ArrayBuffer,
 	expectedManifest: PluginManifest
@@ -157,6 +181,7 @@ export function preparePluginReleaseArchive(
 	const rootPrefix = manifestSeparator < 0 ? '' : manifestPath.slice(0, manifestSeparator + 1);
 	const files: PluginArchiveFile[] = [];
 	const seenRelativePaths = new Set<string>();
+	const ignoredStateFiles: string[] = [];
 	for (const entry of entries) {
 		const relativePath = rootPrefix
 			? entry.path.startsWith(rootPrefix)
@@ -171,12 +196,23 @@ export function preparePluginReleaseArchive(
 		) {
 			continue;
 		}
+		if (isProtectedPluginStateFile(relativePath)) {
+			// Never let a release ZIP replace the plugin settings or QPS's catalog cache.
+			ignoredStateFiles.push(relativePath);
+			continue;
+		}
 		const pathKey = relativePath.toLocaleLowerCase();
 		if (seenRelativePaths.has(pathKey)) {
 			throw new Error(`The ZIP contains duplicate plugin file ${relativePath}.`);
 		}
 		seenRelativePaths.add(pathKey);
 		files.push({ relativePath, data: entry.data });
+	}
+
+	if (ignoredStateFiles.length > 0) {
+		console.warn(
+			`Ignored plugin state file(s) from the release ZIP, they are never overwritten: ${ignoredStateFiles.join(', ')}`
+		);
 	}
 
 	if (!files.some((file) => file.relativePath === 'main.js')) {
@@ -261,15 +297,19 @@ export async function extractPluginReleaseArchive(
 	const backups = pluginFolderExisted
 		? await backupCorePluginFiles(app, pluginFolder)
 		: [];
-	const destinations = files.map((file) => {
-		const relativePath = normalizeArchivePath(file.relativePath);
-		if (!relativePath) throw new Error(`Unsafe plugin archive path: ${file.relativePath}`);
-		const destination = normalizePath(`${pluginFolder}/${relativePath}`);
-		if (!destination.startsWith(`${pluginFolder}/`)) {
-			throw new Error(`Plugin archive path escapes its folder: ${file.relativePath}`);
-		}
-		return { file, destination };
-	});
+	const destinations = files
+		// Defense in depth: plugin state files are dropped even if a caller did not filter
+		// them, so no code path can overwrite settings or the catalog cache.
+		.filter((file) => !isProtectedPluginStateFile(file.relativePath))
+		.map((file) => {
+			const relativePath = normalizeArchivePath(file.relativePath);
+			if (!relativePath) throw new Error(`Unsafe plugin archive path: ${file.relativePath}`);
+			const destination = normalizePath(`${pluginFolder}/${relativePath}`);
+			if (!destination.startsWith(`${pluginFolder}/`)) {
+				throw new Error(`Plugin archive path escapes its folder: ${file.relativePath}`);
+			}
+			return { file, destination };
+		});
 
 	try {
 		await ensureDirectory(app, pluginFolder);
