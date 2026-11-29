@@ -27,6 +27,8 @@ import {
 	verifyGitHubRepositoryForPlugin
 } from './community-plugins_modal.ts';
 import {
+	getPluginFolderPath,
+	isDevelopmentPluginFolderOnDisk,
 	isInstalled,
 	isInstalledDevelopmentPlugin,
 	installPluginFromRepository,
@@ -453,6 +455,14 @@ export class AddGitHubPluginModal extends Modal {
 			return;
 		}
 
+		if (isDevelopmentPluginFolderOnDisk(this.app, branchManifest.id)) {
+			new Notice(
+				`Cannot install ${branchManifest.name}: a local development folder already exists on disk for ${branchManifest.id}.`,
+				5000
+			);
+			return;
+		}
+
 		let manifest = branchManifest;
 		let releaseTag: string | undefined;
 		let archiveFiles: ReturnType<typeof preparePluginReleaseArchive> | undefined;
@@ -503,6 +513,11 @@ export class AddGitHubPluginModal extends Modal {
 			releaseTag = release.tagName;
 		}
 
+		const targetPluginFolder = getPluginFolderPath(this.app, manifest.id);
+		const pluginFolderExistedBeforeInstall = targetPluginFolder
+			? await this.app.vault.adapter.exists(targetPluginFolder)
+			: true;
+
 		const archiveFilesToInstall = archiveFiles;
 		const installer = archiveFilesToInstall
 			? async () => {
@@ -527,14 +542,21 @@ export class AddGitHubPluginModal extends Modal {
 			if (useReleaseZip) {
 				try {
 					if (this.app.plugins.manifests[manifest.id]) {
-						if (!isInstalledDevelopmentPlugin(this.app, manifest.id)) {
+						if (
+							!pluginFolderExistedBeforeInstall &&
+							!isInstalledDevelopmentPlugin(this.app, manifest.id)
+						) {
 							await uninstallPluginAndClearSource(
 								{ app: this.app, plugin: this.plugin },
 								manifest.id
 							);
 						}
 					} else {
-						await removePluginFolderAfterFailedZipInstall(this.app, manifest);
+						await removePluginFolderAfterFailedZipInstall(
+							this.app,
+							manifest,
+							pluginFolderExistedBeforeInstall
+						);
 					}
 				} catch (rollbackError: unknown) {
 					console.error('Could not roll back the failed ZIP installation:', rollbackError);

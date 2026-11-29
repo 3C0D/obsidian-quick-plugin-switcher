@@ -2,7 +2,7 @@ import type Plugin from './main.ts';
 import type { QPSModal } from './main_modal.ts';
 import type { App, PluginManifest } from 'obsidian';
 import type { HotkeysSettingTab } from 'obsidian-typings';
-import { Notice, Platform } from 'obsidian';
+import { normalizePath, Notice, Platform } from 'obsidian';
 import type { CPModal } from './community-plugins_modal.ts';
 import { getHkeyCondition } from './modal_components.ts';
 import { Filters } from './types/variables.ts';
@@ -508,10 +508,45 @@ export function isDevelopmentPlugin(
 	}
 }
 
+/** Returns the validated vault-relative folder path for a plugin ID. */
+export function getPluginFolderPath(app: App, pluginId: string): string | null {
+	if (!isValidPluginId(pluginId)) return null;
+	const manifestDir = app.plugins.manifests[pluginId]?.dir;
+	const pluginFolder = normalizePath(
+		manifestDir ?? `${app.plugins.getPluginFolder()}/${pluginId}`
+	);
+	if (
+		!pluginFolder ||
+		pluginFolder === '.' ||
+		pluginFolder.startsWith('/') ||
+		pluginFolder.split('/').includes('..')
+	) {
+		return null;
+	}
+	return pluginFolder;
+}
+
 /** Checks whether an installed plugin is a local development plugin. */
 export function isInstalledDevelopmentPlugin(app: App, pluginId: string): boolean {
 	const manifest = app.plugins.manifests[pluginId];
 	return manifest ? isDevelopmentPlugin(app, manifest) : false;
+}
+
+/** Checks whether the target plugin folder on disk is a local development folder, even if unloaded. */
+export function isDevelopmentPluginFolderOnDisk(
+	app: App,
+	pluginId: string
+): boolean {
+	if (!Platform.isDesktop) return false;
+	const pluginFolder = getPluginFolderPath(app, pluginId);
+	if (!pluginFolder) return false;
+	try {
+		const fullPath = app.vault.adapter.getFullPath(pluginFolder);
+		if (!fullPath) return false;
+		return isDevelopmentFolder(fullPath);
+	} catch {
+		return false;
+	}
 }
 
 /** Finds trusted repository metadata and detects local development plugin folders. */
@@ -636,6 +671,11 @@ export async function installPluginFromRepository(
 
 	return withPluginOperation(manifest.id, async () => {
 		if (context.app.plugins.manifests[manifest.id]) return false;
+		if (isDevelopmentPluginFolderOnDisk(context.app, manifest.id)) {
+			throw new Error(
+				`A local development folder already exists on disk for ${manifest.id}.`
+			);
+		}
 
 		const repositories = context.plugin.settings.unofficialPluginRepos;
 		const zipModes = (context.plugin.settings.unofficialPluginZipMode ??= {});
