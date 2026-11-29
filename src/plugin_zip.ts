@@ -296,7 +296,7 @@ export async function extractPluginReleaseArchive(
 			}
 		} else {
 			try {
-				if (await adapter.exists(pluginFolder)) await adapter.rmdir(pluginFolder, true);
+				await removePluginFolderAfterFailedZipInstall(app, manifest, false);
 			} catch (rollbackError: unknown) {
 				const rollbackMessage =
 					rollbackError instanceof Error ? rollbackError.message : String(rollbackError);
@@ -307,11 +307,13 @@ export async function extractPluginReleaseArchive(
 	}
 }
 
-/** Removes the folder created by a failed ZIP-only fresh install. */
+/** Removes the folder created by a failed ZIP-only fresh install, never touching a pre-existing folder. */
 export async function removePluginFolderAfterFailedZipInstall(
 	app: App,
-	manifest: PluginManifest
+	manifest: PluginManifest,
+	folderExistedBeforeInstall = false
 ): Promise<void> {
+	if (folderExistedBeforeInstall) return;
 	const adapter = app.vault.adapter;
 	const pluginFolder = getPluginFolder(app, manifest);
 	if (await adapter.exists(pluginFolder)) await adapter.rmdir(pluginFolder, true);

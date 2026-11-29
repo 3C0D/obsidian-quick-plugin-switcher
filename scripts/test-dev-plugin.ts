@@ -1,0 +1,833 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { build } from 'esbuild';
+import { zipSync, strToU8 } from 'fflate';
+
+interface MockButtonRecord {
+	icon?: string;
+	tooltip?: string;
+	isCta: boolean;
+	isWarning: boolean;
+	focused: boolean;
+	click?: () => void;
+}
+
+interface MockModalState {
+	openedCount: number;
+	lastMessage: string;
+	lastModal: { close: () => void } | null;
+	buttons: MockButtonRecord[];
+	extraButtons: MockButtonRecord[];
+	autoAction?: (state: MockModalState) => void;
+}
+
+interface MockRequestUrlResponse {
+	status: number;
+	headers?: Record<string, string>;
+	json?: unknown;
+	text?: string;
+	arrayBuffer?: ArrayBuffer;
+}
+
+interface TestHarnessGlobals {
+	__qpsTestPlatform: { isDesktop: boolean; isMobile: boolean };
+	__qpsTestModalState: MockModalState;
+	__qpsTestNotices: string[];
+	__qpsTestRequestUrl: (opts: { url: string }) => Promise<MockRequestUrlResponse>;
+	window?: {
+		require: (moduleName: string) => unknown;
+	};
+}
+
+const testGlobals = globalThis as unknown as TestHarnessGlobals;
+const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'qps-dev-plugin-test-'));
+const buildOutDir = path.join(tmpDir, 'bundle');
+const vaultRoot = path.join(tmpDir, 'vault');
+fs.mkdirSync(vaultRoot, { recursive: true });
+
+try {
+	await build({
+		entryPoints: [
+			'src/modal_utils.ts',
+			'src/plugin_zip.ts',
+			'src/secondary_modals.ts',
+			'src/groups.ts'
+		],
+		outdir: buildOutDir,
+		bundle: true,
+		format: 'esm',
+		platform: 'node',
+		splitting: true,
+		plugins: [
+			{
+				name: 'mock-obsidian',
+				setup(pluginBuild) {
+					pluginBuild.onResolve({ filter: /^obsidian$/ }, () => ({
+						path: 'obsidian',
+						namespace: 'mock'
+					}));
+					pluginBuild.onLoad({ filter: /.*/, namespace: 'mock' }, () => ({
+						contents: `
+							export const Platform = globalThis.__qpsTestPlatform;
+							export function normalizePath(p) {
+								return p.replace(/\\\\/g, '/').replace(/\\/+/g, '/').replace(/^\\/|\\/$/g, '');
+							}
+							export class Notice {
+								constructor(msg) {
+									globalThis.__qpsTestNotices.push(msg);
+								}
+							}
+							export class Modal {
+								constructor(app) {
+									this.app = app;
+									this.modalEl = { style: {} };
+									this.contentEl = {
+										empty() {},
+										createEl() {
+											return {
+												setText(text) {
+													globalThis.__qpsTestModalState.lastMessage = text;
+													return this;
+												}
+											};
+										}
+									};
+								}
+								open() {
+									globalThis.__qpsTestModalState.openedCount++;
+									globalThis.__qpsTestModalState.buttons = [];
+									globalThis.__qpsTestModalState.extraButtons = [];
+									globalThis.__qpsTestModalState.lastModal = this;
+									this.onOpen();
+									if (globalThis.__qpsTestModalState.autoAction) {
+										const action = globalThis.__qpsTestModalState.autoAction;
+										globalThis.__qpsTestModalState.autoAction = undefined;
+										action(globalThis.__qpsTestModalState);
+									}
+								}
+								close() {
+									this.onClose();
+								}
+							}
+							export class Setting {
+								addButton(cb) {
+									const record = { isCta: false, isWarning: false, focused: false };
+									globalThis.__qpsTestModalState.buttons.push(record);
+									const button = {
+										buttonEl: {
+											focus() {
+												record.focused = true;
+											}
+										},
+										setIcon(icon) { record.icon = icon; return button; },
+										setTooltip(tooltip) { record.tooltip = tooltip; return button; },
+										setCta() { record.isCta = true; return button; },
+										setWarning() { record.isWarning = true; return button; },
+										onClick(fn) { record.click = fn; return button; }
+									};
+									cb(button);
+									return this;
+								}
+								addExtraButton(cb) {
+									const record = { isCta: false, isWarning: false, focused: false };
+									globalThis.__qpsTestModalState.extraButtons.push(record);
+									const button = {
+										setIcon(icon) { record.icon = icon; return button; },
+										setTooltip(tooltip) { record.tooltip = tooltip; return button; },
+										onClick(fn) { record.click = fn; return button; }
+									};
+									cb(button);
+									return this;
+								}
+								setName() { return this; }
+								setDesc() { return this; }
+								addText() { return this; }
+								addToggle() { return this; }
+								addTextArea() { return this; }
+							}
+							export class Menu {}
+							export class ButtonComponent {}
+							export class TextComponent {}
+							export class DropdownComponent {}
+							export class ToggleComponent {}
+							export class Component {}
+							export class Scope {}
+							export const MarkdownRenderer = {};
+							export function setIcon() {}
+							export function setTooltip() {}
+							export function debounce(fn) { return fn; }
+							export function prepareSimpleSearch() { return () => null; }
+							export async function requestUrl(opts) {
+								return globalThis.__qpsTestRequestUrl(typeof opts === 'string' ? { url: opts } : opts);
+							}
+						`,
+						loader: 'js'
+					}));
+				}
+			}
+		]
+	});
+
+	testGlobals.__qpsTestPlatform = { isDesktop: true, isMobile: false };
+	testGlobals.__qpsTestNotices = [];
+	testGlobals.__qpsTestRequestUrl = async () => ({
+		status: 404,
+		headers: {},
+		json: {},
+		text: ''
+	});
+	testGlobals.__qpsTestModalState = {
+		openedCount: 0,
+		lastMessage: '',
+		lastModal: null,
+		buttons: [],
+		extraButtons: []
+	};
+
+	const checkedPaths: string[] = [];
+	testGlobals.window = {
+		require(moduleName: string): unknown {
+			if (moduleName === 'path') return path;
+			if (moduleName === 'fs') {
+				return {
+					existsSync(targetPath: string): boolean {
+						checkedPaths.push(targetPath);
+						return fs.existsSync(targetPath);
+					}
+				};
+			}
+			throw new Error(`Unexpected window.require: ${moduleName}`);
+		}
+	};
+
+	const modalUtils = await import(pathToFileURL(path.join(buildOutDir, 'modal_utils.js')).href);
+	const pluginZip = await import(pathToFileURL(path.join(buildOutDir, 'plugin_zip.js')).href);
+	const secondaryModals = await import(
+		pathToFileURL(path.join(buildOutDir, 'secondary_modals.js')).href
+	);
+	const groups = await import(pathToFileURL(path.join(buildOutDir, 'groups.js')).href);
+
+	// 1. Ordered dev-folder detection and short-circuiting (.git -> package.json -> node_modules)
+	const dirGit = path.join(vaultRoot, 'p-git');
+	fs.mkdirSync(path.join(dirGit, '.git'), { recursive: true });
+	fs.writeFileSync(path.join(dirGit, 'package.json'), '{}');
+	checkedPaths.length = 0;
+	assert.equal(modalUtils.isDevelopmentFolder(dirGit), true);
+	assert.deepEqual(
+		checkedPaths,
+		[path.join(dirGit, '.git')],
+		'should short-circuit immediately on .git'
+	);
+
+	const dirPkg = path.join(vaultRoot, 'p-pkg');
+	fs.mkdirSync(dirPkg, { recursive: true });
+	fs.writeFileSync(path.join(dirPkg, 'package.json'), '{}');
+	checkedPaths.length = 0;
+	assert.equal(modalUtils.isDevelopmentFolder(dirPkg), true);
+	assert.deepEqual(
+		checkedPaths,
+		[path.join(dirPkg, '.git'), path.join(dirPkg, 'package.json')],
+		'should check .git then package.json and short-circuit'
+	);
+
+	const dirNodeModules = path.join(vaultRoot, 'p-nm');
+	fs.mkdirSync(path.join(dirNodeModules, 'node_modules'), { recursive: true });
+	checkedPaths.length = 0;
+	assert.equal(modalUtils.isDevelopmentFolder(dirNodeModules), true);
+	assert.deepEqual(
+		checkedPaths,
+		[
+			path.join(dirNodeModules, '.git'),
+			path.join(dirNodeModules, 'package.json'),
+			path.join(dirNodeModules, 'node_modules')
+		],
+		'should check .git, package.json, then node_modules'
+	);
+
+	const dirNormal = path.join(vaultRoot, 'p-normal');
+	fs.mkdirSync(dirNormal, { recursive: true });
+	fs.writeFileSync(path.join(dirNormal, 'main.js'), '');
+	assert.equal(modalUtils.isDevelopmentFolder(dirNormal), false);
+	assert.equal(modalUtils.isDevelopmentFolder(''), false);
+
+	// 2. Release-ZIP plugins with package.json or node_modules must not false-positive as dev
+	assert.equal(
+		modalUtils.isDevelopmentFolder(dirPkg, { installedViaReleaseZip: true }),
+		false,
+		'ZIP-installed plugin with package.json must not be flagged as dev'
+	);
+	assert.equal(
+		modalUtils.isDevelopmentFolder(dirNodeModules, { installedViaReleaseZip: true }),
+		false,
+		'ZIP-installed plugin with node_modules must not be flagged as dev'
+	);
+	assert.equal(
+		modalUtils.isDevelopmentFolder(dirGit, { installedViaReleaseZip: true }),
+		true,
+		'.git must remain a strong dev marker even for ZIP-installed plugins'
+	);
+
+	// Non-desktop platforms always return false
+	testGlobals.__qpsTestPlatform.isDesktop = false;
+	assert.equal(modalUtils.isDevelopmentFolder(dirGit), false);
+	testGlobals.__qpsTestPlatform.isDesktop = true;
+
+	// Helper to build a realistic vault adapter backed by tmpDir/vault
+	const createAdapter = () => ({
+		getFullPath(relPath: string): string {
+			return path.join(vaultRoot, relPath);
+		},
+		async exists(relPath: string): Promise<boolean> {
+			return fs.existsSync(path.join(vaultRoot, relPath));
+		},
+		async mkdir(relPath: string): Promise<void> {
+			fs.mkdirSync(path.join(vaultRoot, relPath), { recursive: true });
+		},
+		async write(relPath: string, data: string): Promise<void> {
+			const full = path.join(vaultRoot, relPath);
+			fs.mkdirSync(path.dirname(full), { recursive: true });
+			fs.writeFileSync(full, data, 'utf8');
+		},
+		async writeBinary(relPath: string, data: ArrayBuffer): Promise<void> {
+			const full = path.join(vaultRoot, relPath);
+			fs.mkdirSync(path.dirname(full), { recursive: true });
+			fs.writeFileSync(full, Buffer.from(data));
+		},
+		async readBinary(relPath: string): Promise<ArrayBuffer> {
+			const buf = fs.readFileSync(path.join(vaultRoot, relPath));
+			return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
+		},
+		async remove(relPath: string): Promise<void> {
+			fs.rmSync(path.join(vaultRoot, relPath), { force: true });
+		},
+		async rmdir(relPath: string): Promise<void> {
+			fs.rmSync(path.join(vaultRoot, relPath), { recursive: true, force: true });
+		}
+	});
+
+	// 3. Uninstall guard, ZIP-mode cleanup, and destructive confirm dialog
+	const uninstalledIds: string[] = [];
+	const fakeApp = {
+		vault: { adapter: createAdapter() },
+		plugins: {
+			getPluginFolder(): string {
+				return '.obsidian/plugins';
+			},
+			manifests: {
+				'dev-git': {
+					id: 'dev-git',
+					name: 'Dev Git Plugin',
+					dir: 'p-git',
+					author: 'dev',
+					version: '1.0.0',
+					minAppVersion: '1.0.0',
+					description: 'desc'
+				},
+				'dev-pkg': {
+					id: 'dev-pkg',
+					name: 'Dev Pkg Plugin',
+					dir: 'p-pkg',
+					author: 'dev',
+					version: '1.0.0',
+					minAppVersion: '1.0.0',
+					description: 'desc'
+				},
+				'zip-with-nm': {
+					id: 'zip-with-nm',
+					name: 'Zip Plugin With Node Modules',
+					dir: 'p-nm',
+					author: 'author',
+					version: '1.0.0',
+					minAppVersion: '1.0.0',
+					description: 'desc'
+				},
+				'normal-plugin': {
+					id: 'normal-plugin',
+					name: 'Normal Plugin',
+					dir: 'p-normal',
+					author: 'author',
+					version: '1.0.0',
+					minAppVersion: '1.0.0',
+					description: 'desc'
+				}
+			} as Record<string, Record<string, unknown>>,
+			async uninstallPlugin(id: string): Promise<void> {
+				uninstalledIds.push(id);
+			},
+			async installPlugin(): Promise<void> {
+				throw new Error('installPlugin should not have been called');
+			},
+			async loadManifests(): Promise<void> {}
+		}
+	};
+
+	const fakePlugin = {
+		settings: {
+			unofficialPluginRepos: {
+				'dev-git': 'owner/dev-git',
+				'zip-with-nm': 'owner/zip-with-nm'
+			} as Record<string, string>,
+			unofficialPluginZipMode: {
+				'zip-with-nm': true
+			} as Record<string, boolean>,
+			commPlugins: {} as Record<string, unknown>,
+			installed: {} as Record<string, unknown>
+		},
+		isUnloading(): boolean {
+			return false;
+		},
+		async saveSettings(): Promise<void> {},
+		async installedUpdate(): Promise<void> {}
+	};
+
+	// ZIP-installed plugin with node_modules is NOT flagged as dev when settings are provided
+	assert.equal(
+		modalUtils.isInstalledDevelopmentPlugin(fakeApp, 'zip-with-nm', fakePlugin.settings),
+		false
+	);
+
+	// Guard blocks unconfirmed dev plugin uninstall
+	assert.equal(
+		await modalUtils.uninstallPluginAndClearSource({ app: fakeApp, plugin: fakePlugin }, 'dev-git'),
+		false
+	);
+	assert.deepEqual(uninstalledIds, []);
+	assert.equal(fakePlugin.settings.unofficialPluginRepos['dev-git'], 'owner/dev-git');
+
+	// ZIP-installed plugin with node_modules uninstalls normally AND clears both repo & ZIP flag
+	assert.equal(
+		await modalUtils.uninstallPluginAndClearSource(
+			{ app: fakeApp, plugin: fakePlugin },
+			'zip-with-nm'
+		),
+		true
+	);
+	assert.deepEqual(uninstalledIds, ['zip-with-nm']);
+	assert.equal(fakePlugin.settings.unofficialPluginRepos['zip-with-nm'], undefined);
+	assert.equal(
+		fakePlugin.settings.unofficialPluginZipMode['zip-with-nm'],
+		undefined,
+		'uninstallPluginAndClearSource must clear unofficialPluginZipMode flag'
+	);
+
+	// Explicit allowDevelopment proceeds for dev plugin
+	assert.equal(
+		await modalUtils.uninstallPluginAndClearSource(
+			{ app: fakeApp, plugin: fakePlugin },
+			'dev-git',
+			{ allowDevelopment: true }
+		),
+		true
+	);
+	assert.deepEqual(uninstalledIds, ['zip-with-nm', 'dev-git']);
+
+	// confirmDevelopmentPluginUninstall skips modal for normal plugin
+	testGlobals.__qpsTestModalState.openedCount = 0;
+	assert.equal(
+		await secondaryModals.confirmDevelopmentPluginUninstall(
+			fakeApp,
+			[{ id: 'normal-plugin', name: 'Normal Plugin' }],
+			{ settings: fakePlugin.settings }
+		),
+		true
+	);
+	assert.equal(testGlobals.__qpsTestModalState.openedCount, 0);
+
+	// confirmDevelopmentPluginUninstall opens destructive modal with Cancel focused first and Warning on Confirm
+	const escapePromise = secondaryModals.confirmDevelopmentPluginUninstall(
+		fakeApp,
+		[{ id: 'dev-pkg', name: 'Dev Pkg Plugin' }],
+		{ settings: fakePlugin.settings }
+	);
+	assert.equal(testGlobals.__qpsTestModalState.openedCount, 1);
+	assert.equal(testGlobals.__qpsTestModalState.buttons.length, 2);
+	assert.equal(testGlobals.__qpsTestModalState.buttons[0].icon, 'cross');
+	assert.equal(testGlobals.__qpsTestModalState.buttons[0].focused, true);
+	assert.equal(testGlobals.__qpsTestModalState.buttons[0].isWarning, false);
+	assert.equal(testGlobals.__qpsTestModalState.buttons[1].icon, 'checkmark');
+	assert.equal(testGlobals.__qpsTestModalState.buttons[1].isWarning, true);
+	assert.equal(testGlobals.__qpsTestModalState.buttons[1].isCta, false);
+	testGlobals.__qpsTestModalState.lastModal?.close();
+	assert.equal(await escapePromise, false, 'closing modal via Escape must cancel');
+
+	// 4. Group uninstall: cancel skips dev plugins with Notice while still uninstalling others; confirm uninstalls all
+	{
+		const groupUninstalled: string[] = [];
+		let reopenCount = 0;
+		const groupApp = {
+			vault: { adapter: createAdapter() },
+			plugins: {
+				getPluginFolder: () => '.obsidian/plugins',
+				manifests: {
+					'dev-git': { ...fakeApp.plugins.manifests['dev-git'] },
+					'dev-pkg': { ...fakeApp.plugins.manifests['dev-pkg'] },
+					'normal-plugin': { ...fakeApp.plugins.manifests['normal-plugin'] },
+					'failing-missing-meta': {
+						id: 'failing-missing-meta',
+						name: 'Missing Meta',
+						dir: 'p-normal',
+						author: 'a',
+						version: '1.0.0',
+						minAppVersion: '1.0.0',
+						description: 'd'
+					}
+				} as Record<string, Record<string, unknown>>,
+				async uninstallPlugin(id: string): Promise<void> {
+					if (id === 'failing-missing-meta') {
+						throw new Error('simulated uninstall failure');
+					}
+					groupUninstalled.push(id);
+				}
+			}
+		};
+		const groupModal = {
+			modalKind: 'community' as const,
+			app: groupApp,
+			searchInit: false,
+			cancelPendingCommunityWork(): void {},
+			async onOpen(): Promise<void> {
+				reopenCount++;
+			},
+			plugin: {
+				isUnloading: () => false,
+				saveSettings: async () => {},
+				installedUpdate: async () => {},
+				settings: {
+					unofficialPluginRepos: {} as Record<string, string>,
+					unofficialPluginZipMode: {} as Record<string, boolean>,
+					installed: {},
+					commPlugins: {
+						'dev-git': {
+							id: 'dev-git',
+							name: 'Dev Git Plugin',
+							groupCommInfo: { groupIndices: [1] }
+						},
+						'dev-pkg': {
+							id: 'dev-pkg',
+							name: 'Dev Pkg Plugin',
+							groupCommInfo: { groupIndices: [1] }
+						},
+						'normal-plugin': {
+							id: 'normal-plugin',
+							name: 'Normal Plugin',
+							groupCommInfo: { groupIndices: [1] }
+						},
+						// Entry present in group but with missing name (tests commPlugins[id]?.name ?? id fallback)
+						'failing-missing-meta': {
+							id: 'failing-missing-meta',
+							name: undefined,
+							groupCommInfo: { groupIndices: [1] }
+						}
+					}
+				}
+			}
+		};
+
+		// 4a. User cancels dev-plugin confirmation: dev plugins skipped, normal uninstalled, missing-name error safe
+		testGlobals.__qpsTestNotices = [];
+		testGlobals.__qpsTestModalState.openedCount = 0;
+		testGlobals.__qpsTestModalState.autoAction = (state) => {
+			state.buttons[0].click?.(); // Click Cancel
+		};
+		await groups.uninstallAllPluginsInGroup(groupModal, 1);
+		assert.equal(
+			testGlobals.__qpsTestModalState.openedCount,
+			1,
+			'group uninstall must prompt only once for all dev plugins'
+		);
+		assert.match(testGlobals.__qpsTestModalState.lastMessage, /Dev Git Plugin, Dev Pkg Plugin/);
+		assert.deepEqual(
+			groupUninstalled,
+			['normal-plugin'],
+			'canceling must skip dev plugins and still uninstall non-dev plugins'
+		);
+		assert.ok(testGlobals.__qpsTestNotices.includes('Normal Plugin uninstalled'));
+		assert.ok(testGlobals.__qpsTestNotices.includes('2 development plugins skipped.'));
+		assert.ok(
+			testGlobals.__qpsTestNotices.includes(
+				'Failed to uninstall failing-missing-meta: simulated uninstall failure'
+			),
+			'missing commPlugins name must safely fall back to plugin id'
+		);
+		assert.ok(!testGlobals.__qpsTestNotices.some((n) => n.includes('Dev Git Plugin uninstalled')));
+		assert.equal(reopenCount, 1);
+
+		// 4b. User confirms dev-plugin confirmation: all plugins (including dev) uninstalled, no skipped notice
+		groupUninstalled.length = 0;
+		testGlobals.__qpsTestNotices = [];
+		testGlobals.__qpsTestModalState.openedCount = 0;
+		testGlobals.__qpsTestModalState.autoAction = (state) => {
+			state.buttons[1].click?.(); // Click Confirm (Warning)
+		};
+		await groups.uninstallAllPluginsInGroup(groupModal, 1);
+		assert.equal(testGlobals.__qpsTestModalState.openedCount, 1);
+		assert.deepEqual(groupUninstalled, ['dev-git', 'dev-pkg', 'normal-plugin']);
+		assert.ok(!testGlobals.__qpsTestNotices.some((n) => n.includes('skipped')));
+	}
+
+	// 5. Pre-install dev folder refusal, ZIP rollback unit check, and AddGitHubPluginModal rollback flows
+	const unloadedDevDir = path.join(vaultRoot, '.obsidian/plugins/unloaded-dev');
+	fs.mkdirSync(path.join(unloadedDevDir, '.git'), { recursive: true });
+	const unloadedDevManifest = {
+		id: 'unloaded-dev',
+		name: 'Unloaded Dev',
+		author: 'dev',
+		version: '1.0.0',
+		minAppVersion: '1.0.0',
+		description: 'desc'
+	};
+	await assert.rejects(
+		() =>
+			modalUtils.installPluginFromRepository(
+				{ app: fakeApp, plugin: fakePlugin },
+				'owner/unloaded-dev',
+				unloadedDevManifest,
+				'community'
+			),
+		/local development folder already exists on disk/
+	);
+
+	// Helper to create a valid plugin release ZIP containing package.json & node_modules
+	const createZipBuffer = (manifestObj: Record<string, unknown>): ArrayBuffer => {
+		const zipped = zipSync({
+			'manifest.json': strToU8(JSON.stringify(manifestObj)),
+			'main.js': strToU8('module.exports = {};'),
+			'package.json': strToU8('{"name":"bundled-zip-plugin"}'),
+			'node_modules/helper/index.js': strToU8('module.exports = 1;')
+		});
+		return zipped.buffer.slice(zipped.byteOffset, zipped.byteOffset + zipped.byteLength);
+	};
+
+	const setupGitHubMocks = (repo: string, manifestObj: Record<string, unknown>): void => {
+		const zipBuf = createZipBuffer(manifestObj);
+		const tag = String(manifestObj.version);
+		const downloadUrl = `https://github.com/${repo}/releases/download/${tag}/plugin.zip`;
+		testGlobals.__qpsTestRequestUrl = async ({ url }) => {
+			if (url === `https://raw.githubusercontent.com/${repo}/HEAD/manifest.json`) {
+				return { status: 200, json: manifestObj };
+			}
+			if (url === `https://api.github.com/repos/${repo}/releases/latest`) {
+				return {
+					status: 200,
+					json: {
+						tag_name: tag,
+						draft: false,
+						prerelease: false,
+						assets: [
+							{ name: 'plugin.zip', browser_download_url: downloadUrl, size: zipBuf.byteLength }
+						]
+					}
+				};
+			}
+			if (url === `https://raw.githubusercontent.com/${repo}/${encodeURIComponent(tag)}/manifest.json`) {
+				return { status: 200, json: manifestObj };
+			}
+			if (url === downloadUrl) {
+				return { status: 200, arrayBuffer: zipBuf };
+			}
+			return { status: 404, json: {} };
+		};
+	};
+
+	// 5a. AddGitHubPluginModal refuses to link repo/ZIP for an already-installed dev plugin
+	{
+		const modalPlugin = {
+			settings: {
+				unofficialPluginRepos: {} as Record<string, string>,
+				unofficialPluginZipMode: {} as Record<string, boolean>,
+				commPlugins: {} as Record<string, unknown>,
+				installed: {} as Record<string, unknown>
+			},
+			saveSettings: async () => {},
+			installedUpdate: async () => {}
+		};
+		const devManifest = fakeApp.plugins.manifests['dev-git'];
+		setupGitHubMocks('owner/dev-git', devManifest);
+		testGlobals.__qpsTestNotices = [];
+		const addModal = new secondaryModals.AddGitHubPluginModal(fakeApp, modalPlugin);
+		await addModal.installFromRepository('owner/dev-git', '', '', true);
+		assert.equal(modalPlugin.settings.unofficialPluginRepos['dev-git'], undefined);
+		assert.equal(modalPlugin.settings.unofficialPluginZipMode['dev-git'], undefined);
+		assert.ok(
+			testGlobals.__qpsTestNotices.some((n) =>
+				n.includes('is a local development plugin; GitHub repository and release ZIP settings were not saved')
+			)
+		);
+	}
+
+	// 5b. AddGitHubPluginModal fresh ZIP failure BEFORE manifest is loaded cleans up extracted folder (even with package.json/node_modules)
+	{
+		const manifestObj = {
+			id: 'zip-fail-before-load',
+			name: 'Zip Fail Before Load',
+			author: 'a',
+			version: '1.0.0',
+			minAppVersion: '1.0.0',
+			description: 'desc'
+		};
+		setupGitHubMocks('owner/zip-fail-before-load', manifestObj);
+		const modalApp = {
+			vault: { adapter: createAdapter() },
+			plugins: {
+				getPluginFolder: () => '.obsidian/plugins',
+				manifests: {} as Record<string, Record<string, unknown>>,
+				async loadManifests(): Promise<void> {
+					throw new Error('loadManifests failed');
+				},
+				async uninstallPlugin(): Promise<void> {
+					throw new Error('uninstallPlugin should not be called when manifest was not loaded');
+				}
+			}
+		};
+		const modalPlugin = {
+			settings: {
+				unofficialPluginRepos: {} as Record<string, string>,
+				unofficialPluginZipMode: {} as Record<string, boolean>,
+				commPlugins: {} as Record<string, unknown>,
+				installed: {} as Record<string, unknown>
+			},
+			saveSettings: async () => {},
+			installedUpdate: async () => {}
+		};
+		const addModal = new secondaryModals.AddGitHubPluginModal(modalApp, modalPlugin);
+		await addModal.installFromRepository('owner/zip-fail-before-load', '', '', true);
+		const targetDir = path.join(vaultRoot, '.obsidian/plugins/zip-fail-before-load');
+		assert.equal(
+			fs.existsSync(targetDir),
+			false,
+			'freshly extracted ZIP folder containing package.json/node_modules must be removed on failure'
+		);
+		assert.equal(modalPlugin.settings.unofficialPluginRepos['zip-fail-before-load'], undefined);
+		assert.equal(modalPlugin.settings.unofficialPluginZipMode['zip-fail-before-load'], undefined);
+	}
+
+	// 5c. AddGitHubPluginModal fresh ZIP failure AFTER manifest is loaded rolls back via uninstallPluginAndClearSource(allowDevelopment: true)
+	{
+		const manifestObj = {
+			id: 'zip-fail-after-load',
+			name: 'Zip Fail After Load',
+			author: 'a',
+			version: '1.0.0',
+			minAppVersion: '1.0.0',
+			description: 'desc'
+		};
+		setupGitHubMocks('owner/zip-fail-after-load', manifestObj);
+		const rolledBackIds: string[] = [];
+		const targetRel = '.obsidian/plugins/zip-fail-after-load';
+		const modalApp = {
+			vault: { adapter: createAdapter() },
+			plugins: {
+				getPluginFolder: () => '.obsidian/plugins',
+				manifests: {} as Record<string, Record<string, unknown>>,
+				async loadManifests(): Promise<void> {
+					this.manifests['zip-fail-after-load'] = { ...manifestObj, dir: targetRel };
+					throw new Error('post-load failure');
+				},
+				async uninstallPlugin(id: string): Promise<void> {
+					rolledBackIds.push(id);
+					delete this.manifests[id];
+					fs.rmSync(path.join(vaultRoot, targetRel), { recursive: true, force: true });
+				}
+			}
+		};
+		const modalPlugin = {
+			settings: {
+				unofficialPluginRepos: {} as Record<string, string>,
+				unofficialPluginZipMode: {} as Record<string, boolean>,
+				commPlugins: {} as Record<string, unknown>,
+				installed: {} as Record<string, unknown>
+			},
+			saveSettings: async () => {},
+			installedUpdate: async () => {}
+		};
+		const addModal = new secondaryModals.AddGitHubPluginModal(modalApp, modalPlugin);
+		await addModal.installFromRepository('owner/zip-fail-after-load', '', '', true);
+		assert.deepEqual(rolledBackIds, ['zip-fail-after-load']);
+		assert.equal(fs.existsSync(path.join(vaultRoot, targetRel)), false);
+		assert.equal(modalPlugin.settings.unofficialPluginRepos['zip-fail-after-load'], undefined);
+		assert.equal(modalPlugin.settings.unofficialPluginZipMode['zip-fail-after-load'], undefined);
+	}
+
+	// 5d. AddGitHubPluginModal ZIP failure with a PRE-EXISTING folder never deletes or uninstalls it
+	{
+		const manifestObj = {
+			id: 'zip-fail-preexisting',
+			name: 'Zip Fail Preexisting',
+			author: 'a',
+			version: '1.0.0',
+			minAppVersion: '1.0.0',
+			description: 'desc'
+		};
+		const targetRel = '.obsidian/plugins/zip-fail-preexisting';
+		const targetFull = path.join(vaultRoot, targetRel);
+		fs.mkdirSync(targetFull, { recursive: true });
+		fs.writeFileSync(path.join(targetFull, 'custom-user-file.txt'), 'keep me');
+		setupGitHubMocks('owner/zip-fail-preexisting', manifestObj);
+		let uninstallCalled = false;
+		const modalApp = {
+			vault: { adapter: createAdapter() },
+			plugins: {
+				getPluginFolder: () => '.obsidian/plugins',
+				manifests: {} as Record<string, Record<string, unknown>>,
+				async loadManifests(): Promise<void> {
+					this.manifests['zip-fail-preexisting'] = { ...manifestObj, dir: targetRel };
+					throw new Error('loadManifests failed on pre-existing folder');
+				},
+				async uninstallPlugin(): Promise<void> {
+					uninstallCalled = true;
+				}
+			}
+		};
+		const modalPlugin = {
+			settings: {
+				unofficialPluginRepos: {} as Record<string, string>,
+				unofficialPluginZipMode: {} as Record<string, boolean>,
+				commPlugins: {} as Record<string, unknown>,
+				installed: {} as Record<string, unknown>
+			},
+			saveSettings: async () => {},
+			installedUpdate: async () => {}
+		};
+		const addModal = new secondaryModals.AddGitHubPluginModal(modalApp, modalPlugin);
+		await addModal.installFromRepository('owner/zip-fail-preexisting', '', '', true);
+		assert.equal(uninstallCalled, false, 'pre-existing folder must never be uninstalled on rollback');
+		assert.equal(
+			fs.existsSync(path.join(targetFull, 'custom-user-file.txt')),
+			true,
+			'pre-existing folder and user files must remain intact on rollback'
+		);
+	}
+
+	// Direct removePluginFolderAfterFailedZipInstall guard check
+	const preExistingDir = path.join(vaultRoot, '.obsidian/plugins/pre-existing');
+	fs.mkdirSync(preExistingDir, { recursive: true });
+	const preExistingManifest = {
+		id: 'pre-existing',
+		name: 'Pre Existing',
+		author: 'a',
+		version: '1.0.0',
+		minAppVersion: '1.0.0',
+		description: 'desc'
+	};
+	await pluginZip.removePluginFolderAfterFailedZipInstall(fakeApp, preExistingManifest, true);
+	assert.equal(fs.existsSync(preExistingDir), true);
+
+	// 6. Dev plugin with matching official repo is still never classified as official
+	assert.equal(
+		modalUtils.isOfficialCommunityPlugin(
+			fakeApp,
+			fakeApp.plugins.manifests['dev-git'],
+			{ id: 'dev-git', repo: 'owner/dev-git' },
+			'owner/dev-git',
+			fakePlugin.settings
+		),
+		false
+	);
+
+	console.log('Development plugin protection tests passed.');
+} finally {
+	fs.rmSync(tmpDir, { recursive: true, force: true });
+}

@@ -2,7 +2,7 @@ import type Plugin from './main.ts';
 import type { QPSModal } from './main_modal.ts';
 import type { App, PluginManifest } from 'obsidian';
 import type { HotkeysSettingTab } from 'obsidian-typings';
-import { Notice, Platform } from 'obsidian';
+import { normalizePath, Notice, Platform } from 'obsidian';
 import type { CPModal } from './community-plugins_modal.ts';
 import { getHkeyCondition } from './modal_components.ts';
 import { Filters } from './types/variables.ts';
@@ -472,22 +472,105 @@ interface InstalledPluginRepositoryInfo {
 	isDevelopment: boolean;
 }
 
-/** Detects local development plugin folders on desktop (contains package.json or .git). */
+const STRONG_DEVELOPMENT_FOLDER_MARKERS = ['.git'] as const;
+const PACKAGE_DEVELOPMENT_FOLDER_MARKERS = [
+	'package.json',
+	'node_modules'
+] as const;
+const DEVELOPMENT_FOLDER_MARKERS = [
+	...STRONG_DEVELOPMENT_FOLDER_MARKERS,
+	...PACKAGE_DEVELOPMENT_FOLDER_MARKERS
+] as const;
+
+export interface DevelopmentFolderOptions {
+	installedViaReleaseZip?: boolean;
+}
+
+/**
+ * Detects local development plugin folders on desktop by checking markers in priority order.
+ * For plugins installed by QPS via release ZIP, only strong VCS markers (.git) trigger detection
+ * so bundled package.json or node_modules files do not cause false positives.
+ */
+export function isDevelopmentFolder(
+	fullPath: string,
+	options: DevelopmentFolderOptions = {}
+): boolean {
+	if (!Platform.isDesktop || !fullPath) return false;
+	const markers = options.installedViaReleaseZip
+		? STRONG_DEVELOPMENT_FOLDER_MARKERS
+		: DEVELOPMENT_FOLDER_MARKERS;
+	try {
+		const fs = window.require('fs');
+		const path = window.require('path');
+		return markers.some((marker) =>
+			fs.existsSync(path.join(fullPath, marker))
+		);
+	} catch {
+		return false;
+	}
+}
+
+export type ZipModeSettings = Pick<QPSSettings, 'unofficialPluginZipMode'>;
+
+/** Detects local development plugin folders on desktop (contains .git, package.json, or node_modules). */
 export function isDevelopmentPlugin(
 	app: App,
-	pluginItem: PluginManifest
+	pluginItem: PluginManifest,
+	settings: ZipModeSettings
 ): boolean {
 	if (!Platform.isDesktop || !pluginItem.dir) return false;
 	try {
 		const pluginPath = app.vault.adapter.getFullPath(pluginItem.dir);
 		if (!pluginPath) return false;
 
-		const fs = window.require('fs');
-		const path = window.require('path');
-		return (
-			fs.existsSync(path.join(pluginPath, 'package.json')) ||
-			fs.existsSync(path.join(pluginPath, '.git'))
-		);
+		const installedViaReleaseZip =
+			settings.unofficialPluginZipMode?.[pluginItem.id] === true;
+		return isDevelopmentFolder(pluginPath, { installedViaReleaseZip });
+	} catch {
+		return false;
+	}
+}
+
+/** Returns the validated vault-relative folder path for a plugin ID. */
+export function getPluginFolderPath(app: App, pluginId: string): string | null {
+	if (!isValidPluginId(pluginId)) return null;
+	const manifestDir = app.plugins.manifests[pluginId]?.dir;
+	const pluginFolder = normalizePath(
+		manifestDir ?? `${app.plugins.getPluginFolder()}/${pluginId}`
+	);
+	if (
+		!pluginFolder ||
+		pluginFolder === '.' ||
+		pluginFolder.startsWith('/') ||
+		pluginFolder.split('/').includes('..')
+	) {
+		return null;
+	}
+	return pluginFolder;
+}
+
+/** Checks whether an installed plugin is a local development plugin. */
+export function isInstalledDevelopmentPlugin(
+	app: App,
+	pluginId: string,
+	settings: ZipModeSettings
+): boolean {
+	const manifest = app.plugins.manifests[pluginId];
+	return manifest ? isDevelopmentPlugin(app, manifest, settings) : false;
+}
+
+/** Checks whether the target plugin folder on disk is a local development folder, even if unloaded. */
+export function isDevelopmentPluginFolderOnDisk(
+	app: App,
+	pluginId: string
+): boolean {
+	if (!Platform.isDesktop) return false;
+	const pluginFolder = getPluginFolderPath(app, pluginId);
+	if (!pluginFolder) return false;
+	try {
+		const fullPath = app.vault.adapter.getFullPath(pluginFolder);
+		if (!fullPath) return false;
+		return isDevelopmentFolder(fullPath);
 	} catch {
 		return false;
 	}
@@ -497,15 +580,17 @@ export function isDevelopmentPlugin(
 function getInstalledPluginRepositoryInfo(
 	app: App,
 	pluginItem: PluginManifest,
-	configuredRepository?: string
+	configuredRepository: string | undefined,
+	settings: ZipModeSettings
 ): InstalledPluginRepositoryInfo {
+	const isDevelopment = isDevelopmentPlugin(app, pluginItem, settings);
 	if (configuredRepository?.trim()) {
 		const repository = normalizeGitHubRepository(configuredRepository);
-		return { repository, isDevelopment: repository === null };
+		return { repository, isDevelopment: isDevelopment || repository === null };
 	}
 	return {
 		repository: null,
-		isDevelopment: isDevelopmentPlugin(app, pluginItem)
+		isDevelopment
 	};
 }
 
@@ -514,7 +599,8 @@ export function isOfficialCommunityPlugin(
 	app: App,
 	pluginItem: PluginManifest | undefined,
 	communityPlugin: PluginCommInfo,
-	configuredRepository?: string
+	configuredRepository: string | undefined,
+	settings: ZipModeSettings
 ): boolean {
 	if (!pluginItem || pluginItem.id !== communityPlugin.id) return false;
 	const officialRepository = normalizeGitHubRepository(communityPlugin.repo);
@@ -523,12 +609,13 @@ export function isOfficialCommunityPlugin(
 	const installedSource = getInstalledPluginRepositoryInfo(
 		app,
 		pluginItem,
-		configuredRepository
+		configuredRepository,
+		settings
 	);
+	if (installedSource.isDevelopment) return false;
 	if (installedSource.repository) {
 		return installedSource.repository === officialRepository;
 	}
-	if (installedSource.isDevelopment) return false;
 
 	// Obsidian's community installer stores only the manifest, not its repository URL.
 	// In that case an exact catalog ID is the only source identity the API exposes.
@@ -557,7 +644,8 @@ export function isUnofficialPlugin(
 		app,
 		installedManifest,
 		officialPlugin,
-		settings.unofficialPluginRepos[pluginItem.id]
+		settings.unofficialPluginRepos[pluginItem.id],
+		settings
 	);
 }
 
@@ -615,6 +703,11 @@ export async function installPluginFromRepository(
 
 	return withPluginOperation(manifest.id, async () => {
 		if (context.app.plugins.manifests[manifest.id]) return false;
+		if (isDevelopmentPluginFolderOnDisk(context.app, manifest.id)) {
+			throw new Error(
+				`A local development folder already exists on disk for ${manifest.id}.`
+			);
+		}
 
 		const repositories = context.plugin.settings.unofficialPluginRepos;
 		const zipModes = (context.plugin.settings.unofficialPluginZipMode ??= {});
@@ -674,12 +767,23 @@ export async function installPluginFromRepository(
 	});
 }
 
+interface PluginUninstallOptions {
+	allowDevelopment?: boolean;
+}
+
 /** Uninstalls a plugin and clears its saved source before another operation can run. */
 export async function uninstallPluginAndClearSource(
 	context: PluginOperationContext,
-	pluginId: string
-): Promise<void> {
-	await withPluginOperation(pluginId, async () => {
+	pluginId: string,
+	options: PluginUninstallOptions = {}
+): Promise<boolean> {
+	return withPluginOperation(pluginId, async () => {
+		if (
+			!options.allowDevelopment &&
+			isInstalledDevelopmentPlugin(context.app, pluginId, context.plugin.settings)
+		) {
+			return false;
+		}
 		if (context.app.plugins.manifests[pluginId]) {
 			await context.app.plugins.uninstallPlugin(pluginId);
 		}
@@ -699,6 +803,7 @@ export async function uninstallPluginAndClearSource(
 				);
 			}
 		}
+		return true;
 	});
 }
 

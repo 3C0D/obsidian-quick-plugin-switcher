@@ -6,7 +6,8 @@ import {
 	PluginCommandAddedModal,
 	PluginCommandsModal,
 	ReadMeModal,
-	confirm
+	confirm,
+	confirmDevelopmentPluginUninstall
 } from './secondary_modals.ts';
 import type { App, SearchComponent, MenuItem } from 'obsidian';
 import {
@@ -434,7 +435,7 @@ export const checkbox = (
 };
 
 /**
- * Scans official installed plugins for available updates, skipping dev plugins (those with package.json or .git).
+ * Scans official installed plugins for available updates, skipping dev plugins (those with .git, package.json, or node_modules).
  * Sets toUpdate flag on official plugins that have a newer version available.
  */
 async function searchUpdates(modal: QPSModal): Promise<void> {
@@ -455,7 +456,7 @@ async function searchUpdates(modal: QPSModal): Promise<void> {
 	let rateLimitReset: number | undefined;
 	let pluginsAttempted = 0;
 	for (const item of installedPlugins) {
-		if (isDevelopmentPlugin(modal.app, item)) continue;
+		if (isDevelopmentPlugin(modal.app, item, settings)) continue;
 
 		pluginsAttempted++;
 		const manifestResult = await getManifestResult(modal, item.id);
@@ -535,7 +536,7 @@ async function updateUnofficialPlugin(
 				new Notice(`${pluginItem.id} is no longer installed.`, 3500);
 				return;
 			}
-			if (isDevelopmentPlugin(app, pluginItem)) {
+			if (isDevelopmentPlugin(app, pluginItem, oldPlugin.settings)) {
 				if (reportIfNotUpdated) {
 					new Notice(`Development plugin ${pluginItem.id} was not updated.`, 3500);
 				}
@@ -750,7 +751,7 @@ async function searchUnofficialPluginUpdates(modal: QPSModal): Promise<void> {
 	);
 	unofficialPlugins.forEach((item) => (item.toUpdate = false));
 	const pluginsToCheck = unofficialPlugins.filter(
-		(item) => !isDevelopmentPlugin(modal.app, item)
+		(item) => !isDevelopmentPlugin(modal.app, item, settings)
 	);
 
 	if (pluginsToCheck.length === 0) {
@@ -1893,7 +1894,16 @@ export function contextMenuCPM(
 			.setWarning(true)
 			.onClick(async () => {
 				try {
-					await uninstallPluginAndClearSource(modal, id);
+					const confirmed = await confirmDevelopmentPluginUninstall(
+						modal.app,
+						[{ id, name: matchingItem.name }],
+						{ settings: modal.plugin.settings }
+					);
+					if (!confirmed) return;
+					const uninstalled = await uninstallPluginAndClearSource(modal, id, {
+						allowDevelopment: true
+					});
+					if (!uninstalled) return;
 					new Notice(`${matchingItem.name} uninstalled`, 2500);
 					await reOpenModal(modal, false, false);
 				} catch (error: unknown) {
@@ -2053,7 +2063,7 @@ async function contextMenuQPS(
 			);
 		}
 
-		const isDevPlugin = isDevelopmentPlugin(modal.app, matchingItem);
+		const isDevPlugin = isDevelopmentPlugin(modal.app, matchingItem, plugin.settings);
 		const catalogLoaded = isCommunityPluginCatalogLoaded(plugin.settings);
 		const isUnofficial =
 			catalogLoaded && isUnofficialPlugin(modal.app, matchingItem, plugin.settings);
@@ -2204,7 +2214,18 @@ async function contextMenuQPS(
 				.setWarning(true)
 				.onClick(async () => {
 					try {
-						await uninstallPluginAndClearSource(modal, matchingItem.id);
+						const confirmed = await confirmDevelopmentPluginUninstall(
+							modal.app,
+							[{ id: matchingItem.id, name: matchingItem.name }],
+							{ settings: plugin.settings }
+						);
+						if (!confirmed) return;
+						const uninstalled = await uninstallPluginAndClearSource(
+							modal,
+							matchingItem.id,
+							{ allowDevelopment: true }
+						);
+						if (!uninstalled) return;
 						new Notice(`${matchingItem.name} uninstalled`, 2500);
 						await reOpenModal(modal);
 					} catch (error: unknown) {
@@ -2242,7 +2263,10 @@ export async function updatePlugin(
 		if (currentItem) currentItem.toUpdate = false;
 		matchingItem.toUpdate = false;
 		try {
-			if (isDevelopmentPlugin(app, matchingItem)) return;
+			if (isDevelopmentPlugin(app, matchingItem, oldPlugin.settings)) {
+				new Notice(`Development plugin ${id} was not updated.`, 3500);
+				return;
+			}
 
 			const repo = oldPlugin.settings.unofficialPluginRepos[id] || commPlugins[id]?.repo;
 			if (!repo) {
