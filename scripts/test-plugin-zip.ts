@@ -409,6 +409,56 @@ try {
 		assert.equal(fs.existsSync(pluginRoot), false, 'the partial folder is removed');
 	}
 
+	// 9. A failed update restores EVERY overwritten file and removes the files the archive created
+	{
+		resetInstalledPlugin();
+		const app = createApp(pluginDir);
+		const zip = createZip({
+			'manifest.json': strToU8(JSON.stringify(manifest)),
+			'styles.css': strToU8('/* 2.0.0 */'),
+			'assets/logo.png': strToU8('new-logo'),
+			'assets/theme.css': strToU8('/* created by the archive */'),
+			// Written last, so the failure happens after the resources above were replaced.
+			'main.js': strToU8('module.exports = "2.0.0";')
+		});
+		const prepared = pluginZip.preparePluginReleaseArchive(zip, manifest);
+		assert.deepEqual(
+			prepared.map((file: { relativePath: string }) => file.relativePath),
+			['styles.css', 'assets/logo.png', 'assets/theme.css', 'main.js'],
+			'the archive order puts main.js last'
+		);
+		adapterState.failOnWrite = (relPath: string) => relPath.endsWith('main.js');
+
+		await assert.rejects(
+			() => pluginZip.extractPluginReleaseArchive(app, manifest, prepared),
+			/simulated write failure/,
+			'the failure is reported'
+		);
+		adapterState.failOnWrite = undefined;
+
+		assert.equal(
+			readPluginFile('assets/logo.png'),
+			'old-logo',
+			'the overwritten resource is restored, not only main.js/manifest.json/styles.css'
+		);
+		assert.equal(
+			pluginFileExists('assets/theme.css'),
+			false,
+			'the file created by the archive is removed'
+		);
+		assert.equal(readPluginFile('styles.css'), '/* 1.0.0 */', 'styles.css is restored');
+		assert.equal(
+			readPluginFile('main.js'),
+			'module.exports = "1.0.0";',
+			'main.js keeps its previous content'
+		);
+		assert.equal(
+			JSON.parse(readPluginFile('manifest.json')).version,
+			'1.0.0',
+			'manifest.json is restored'
+		);
+	}
+
 	console.log('Release ZIP tests passed.');
 } finally {
 	console.warn = originalWarn;
