@@ -109,6 +109,10 @@ Click the **rocket icon** to manage updates separately for official community ca
 - For already-installed unofficial plugins without a saved GitHub repository, QPS automatically tries to discover and verify the repository from the plugin's `manifest.json` (`authorUrl` / `author`, confirming an exact `manifest.id` match). You can also configure or override a repository manually via **`Set GitHub repository`** in the plugin's context menu.
 - Development plugins (detected locally on desktop) are skipped during update checks.
 
+Pending updates use distinct border colors depending on plugin provenance—a **gold double border** for official catalog plugins and an **orange double border** for unofficial/GitHub plugins:
+
+![Pending official plugin updates highlighted with a gold double border](img/official_update_pending.png)
+
 ![Pending unofficial plugin update highlighted with an orange double border](img/unofficial_update_pending.png)
 
 ### Filters
