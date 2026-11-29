@@ -22,6 +22,7 @@ import {
 	pressDelay,
 	getInstalled,
 	getOfficialCommunityPluginIds,
+	isDevelopmentFolder,
 	isOfficialCommunityPlugin,
 	isPluginManifest,
 	reOpenModal,
@@ -1741,12 +1742,11 @@ export async function installPluginFromOtherVault(
 
 			for (const pluginFolder of pluginFolders) {
 				const pluginFolderPath = path.join(pluginsPath, pluginFolder);
-				const packageJsonPath = path.join(pluginFolderPath, 'package.json');
 				const manifestJsonPath = path.join(pluginFolderPath, 'manifest.json');
 				const mainJsPath = path.join(pluginFolderPath, 'main.js');
 
-				if (fs.existsSync(packageJsonPath)) {
-					// Le plugin a un package.json (dev plugin)
+				if (isDevelopmentFolder(pluginFolderPath)) {
+					// Skip local development plugins (.git, package.json, or node_modules)
 					continue;
 				}
 
