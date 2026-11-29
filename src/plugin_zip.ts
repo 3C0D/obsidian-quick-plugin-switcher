@@ -1,6 +1,5 @@
 import { unzipSync } from 'fflate';
-import { normalizePath, Platform, type App, type PluginManifest } from 'obsidian';
-import { isDevelopmentFolder } from './modal_utils.ts';
+import { normalizePath, type App, type PluginManifest } from 'obsidian';
 
 export const MAX_RELEASE_ZIP_SIZE = 100 * 1024 * 1024;
 const MAX_UNCOMPRESSED_SIZE = 256 * 1024 * 1024;
@@ -308,7 +307,7 @@ export async function extractPluginReleaseArchive(
 	}
 }
 
-/** Removes the folder created by a failed ZIP-only fresh install, never touching pre-existing or dev folders. */
+/** Removes the folder created by a failed ZIP-only fresh install, never touching a pre-existing folder. */
 export async function removePluginFolderAfterFailedZipInstall(
 	app: App,
 	manifest: PluginManifest,
@@ -317,14 +316,5 @@ export async function removePluginFolderAfterFailedZipInstall(
 	if (folderExistedBeforeInstall) return;
 	const adapter = app.vault.adapter;
 	const pluginFolder = getPluginFolder(app, manifest);
-	if (!(await adapter.exists(pluginFolder))) return;
-	if (Platform.isDesktop) {
-		try {
-			const fullPath = adapter.getFullPath(pluginFolder);
-			if (fullPath && isDevelopmentFolder(fullPath)) return;
-		} catch {
-			return;
-		}
-	}
-	await adapter.rmdir(pluginFolder, true);
+	if (await adapter.exists(pluginFolder)) await adapter.rmdir(pluginFolder, true);
 }

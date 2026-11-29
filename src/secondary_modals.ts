@@ -550,13 +550,11 @@ export class AddGitHubPluginModal extends Modal {
 			if (useReleaseZip) {
 				try {
 					if (this.app.plugins.manifests[manifest.id]) {
-						if (
-							!pluginFolderExistedBeforeInstall &&
-							!isInstalledDevelopmentPlugin(this.app, manifest.id)
-						) {
+						if (!pluginFolderExistedBeforeInstall) {
 							await uninstallPluginAndClearSource(
 								{ app: this.app, plugin: this.plugin },
-								manifest.id
+								manifest.id,
+								{ allowDevelopment: true }
 							);
 						}
 					} else {
