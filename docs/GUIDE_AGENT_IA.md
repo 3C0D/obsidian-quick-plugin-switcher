@@ -57,7 +57,7 @@
 
 1. Repérer les appels et comportements existants avant de modifier une fonction partagée ; conserver les commentaires existants. Les nouveaux commentaires et le code restent en anglais.
 2. Exécuter `yarn build`, `yarn lint`, `git diff --check` et les quatre suites de tests : `yarn test:plugin-batch`, `yarn test:plugin-zip`, `yarn test:dev-plugin`, `yarn test:catalog`.
-3. Il n'y a pas de script `test` global ni d'intégration continue sur les pull requests (le workflow de release ne fait que construire sur un tag) : lancer les suites à la main et ne pas annoncer de couverture qui n'existe pas. Le contenu de chaque suite est décrit dans [Tests](TESTS.md).
+3. Il n'y a pas de script `test` global. Une intégration continue (`.github/workflows/ci.yml`) exécute `yarn build`, `yarn lint` et les quatre suites sur chaque pull request et sur chaque push vers `master` ; lancer quand même les suites concernées avant de pousser, pour ne pas laisser une PR rouge. Le contenu de chaque suite est décrit dans [Tests](TESTS.md).
 4. Pour une logique de plateforme, vérifier au minimum les parcours desktop et mobile dans Obsidian ou un environnement mobile fiable. Tester les menus tactiles, pas seulement les raccourcis.
 5. Pour une modification d’installation/mise à jour, tester une source réelle, les refus/erreurs réseau et le rollback avant d’affirmer que le parcours est validé.
 

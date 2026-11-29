@@ -14,6 +14,8 @@ yarn test:catalog
 yarn check:plugin-ids
 ```
 
+À chaque pull request, GitHub Actions exécute aussi `yarn build`, `yarn lint` et les quatre suites (`.github/workflows/ci.yml`). `yarn check:plugin-ids` en est exclu : il a besoin du réseau.
+
 ## Ce que teste chaque script
 
 ### `test-plugin-batch.ts` — `yarn test:plugin-batch`
