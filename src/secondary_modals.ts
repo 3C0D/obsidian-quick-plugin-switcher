@@ -425,7 +425,15 @@ export class AddGitHubPluginModal extends Modal {
 		}
 
 		// If the plugin is already installed, link its unofficial GitHub repository for updates.
-		if (this.app.plugins.manifests[branchManifest.id]) {
+		const installedManifest = this.app.plugins.manifests[branchManifest.id];
+		if (installedManifest) {
+			if (isInstalledDevelopmentPlugin(this.app, branchManifest.id)) {
+				new Notice(
+					`${branchManifest.name} is a local development plugin; GitHub repository and release ZIP settings were not saved.`,
+					5000
+				);
+				return;
+			}
 			const officialRepo = this.plugin.settings.commPlugins[branchManifest.id]?.repo;
 			const normalizedOfficialRepo = officialRepo
 				? normalizeGitHubRepository(officialRepo)

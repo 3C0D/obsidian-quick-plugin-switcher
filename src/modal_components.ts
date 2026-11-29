@@ -435,7 +435,7 @@ export const checkbox = (
 };
 
 /**
- * Scans official installed plugins for available updates, skipping dev plugins (those with package.json or .git).
+ * Scans official installed plugins for available updates, skipping dev plugins (those with .git, package.json, or node_modules).
  * Sets toUpdate flag on official plugins that have a newer version available.
  */
 async function searchUpdates(modal: QPSModal): Promise<void> {
@@ -2261,7 +2261,10 @@ export async function updatePlugin(
 		if (currentItem) currentItem.toUpdate = false;
 		matchingItem.toUpdate = false;
 		try {
-			if (isDevelopmentPlugin(app, matchingItem)) return;
+			if (isDevelopmentPlugin(app, matchingItem)) {
+				new Notice(`Development plugin ${id} was not updated.`, 3500);
+				return;
+			}
 
 			const repo = oldPlugin.settings.unofficialPluginRepos[id] || commPlugins[id]?.repo;
 			if (!repo) {

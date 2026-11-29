@@ -555,13 +555,14 @@ function getInstalledPluginRepositoryInfo(
 	pluginItem: PluginManifest,
 	configuredRepository?: string
 ): InstalledPluginRepositoryInfo {
+	const isDevelopment = isDevelopmentPlugin(app, pluginItem);
 	if (configuredRepository?.trim()) {
 		const repository = normalizeGitHubRepository(configuredRepository);
-		return { repository, isDevelopment: repository === null };
+		return { repository, isDevelopment: isDevelopment || repository === null };
 	}
 	return {
 		repository: null,
-		isDevelopment: isDevelopmentPlugin(app, pluginItem)
+		isDevelopment
 	};
 }
 
@@ -581,10 +582,10 @@ export function isOfficialCommunityPlugin(
 		pluginItem,
 		configuredRepository
 	);
+	if (installedSource.isDevelopment) return false;
 	if (installedSource.repository) {
 		return installedSource.repository === officialRepository;
 	}
-	if (installedSource.isDevelopment) return false;
 
 	// Obsidian's community installer stores only the manifest, not its repository URL.
 	// In that case an exact catalog ID is the only source identity the API exposes.
