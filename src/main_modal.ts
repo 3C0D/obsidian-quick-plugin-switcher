@@ -147,6 +147,7 @@ export class QPSModal extends Modal {
 	}
 
 	async onOpen(): Promise<void> {
+		this.plugin.trackModal(this);
 		this.removeListeners();
 		const { plugin, contentEl } = this;
 		const { settings } = plugin;
@@ -470,6 +471,7 @@ export class QPSModal extends Modal {
 	};
 
 	onClose(): void {
+		this.plugin.untrackModal(this);
 		const { contentEl } = this;
 		contentEl.empty();
 		this.removeListeners();

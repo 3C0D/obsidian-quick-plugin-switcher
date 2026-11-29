@@ -722,16 +722,34 @@ export function isInstalled(app: App, id: string): boolean {
 	return getInstalled(app).includes(id);
 }
 
+export const SELF_PLUGIN_ID = 'quick-plugin-switcher';
+
+/** Places Quick Plugin Switcher itself at the end of a pending update batch. */
+export function orderUpdatesWithSelfLast<T extends { id: string }>(
+	items: readonly T[],
+	selfPluginId = SELF_PLUGIN_ID
+): T[] {
+	const others: T[] = [];
+	const selfItems: T[] = [];
+	for (const item of items) {
+		if (item.id === selfPluginId) selfItems.push(item);
+		else others.push(item);
+	}
+	return [...others, ...selfItems];
+}
+
 /** Re-opens a modal, optionally skipping settings persistence for view-only refreshes. */
 export async function reOpenModal(
 	modal: QPSModal | CPModal,
 	searchInit = false,
 	persistSettings = true
 ): Promise<void> {
+	if (modal.plugin.isUnloading()) return;
 	if (modal.modalKind === 'community') modal.cancelPendingCommunityWork();
 	if (persistSettings) {
 		await modal.plugin.saveSettings();
 	}
+	if (modal.plugin.isUnloading()) return;
 	modal.searchInit = searchInit;
 	await modal.onOpen();
 }

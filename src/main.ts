@@ -26,12 +26,30 @@ export default class QuickPluginSwitcher extends Plugin {
 	private delayedPluginTimeouts = new Map<string, number>();
 	private immediatePluginEnables = new Set<string>();
 	private communityInfoUpdate: Promise<boolean> | null = null;
+	private initializationPromise: Promise<void> | null = null;
+	private activeModals = new Set<QPSModal | CPModal>();
 	private unloading = false;
+
+	isUnloading(): boolean {
+		return this.unloading;
+	}
+
+	trackModal(modal: QPSModal | CPModal): void {
+		this.activeModals.add(modal);
+	}
+
+	untrackModal(modal: QPSModal | CPModal): void {
+		this.activeModals.delete(modal);
+	}
 
 	async onload(): Promise<void> {
 		this.unloading = false;
 		this.register(() => {
 			this.unloading = true;
+			for (const modal of [...this.activeModals]) {
+				modal.close();
+			}
+			this.activeModals.clear();
 			for (const timeoutId of this.scheduledTimeouts) {
 				window.clearTimeout(timeoutId);
 			}
@@ -41,7 +59,7 @@ export default class QuickPluginSwitcher extends Plugin {
 		await this.loadSettings();
 		this.app.workspace.onLayoutReady(() => {
 			if (this.unloading) return;
-			void this.initializePlugin().catch((error: unknown) => {
+			this.initializationPromise = this.initializePlugin().catch((error: unknown) => {
 				console.error('Quick Plugin Switcher failed to initialize:', error);
 			});
 		});
@@ -245,11 +263,16 @@ export default class QuickPluginSwitcher extends Plugin {
 	}
 
 	async openQuickPluginSwitcherModal(): Promise<void> {
+		if (this.initializationPromise) {
+			await this.initializationPromise;
+		}
+		if (this.unloading) return;
 		if (!this.settings.keepDropDownValues) {
 			this.settings.filters = Filters.all;
 			this.settings.filtersComm = CommFilters.all;
 		}
 		await this.installedUpdate();
+		if (this.unloading) return;
 		const modal = this.openInstalledModal();
 		focusSearchInput(10);
 		this.scheduleTimeout(async () => {
