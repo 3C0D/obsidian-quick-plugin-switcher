@@ -1,7 +1,6 @@
 import type { App } from 'obsidian';
 import {
 	DropdownComponent,
-	Menu,
 	Modal,
 	Platform,
 	ToggleComponent,
@@ -11,7 +10,6 @@ import {
 import { removeItem } from './utils.ts';
 import type QuickPluginSwitcher from './main.ts';
 import {
-	mostSwitchedResetButton,
 	itemToggleClass,
 	itemTextComponent,
 	openCommunityPage,
@@ -53,13 +51,16 @@ import {
 	groupIsEmpty,
 	groupNbFromEmoticon,
 	getPluginsInGroup,
-	groupNbFromGrpName
+	groupNbFromGrpName,
+	tryAddGroupHotkey,
+	showRemoveGroupsMenu
 } from './groups.ts';
 import type { CPModal } from './community-plugins_modal.ts';
 import type { KeyToSettingsMapType } from './types/global.ts';
 
 /** Main modal for QPS — lists all installed plugins with toggle, group, and filter controls. */
 export class QPSModal extends Modal {
+	readonly modalKind = 'installed' as const;
 	header: HTMLElement;
 	items: HTMLElement;
 	search: HTMLElement;
@@ -172,7 +173,6 @@ export class QPSModal extends Modal {
 				enabled: `Enabled(${plugin.lengthEnabled})`,
 				disabled: `Disabled(${plugin.lengthDisabled})`,
 				enabledFirst: 'Enabled First',
-				mostSwitched: 'Most Switched',
 				official: 'Official Plugins',
 				unofficial: 'Unofficial Plugins',
 				byGroup: `By Group`,
@@ -183,8 +183,6 @@ export class QPSModal extends Modal {
 				settings.filters = value;
 				await reOpenModal(this);
 			});
-
-		mostSwitchedResetButton(this, contentEl);
 
 		byGroupDropdowns(this, contentEl);
 	};
@@ -486,7 +484,7 @@ export function circleCSSModif(
 ): void {
 	const { color } = getEmojiForGroup(groupIndex);
 	el.style.backgroundColor = color;
-	if (modal instanceof QPSModal) {
+	if (modal.modalKind === 'installed') {
 		const { settings } = modal.plugin;
 		el.textContent = (
 			settings.groups[groupIndex]?.time ? settings.groups[groupIndex].time : ''
@@ -661,27 +659,30 @@ const handleHotkeysQPS = async (
 	pressDelay(modal);
 
 	if (modal.isDblClick) return;
+	const isSelfPlugin = pluginItem.id === 'quick-plugin-switcher';
 	const groupIndices = pluginItem.groupInfo.groupIndices;
-	const key = parseInt(keyPressed);
 	if (
-		key > 0 &&
-		key <= numberOfGroups &&
-		!(pluginItem.id === 'quick-plugin-switcher')
+		await tryAddGroupHotkey(
+			keyPressed,
+			groupIndices,
+			numberOfGroups,
+			isSelfPlugin,
+			async (groupIndex) => {
+				if (groups[groupIndex]?.hidden) {
+					installed[pluginItem.id].groupInfo.hidden = true;
+				}
+				await reOpenModal(modal);
+			}
+		)
 	) {
-		if (groupIndices.length === 6) return;
-		const index = groupIndices.indexOf(key);
-		if (index === -1) {
-			groupIndices?.push(key);
-			if (groups[key].hidden) installed[pluginItem.id].groupInfo.hidden = true;
-			await reOpenModal(modal);
-		}
+		return;
 	} else if (keyPressed in KeyToSettingsMap) {
 		KeyToSettingsMap[keyPressed]();
 	} else if (evt.metaKey || evt.ctrlKey) {
 		new DescriptionModal(plugin.app, plugin, pluginItem).open();
 	} else if (
 		(keyPressed === 'Delete' || keyPressed === 'Backspace' || keyPressed === '0') &&
-		!(pluginItem.id === 'quick-plugin-switcher')
+		!isSelfPlugin
 	) {
 		if (!groupIndices.length) return;
 		if (groupIndices.length === 1) {
@@ -692,29 +693,20 @@ const handleHotkeysQPS = async (
 			}
 			await reOpenModal(modal);
 		} else {
-			const menu = new Menu();
-			menu.addItem((item) =>
-				item.setTitle('Remove item group(s)').setDisabled(true).setDisabled(true)
-			);
-			menu.addSeparator();
-			menu.addItem((item) =>
-				item.setTitle('All').onClick(async () => {
+			showRemoveGroupsMenu(
+				modal,
+				groupIndices,
+				async () => {
 					await rmvAllGroupsFromPlugin(modal, pluginItem);
-				})
+				},
+				async (groupIndex) => {
+					pluginItem.groupInfo.groupIndices = removeItem(
+						pluginItem.groupInfo.groupIndices,
+						groupIndex
+					);
+					await reOpenModal(modal);
+				}
 			);
-			for (const groupIndex of groupIndices) {
-				const { emoji } = getEmojiForGroup(groupIndex);
-				menu.addItem((item) =>
-					item.setTitle(`${emoji} group ${groupIndex}`).onClick(async () => {
-						pluginItem.groupInfo.groupIndices = removeItem(
-							pluginItem.groupInfo.groupIndices,
-							groupIndex
-						);
-						await reOpenModal(modal);
-					})
-				);
-			}
-			menu.showAtPosition(modal.mousePosition);
 		}
 	}
 };

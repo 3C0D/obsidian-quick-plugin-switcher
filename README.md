@@ -124,7 +124,7 @@ In Community plugins:
 First window
 ![search](img/pluginitems.png)
 - we can see 4 groups added to the same plugin. 6 groups max are possible
-- a delay at start of 2 seconds. double click on the plugin name. and same to disable the delay
+- a delay at start of 2 seconds. double click on the plugin name. and same to disable the delay. Note: Obsidian loads enabled plugins before QPS initializes, so a delayed plugin is loaded once at startup, unloaded by QPS, and then reloaded after the delay (its initial `onload` still runs).
 - the green dashed line is on a plugin only enable on mobile platform. Useful when you share a vault on the cloud between different devices.
 - desktop only plugins are marked with a ᴰ
 ![show_hotkey](img/desktopOnly.jpg)

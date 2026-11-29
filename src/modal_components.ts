@@ -1,4 +1,4 @@
-import { QPSModal } from './main_modal.ts';
+import type { QPSModal } from './main_modal.ts';
 import {
 	AddGitHubPluginModal,
 	DescriptionModal,
@@ -10,7 +10,6 @@ import {
 import type { SearchComponent, MenuItem } from 'obsidian';
 import {
 	ButtonComponent,
-	ExtraButtonComponent,
 	Menu,
 	Notice,
 	Platform,
@@ -23,6 +22,7 @@ import {
 import {
 	finishPluginBatch,
 	isCommunityPluginCatalogLoaded,
+	isDevelopmentPlugin,
 	isInstalled,
 	openDirectoryInFileManager,
 	openPluginSettings,
@@ -30,7 +30,6 @@ import {
 	runPluginBatchForModal,
 	runPluginRestoreBatchForModal,
 	showPluginBatchNotice,
-	reset,
 	showHotkeysFor,
 	getElementFromMousePosition,
 	createInput,
@@ -50,8 +49,8 @@ import {
 	MAX_RELEASE_ZIP_SIZE,
 	preparePluginReleaseArchive
 } from './plugin_zip.ts';
+import type { CPModal } from './community-plugins_modal.ts';
 import {
-	CPModal,
 	fetchGitHubBinary,
 	formatGitHubRequestFailure,
 	formatManifestFetchFailure,
@@ -82,7 +81,6 @@ import {
 } from './groups.ts';
 import type QuickPluginSwitcher from './main.ts';
 import { translation } from './translate.ts';
-import { normalize } from 'path';
 import { compare, valid } from 'semver';
 
 /** Returns null for non-semver plugin versions instead of comparing them lexicographically. */
@@ -103,42 +101,6 @@ function getUnofficialPluginRepository(
 	return repository ? normalizeGitHubRepository(repository) ?? undefined : undefined;
 }
 
-function isDevelopmentPlugin(modal: QPSModal, pluginItem: PluginInstalled): boolean {
-	if (!Platform.isDesktop || !pluginItem.dir) return false;
-	const filePath = modal.app.vault.adapter.getFullPath(pluginItem.dir);
-	if (!filePath) return false;
-	try {
-		const fs = window.require('fs');
-		return (
-			fs.existsSync(normalize(filePath + '/package.json')) ||
-			fs.existsSync(normalize(filePath + '/.git'))
-		);
-	} catch {
-		return false;
-	}
-}
-
-/** Shows the reset button only when mostSwitched filter is active and some plugins have been switched. */
-export const mostSwitchedResetButton = (
-	modal: QPSModal,
-	contentEl: HTMLElement
-): void => {
-	const { settings } = modal.plugin;
-	const { filters, installed } = settings;
-	if (
-		filters === Filters.mostSwitched &&
-		Object.keys(installed).some((id) => installed[id].switched !== 0)
-	) {
-		new ExtraButtonComponent(contentEl)
-			.setIcon('reset')
-			.setTooltip('Reset mostSwitched values')
-			.onClick(async () => {
-				reset(modal);
-				await reOpenModal(modal);
-			});
-	}
-};
-
 export const addSearch = async (
 	modal: CPModal | QPSModal,
 	contentEl: HTMLElement,
@@ -150,11 +112,11 @@ export const addSearch = async (
 	new Setting(contentEl)
 		.addSearch(async (search: SearchComponent) => {
 			search.setValue(settings.search).setPlaceholder(placeholder);
-			const debounceMs = modal instanceof CPModal ? 200 : 20;
+			const debounceMs = modal.modalKind === 'community' ? 200 : 20;
 			const debouncedSearch = debounce(async (value: string) => {
 				if (!modal.searchTyping) return;
 				settings.search = value;
-				if (modal instanceof CPModal) {
+				if (modal.modalKind === 'community') {
 					await modal.addItems(value);
 				} else {
 					modal.items.empty();
@@ -162,11 +124,11 @@ export const addSearch = async (
 				}
 			}, debounceMs);
 
-			if (modal instanceof CPModal) {
+			if (modal.modalKind === 'community') {
 				modal.setSearchDebounceCancel(() => debouncedSearch.cancel());
 			}
 			search.onChange((value) => {
-				if (modal instanceof CPModal && modal.searchTyping) {
+				if (modal.modalKind === 'community' && modal.searchTyping) {
 					settings.search = value;
 					modal.cancelPendingItemRender();
 				}
@@ -375,8 +337,8 @@ export const checkbox = (
 	const { plugin } = modal;
 	const { settings } = plugin;
 
-	if (modal instanceof QPSModal && settings.filters === Filters.byGroup) return;
-	const isQPS = modal instanceof QPSModal;
+	if (modal.modalKind === 'installed' && settings.filters === Filters.byGroup) return;
+	const isQPS = modal.modalKind === 'installed';
 	contentEl.createDiv({ text: text, cls: 'qps-comm-invert' }, (el) => {
 		if (isQPS) {
 			setTooltip(
@@ -410,7 +372,7 @@ export const checkbox = (
 };
 
 /**
- * Scans official installed plugins for available updates, skipping dev plugins (those with package.json).
+ * Scans official installed plugins for available updates, skipping dev plugins (those with package.json or .git).
  * Sets toUpdate flag on official plugins that have a newer version available.
  */
 async function searchUpdates(modal: QPSModal): Promise<void> {
@@ -430,16 +392,7 @@ async function searchUpdates(modal: QPSModal): Promise<void> {
 	let rateLimitStatus: 403 | 429 | undefined;
 	let pluginsAttempted = 0;
 	for (const item of installedPlugins) {
-		// is dev ?
-		if (!item.dir) continue;
-		const filePath = modal.app.vault.adapter.getFullPath(item.dir);
-		if (!filePath) continue;
-
-		if (Platform.isDesktop) {
-			const devPath = normalize(filePath + '/package.json');
-			const isDevPath = await modal.app.vault.adapter.stat(devPath);
-			if (isDevPath) continue; // it's a dev plugin
-		}
+		if (isDevelopmentPlugin(modal.app, item)) continue;
 
 		pluginsAttempted++;
 		const manifestResult = await getManifestResult(modal, item.id);
@@ -513,7 +466,7 @@ async function updateUnofficialPlugin(
 				new Notice(`${pluginItem.id} is no longer installed.`, 3500);
 				return;
 			}
-			if (isDevelopmentPlugin(modal, pluginItem)) {
+			if (isDevelopmentPlugin(modal.app, pluginItem)) {
 				if (reportIfNotUpdated) {
 					new Notice(`Development plugin ${pluginItem.id} was not updated.`, 3500);
 				}
@@ -643,7 +596,7 @@ async function searchUnofficialPluginUpdates(modal: QPSModal): Promise<void> {
 	);
 	unofficialPlugins.forEach((item) => (item.toUpdate = false));
 	const pluginsToCheck = unofficialPlugins.filter(
-		(item) => !isDevelopmentPlugin(modal, item)
+		(item) => !isDevelopmentPlugin(modal.app, item)
 	);
 
 	if (pluginsToCheck.length === 0) {
@@ -765,7 +718,7 @@ export const commButton = (modal: QPSModal, el: HTMLSpanElement): void => {
 		.buttonEl.addEventListener('click', async (_evt: MouseEvent) => {
 			await plugin.exeAfterDelay(plugin.pluginsCommInfo.bind(plugin));
 			modal.close();
-			new CPModal(modal.app, plugin).open();
+			plugin.openCommunityModal();
 			focusSearchInput(10);
 		});
 };
@@ -1100,9 +1053,6 @@ export const itemToggleClass = (
 			true
 		);
 	}
-	if (settings.filters === Filters.mostSwitched && pluginItem.switched !== 0) {
-		itemContainer.toggleClass('qps-most-switched', true);
-	}
 	if (pluginItem.delayed) {
 		itemContainer.toggleClass('toggle-bullet-color', true);
 		itemContainer.style.setProperty('--bullet-content', `"${pluginItem.time}"`);
@@ -1314,7 +1264,7 @@ export async function hideOnCLick(
 	const { settings } = plugin;
 	const { groups, groupsComm, installed, commPlugins } = settings;
 
-	if (modal instanceof QPSModal) {
+	if (modal.modalKind === 'installed') {
 		if (groups[groupNumber]) {
 			if (!groups[groupNumber].hidden && !inGroup.length) {
 				new Notice('empty group', 3000);
@@ -1369,7 +1319,7 @@ export async function handleClick(
 			elementFromPoint.parentElement as HTMLElement
 		);
 		if (matchingItem) {
-			if (modal instanceof QPSModal) {
+			if (modal.modalKind === 'installed') {
 				await contextMenuQPS(evt, modal, matchingItem as PluginInstalled);
 			} else {
 				contextMenuCPM(evt, modal, matchingItem as PluginCommInfo);
@@ -1380,7 +1330,7 @@ export async function handleClick(
 			modal,
 			elementFromPoint.parentElement as HTMLElement
 		);
-		if (matchingItem && modal instanceof CPModal) {
+		if (matchingItem && modal.modalKind === 'community') {
 			handleNote(evt, modal, matchingItem as PluginCommInfo);
 		}
 	}
@@ -1458,7 +1408,7 @@ export function handleDblClick(
 			pluginItemBlock.closest('.qps-item-line') as HTMLElement
 		);
 		if (!matchingItem) return;
-		if (modal instanceof QPSModal) {
+		if (modal.modalKind === 'installed') {
 			openDelayEditor(
 				modal,
 				pluginItemBlock,
@@ -1473,10 +1423,10 @@ export function handleDblClick(
 		editGroupName(modal, targetGroup, groupNumber);
 	}
 
-	if (targetGroupIcon && modal instanceof QPSModal) {
+	if (targetGroupIcon && modal.modalKind === 'installed') {
 		const groupNumber = groupNbFromEmoticon(targetGroupIcon);
 		const inGroup = getPluginsInGroup(modal, groupNumber);
-		addDelayToGroup(modal as QPSModal, groupNumber, targetGroupIcon, inGroup);
+		addDelayToGroup(modal, groupNumber, targetGroupIcon, inGroup);
 	}
 }
 
@@ -1539,7 +1489,7 @@ export async function handleContextMenu(
 		return;
 	}
 
-	if (modal instanceof QPSModal) {
+	if (modal.modalKind === 'installed') {
 		targetBlock = elementFromPoint?.closest('.qps-item-line') as HTMLElement;
 	} else {
 		targetBlock = elementFromPoint?.closest('.qps-comm-block') as HTMLElement;
@@ -1548,7 +1498,7 @@ export async function handleContextMenu(
 	if (targetBlock) {
 		const matchingItem = findMatchingItem(modal, targetBlock);
 		if (matchingItem) {
-			if (modal instanceof QPSModal) {
+			if (modal.modalKind === 'installed') {
 				if (!modal.app.isMobile) {
 					await contextMenuQPS(evt, modal, matchingItem as PluginInstalled);
 				}
@@ -1878,7 +1828,7 @@ async function contextMenuQPS(
 			);
 		}
 
-		const isDevPlugin = isDevelopmentPlugin(modal, matchingItem);
+		const isDevPlugin = isDevelopmentPlugin(modal.app, matchingItem);
 		const catalogLoaded = isCommunityPluginCatalogLoaded(plugin.settings);
 		const isUnofficial =
 			catalogLoaded && isUnofficialPlugin(modal.app, matchingItem, plugin.settings);
@@ -2027,18 +1977,7 @@ export async function updatePlugin(
 		if (currentItem) currentItem.toUpdate = false;
 		matchingItem.toUpdate = false;
 		try {
-			if (!matchingItem.dir) {
-				new Notice('Not a published plugin', 2500);
-				return;
-			}
-			const filePath = modal.app.vault.adapter.getFullPath(matchingItem.dir);
-			if (!filePath) return;
-
-			if (Platform.isDesktop) {
-				const devPath = normalize(filePath + '/package.json');
-				const isDevPath = await modal.app.vault.adapter.stat(devPath);
-				if (isDevPath) return;
-			}
+			if (isDevelopmentPlugin(modal.app, matchingItem)) return;
 
 			const repo = modal.plugin.settings.unofficialPluginRepos[id] || commPlugins[id]?.repo;
 			if (!repo) {
@@ -2123,7 +2062,7 @@ export const findMatchingItem = (
 	const { installed, commPlugins } = modal.plugin.settings;
 	const pluginId = targetBlock.getAttribute('data-plugin-id');
 	if (!pluginId) return undefined;
-	if (modal instanceof QPSModal) {
+	if (modal.modalKind === 'installed') {
 		return Object.hasOwn(installed, pluginId) ? installed[pluginId] : undefined;
 	}
 	return Object.hasOwn(commPlugins, pluginId) ? commPlugins[pluginId] : undefined;
@@ -2164,7 +2103,7 @@ export function clearAllGroups(submenu: Menu, modal: CPModal | QPSModal): void {
 				300
 			);
 			if (confirmReset) {
-				if (modal instanceof QPSModal) {
+				if (modal.modalKind === 'installed') {
 					// Object.keys() ensures we only iterate over the object's own properties, not inherited ones
 					for (const id of Object.keys(installed)) {
 						installed[id].groupInfo.hidden = false;
@@ -2217,7 +2156,7 @@ export async function addCommandToPlugin(
 	modal: QPSModal | QuickPluginSwitcher,
 	pluginItem: PluginInstalled
 ): Promise<void> {
-	const plugin = modal instanceof QPSModal ? modal.plugin : modal;
+	const plugin = 'plugin' in modal ? modal.plugin : modal;
 	if (!pluginItem.commandified) return;
 	const disabled =
 		(Platform.isDesktop && pluginItem.target === TargetPlatform.Mobile) ||
@@ -2247,7 +2186,7 @@ export async function removeCommandFromPlugin(
 	modal: QPSModal | QuickPluginSwitcher,
 	pluginItem: PluginInstalled
 ): Promise<void> {
-	const plugin = modal instanceof QPSModal ? modal.plugin : modal;
+	const plugin = 'plugin' in modal ? modal.plugin : modal;
 	const commandId = `${plugin.manifest.id}:${getPluginCommandId(pluginItem)}`;
 	plugin.app.commands.removeCommand(commandId);
 }

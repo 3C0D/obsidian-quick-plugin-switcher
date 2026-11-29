@@ -1,7 +1,6 @@
 import type { App, TFile } from 'obsidian';
 import {
 	DropdownComponent,
-	Menu,
 	Modal,
 	Notice,
 	Platform,
@@ -49,16 +48,18 @@ import {
 	vertDotsButton
 } from './modal_components.ts';
 import { ReadMeModal, SeeNoteModal } from './secondary_modals.ts';
-import { QPSModal, circleCSSModif, toggleVisibility } from './main_modal.ts';
+import type { QPSModal } from './main_modal.ts';
+import { circleCSSModif, toggleVisibility } from './main_modal.ts';
 import { CommFilters, GroupsComm } from './types/variables.ts';
 import {
 	setGroupTitle,
 	byGroupDropdowns,
-	getEmojiForGroup,
 	getCirclesItem,
 	installAllPluginsInGroup,
 	getIndexFromSelectedGroup,
-	rmvAllGroupsFromPlugin
+	rmvAllGroupsFromPlugin,
+	tryAddGroupHotkey,
+	showRemoveGroupsMenu
 } from './groups.ts';
 import type { KeyToSettingsMapType } from './types/global.ts';
 import { translation } from './translate.ts';
@@ -95,6 +96,7 @@ function getCommunityPluginState(
 
 /** Main modal for the community plugins browser. Closes back to QPSModal on exit. */
 export class CPModal extends Modal {
+	readonly modalKind = 'community' as const;
 	header: HTMLElement;
 	items: HTMLElement;
 	search: HTMLElement;
@@ -640,7 +642,7 @@ export class CPModal extends Modal {
 		contentEl.empty();
 		this.removeListeners();
 		await this.plugin.installedUpdate();
-		new QPSModal(this.app, this.plugin).open();
+		this.plugin.openInstalledModal();
 		focusSearchInput(100);
 	}
 }
@@ -828,7 +830,7 @@ function getPluginRepositoryForModal(
 	id: string
 ): string | undefined {
 	const { commPlugins, unofficialPluginRepos } = modal.plugin.settings;
-	return modal instanceof QPSModal
+	return modal.modalKind === 'installed'
 		? unofficialPluginRepos[id] || commPlugins[id]?.repo
 		: commPlugins[id]?.repo || unofficialPluginRepos[id];
 }
@@ -1165,18 +1167,22 @@ const handleHotkeysCPM = async (
 	};
 
 	const keyPressed = evt.key;
-	let groupIndices = pluginItem.groupCommInfo.groupIndices;
-	const key = parseInt(keyPressed);
-	if (key > 0 && key <= numberOfGroups) {
-		// UI renders up to 6 group circles; keep keyboard assignment aligned.
-		if (groupIndices.length === 6) return;
-		const index = groupIndices.indexOf(key);
-		if (index === -1) {
-			groupIndices.push(key);
-			if (groupsComm[key].hidden)
-				commPlugins[pluginItem.id].groupCommInfo.hidden = true;
-			await reOpenModal(modal);
-		}
+	const groupIndices = pluginItem.groupCommInfo.groupIndices;
+	if (
+		await tryAddGroupHotkey(
+			keyPressed,
+			groupIndices,
+			numberOfGroups,
+			false,
+			async (groupIndex) => {
+				if (groupsComm[groupIndex]?.hidden) {
+					commPlugins[pluginItem.id].groupCommInfo.hidden = true;
+				}
+				await reOpenModal(modal);
+			}
+		)
+	) {
+		return;
 	} else if (keyPressed in KeyToSettingsMap) {
 		KeyToSettingsMap[keyPressed]();
 	} else if (evt.metaKey || evt.ctrlKey) {
@@ -1190,26 +1196,20 @@ const handleHotkeysCPM = async (
 			pluginItem.groupCommInfo.groupIndices = [];
 			await reOpenModal(modal);
 		} else if (groupIndices.length > 1) {
-			const menu = new Menu();
-			menu.addItem((item) =>
-				item.setTitle('Remove item group(s)').setDisabled(true).setDisabled(true)
-			);
-			menu.addSeparator();
-			menu.addItem((item) =>
-				item.setTitle('All').onClick(async () => {
+			showRemoveGroupsMenu(
+				modal,
+				groupIndices,
+				async () => {
 					await rmvAllGroupsFromPlugin(modal, pluginItem);
-				})
+				},
+				async (groupIndex) => {
+					pluginItem.groupCommInfo.groupIndices = removeItem(
+						pluginItem.groupCommInfo.groupIndices,
+						groupIndex
+					);
+					await reOpenModal(modal);
+				}
 			);
-			for (const groupIndex of groupIndices) {
-				const { emoji } = getEmojiForGroup(groupIndex);
-				menu.addItem((item) =>
-					item.setTitle(`${emoji} group ${groupIndex}`).onClick(async () => {
-						groupIndices = removeItem(groupIndices, groupIndex);
-						await reOpenModal(modal);
-					})
-				);
-			}
-			menu.showAtPosition(modal.mousePosition);
 		}
 	}
 };

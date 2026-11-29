@@ -9,7 +9,6 @@ export const Filters: StringString = {
 	enabled: 'enabled',
 	disabled: 'disabled',
 	enabledFirst: 'enabledFirst',
-	mostSwitched: 'mostSwitched',
 	official: 'official',
 	unofficial: 'unofficial',
 	byGroup: 'byGroup',
