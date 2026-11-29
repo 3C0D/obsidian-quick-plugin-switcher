@@ -472,7 +472,27 @@ interface InstalledPluginRepositoryInfo {
 	isDevelopment: boolean;
 }
 
-/** Detects local development plugin folders on desktop (contains package.json or .git). */
+const DEVELOPMENT_FOLDER_MARKERS = [
+	'.git',
+	'package.json',
+	'node_modules'
+] as const;
+
+/** Detects local development plugin folders on desktop by checking markers in priority order. */
+export function isDevelopmentFolder(fullPath: string): boolean {
+	if (!Platform.isDesktop || !fullPath) return false;
+	try {
+		const fs = window.require('fs');
+		const path = window.require('path');
+		return DEVELOPMENT_FOLDER_MARKERS.some((marker) =>
+			fs.existsSync(path.join(fullPath, marker))
+		);
+	} catch {
+		return false;
+	}
+}
+
+/** Detects local development plugin folders on desktop (contains .git, package.json, or node_modules). */
 export function isDevelopmentPlugin(
 	app: App,
 	pluginItem: PluginManifest
@@ -482,12 +502,7 @@ export function isDevelopmentPlugin(
 		const pluginPath = app.vault.adapter.getFullPath(pluginItem.dir);
 		if (!pluginPath) return false;
 
-		const fs = window.require('fs');
-		const path = window.require('path');
-		return (
-			fs.existsSync(path.join(pluginPath, 'package.json')) ||
-			fs.existsSync(path.join(pluginPath, '.git'))
-		);
+		return isDevelopmentFolder(pluginPath);
 	} catch {
 		return false;
 	}
