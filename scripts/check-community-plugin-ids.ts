@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { isValidPluginId } from '../src/plugin_id.ts';
+import { COMMPLUGINS } from '../src/types/variables.ts';
 
 const catalogPath = process.argv[2];
 let catalog: unknown;
@@ -7,15 +8,10 @@ let catalog: unknown;
 if (catalogPath) {
 	catalog = JSON.parse(await readFile(catalogPath, 'utf8')) as unknown;
 } else {
-	const response = await fetch(
-		'https://api.github.com/repos/obsidianmd/obsidian-releases/contents/community-plugins.json?ref=master',
-		{
-			headers: {
-				Accept: 'application/vnd.github.raw+json',
-				'User-Agent': 'obsidian-quick-plugin-switcher'
-			}
-		}
-	);
+	// Same raw file URL as the plugin itself: no API rate limit (60 requests/hour).
+	const response = await fetch(COMMPLUGINS, {
+		headers: { 'User-Agent': 'obsidian-quick-plugin-switcher' }
+	});
 	if (!response.ok) {
 		throw new Error(`Could not fetch the community catalog (HTTP ${response.status}).`);
 	}
