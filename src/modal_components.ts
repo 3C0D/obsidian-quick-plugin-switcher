@@ -1436,9 +1436,7 @@ export const pluginActionsButton = (modal: QPSModal, el: HTMLSpanElement): void 
 	new ButtonComponent(el)
 		.setButtonText('⋮')
 		.setClass('qps-actions-menu-button')
-		.setTooltip(
-			'Manage plugin switch commands in Obsidian’s Command Palette, and install unofficial plugins from GitHub.'
-		)
+		.setTooltip('Switch commands & GitHub install')
 		.onClick((event: MouseEvent) => {
 			const menu = new Menu();
 			menu.addItem((item) =>
