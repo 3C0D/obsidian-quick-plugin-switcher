@@ -29,7 +29,11 @@ import {
 	getHidden,
 	focusSearchInput,
 	getHasNote,
-	normalizeGitHubRepository
+	normalizeGitHubRepository,
+	extractGitHubOwner,
+	extractGitHubUsernameCandidate,
+	rankGitHubRepositoryCandidates,
+	type GitHubRepositoryCandidate
 } from './modal_utils.ts';
 import {
 	addSearch,
@@ -1025,6 +1029,263 @@ export function getPluginReleaseZipAsset(
 		asset.name.toLowerCase().includes(repositoryName ?? '')
 	);
 	return matchingAssets.length === 1 ? matchingAssets[0] : undefined;
+}
+
+export interface UnofficialRepoDiscoveryCache {
+	ownerRepos: Map<string, GitHubRepositoryCandidate[]>;
+	/** Maps normalized owner/repo -> verified manifest.id (or null if missing/invalid). */
+	repoManifestIds: Map<string, string | null>;
+}
+
+export function createUnofficialRepoDiscoveryCache(): UnofficialRepoDiscoveryCache {
+	return {
+		ownerRepos: new Map(),
+		repoManifestIds: new Map()
+	};
+}
+
+export type UnofficialRepoDiscoveryResult =
+	| { kind: 'found'; repository: string }
+	| { kind: 'not-found' }
+	| { kind: 'rate-limit'; status: 403 | 429 };
+
+export type RepositoryVerificationResult =
+	| { kind: 'success'; repository: string; manifest: PluginManifest }
+	| { kind: 'wrong-plugin'; foundId: string; foundName: string }
+	| { kind: 'error'; message: string };
+
+/** Verifies that a GitHub repository contains a manifest matching the given plugin ID. */
+export async function verifyGitHubRepositoryForPlugin(
+	repositoryAddress: string,
+	pluginId: string
+): Promise<RepositoryVerificationResult> {
+	const repository = normalizeGitHubRepository(repositoryAddress);
+	if (!repository) {
+		return {
+			kind: 'error',
+			message: 'Enter a valid GitHub repository URL or owner/repository.'
+		};
+	}
+
+	const headResult = await fetchGitHubJson(
+		`https://raw.githubusercontent.com/${repository}/HEAD/manifest.json`
+	);
+	if (headResult.kind === 'success') {
+		if (isPluginManifest(headResult.data)) {
+			if (headResult.data.id === pluginId) {
+				return { kind: 'success', repository, manifest: headResult.data };
+			}
+			return {
+				kind: 'wrong-plugin',
+				foundId: headResult.data.id,
+				foundName: headResult.data.name
+			};
+		}
+	} else if (headResult.kind === 'network-error') {
+		return {
+			kind: 'error',
+			message: formatGitHubRequestFailure(
+				headResult,
+				`Could not verify ${repository}.`
+			)
+		};
+	} else if (
+		headResult.kind === 'http-error' &&
+		(headResult.status === 403 || headResult.status === 429)
+	) {
+		return {
+			kind: 'error',
+			message: formatGitHubRequestFailure(
+				headResult,
+				`Could not verify ${repository}.`
+			)
+		};
+	}
+
+	// Fallback to the latest release manifest when manifest.json is only attached to releases.
+	const releaseResult = await getLatestPluginReleaseForRepository(repository, pluginId);
+	if (releaseResult.kind === 'success') {
+		return { kind: 'success', repository, manifest: releaseResult.data.manifest };
+	}
+	return {
+		kind: 'error',
+		message: formatPluginReleaseFailure(releaseResult, pluginId)
+	};
+}
+
+async function fetchOwnerRepositories(
+	owner: string,
+	cache: UnofficialRepoDiscoveryCache
+): Promise<
+	| { kind: 'success'; repos: GitHubRepositoryCandidate[] }
+	| { kind: 'rate-limit'; status: 403 | 429 }
+> {
+	const cached = cache.ownerRepos.get(owner);
+	if (cached !== undefined) return { kind: 'success', repos: cached };
+
+	const result = await fetchGitHubJson(
+		`https://api.github.com/users/${encodeURIComponent(owner)}/repos?per_page=100&type=owner&sort=updated`
+	);
+	if (
+		result.kind === 'http-error' &&
+		(result.status === 403 || result.status === 429)
+	) {
+		return { kind: 'rate-limit', status: result.status };
+	}
+	if (result.kind !== 'success' || !Array.isArray(result.data)) {
+		if (result.kind === 'http-error' && result.status === 404) {
+			cache.ownerRepos.set(owner, []);
+		}
+		return { kind: 'success', repos: [] };
+	}
+
+	const repos: GitHubRepositoryCandidate[] = [];
+	for (const entry of result.data) {
+		if (typeof entry !== 'object' || entry === null) continue;
+		const record = entry as Record<string, unknown>;
+		if (typeof record.full_name !== 'string' || typeof record.name !== 'string') {
+			continue;
+		}
+		const normalized = normalizeGitHubRepository(record.full_name);
+		if (!normalized) continue;
+		repos.push({
+			fullName: normalized,
+			name: record.name,
+			description:
+				typeof record.description === 'string' ? record.description : null
+		});
+	}
+	cache.ownerRepos.set(owner, repos);
+	return { kind: 'success', repos };
+}
+
+async function checkRepositoryManifestId(
+	repository: string,
+	cache: UnofficialRepoDiscoveryCache
+): Promise<
+	| { kind: 'checked'; manifestId: string | null }
+	| { kind: 'rate-limit'; status: 403 | 429 }
+> {
+	if (cache.repoManifestIds.has(repository)) {
+		return {
+			kind: 'checked',
+			manifestId: cache.repoManifestIds.get(repository) ?? null
+		};
+	}
+
+	const result = await fetchGitHubJson(
+		`https://raw.githubusercontent.com/${repository}/HEAD/manifest.json`
+	);
+	if (
+		result.kind === 'http-error' &&
+		(result.status === 403 || result.status === 429)
+	) {
+		return { kind: 'rate-limit', status: result.status };
+	}
+	if (result.kind === 'success') {
+		const manifestId = isPluginManifest(result.data) ? result.data.id : null;
+		cache.repoManifestIds.set(repository, manifestId);
+		return { kind: 'checked', manifestId };
+	}
+	if (
+		(result.kind === 'http-error' && result.status === 404) ||
+		result.kind === 'invalid-json'
+	) {
+		cache.repoManifestIds.set(repository, null);
+	}
+	return { kind: 'checked', manifestId: null };
+}
+
+/**
+ * Attempts to locate and verify the GitHub repository of an installed unofficial plugin
+ * using its manifest metadata (authorUrl / author).
+ * Only accepts a repository whose manifest.json matches pluginItem.id.
+ */
+export async function discoverUnofficialPluginRepository(
+	app: App,
+	settings: QPSSettings,
+	pluginItem: PluginInstalled,
+	cache: UnofficialRepoDiscoveryCache = createUnofficialRepoDiscoveryCache()
+): Promise<UnofficialRepoDiscoveryResult> {
+	const existing = settings.unofficialPluginRepos[pluginItem.id];
+	const normalizedExisting = existing ? normalizeGitHubRepository(existing) : null;
+	if (normalizedExisting) {
+		return { kind: 'found', repository: normalizedExisting };
+	}
+
+	const officialRepo = settings.commPlugins[pluginItem.id]?.repo
+		? normalizeGitHubRepository(settings.commPlugins[pluginItem.id].repo)
+		: null;
+	const isAcceptableRepo = (repo: string): boolean =>
+		!officialRepo || repo !== officialRepo;
+
+	// Fast path: reuse any repository already verified during the current scan.
+	for (const [cachedRepo, cachedId] of cache.repoManifestIds.entries()) {
+		if (cachedId === pluginItem.id && isAcceptableRepo(cachedRepo)) {
+			return { kind: 'found', repository: cachedRepo };
+		}
+	}
+
+	const checked = new Set<string>();
+	const tryCandidateRepo = async (
+		repository: string
+	): Promise<
+		| { kind: 'found'; repository: string }
+		| { kind: 'miss' }
+		| { kind: 'rate-limit'; status: 403 | 429 }
+	> => {
+		if (checked.has(repository) || !isAcceptableRepo(repository)) {
+			return { kind: 'miss' };
+		}
+		checked.add(repository);
+		const check = await checkRepositoryManifestId(repository, cache);
+		if (check.kind === 'rate-limit') return check;
+		if (check.manifestId === pluginItem.id) {
+			return { kind: 'found', repository };
+		}
+		return { kind: 'miss' };
+	};
+
+	const manifest = app.plugins.manifests[pluginItem.id] ?? pluginItem;
+	const directRepo = manifest.authorUrl
+		? normalizeGitHubRepository(manifest.authorUrl)
+		: null;
+
+	// 1. Direct GitHub repository URL in manifest.authorUrl (e.g. https://github.com/owner/repo)
+	if (directRepo) {
+		const res = await tryCandidateRepo(directRepo);
+		if (res.kind !== 'miss') return res;
+	}
+
+	// 2. GitHub owner repositories from manifest.authorUrl (profile or repo owner),
+	// falling back to manifest.author when it is a valid standalone GitHub handle.
+	const candidateOwners: string[] = [];
+	const urlOwner =
+		extractGitHubOwner(manifest.authorUrl) ??
+		(directRepo ? directRepo.split('/')[0] : null);
+	if (urlOwner) candidateOwners.push(urlOwner);
+	if (candidateOwners.length === 0) {
+		const authorOwner = extractGitHubUsernameCandidate(manifest.author);
+		if (authorOwner) candidateOwners.push(authorOwner);
+	}
+
+	for (const owner of candidateOwners) {
+		const ownerResult = await fetchOwnerRepositories(owner, cache);
+		if (ownerResult.kind === 'rate-limit') return ownerResult;
+		if (ownerResult.repos.length === 0) continue;
+
+		const rankedRepos = rankGitHubRepositoryCandidates(
+			pluginItem.id,
+			pluginItem.name,
+			ownerResult.repos
+		);
+		for (const repo of rankedRepos) {
+			const res = await tryCandidateRepo(repo);
+			if (res.kind !== 'miss') return res;
+		}
+	}
+
+	return { kind: 'not-found' };
 }
 
 /** Sorts by the active sortBy setting, respecting the invertFiltersComm toggle. */
