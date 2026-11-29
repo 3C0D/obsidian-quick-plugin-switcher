@@ -674,7 +674,12 @@ function getScrollContainer(element: HTMLElement): HTMLElement | null {
 
 export type GitHubRequestResult<T> =
 	| { kind: 'success'; data: T }
-	| { kind: 'http-error'; status: number }
+	| {
+			kind: 'http-error';
+			status: number;
+			rateLimited?: boolean;
+			rateLimitReset?: number;
+	  }
 	| { kind: 'network-error'; error: unknown }
 	| { kind: 'invalid-json'; error: unknown };
 
@@ -720,12 +725,67 @@ async function requestGitHubResponse(url: string): Promise<GitHubResponseResult>
 	}
 }
 
+function getResponseHeader(
+	headers: Record<string, string> | undefined,
+	name: string
+): string | undefined {
+	if (!headers) return undefined;
+	const target = name.toLowerCase();
+	for (const [key, value] of Object.entries(headers)) {
+		if (key.toLowerCase() === target) return value;
+	}
+	return undefined;
+}
+
+function buildGitHubHttpError(
+	response: Awaited<ReturnType<typeof requestUrl>>
+): Extract<GitHubRequestResult<never>, { kind: 'http-error' }> {
+	const status = response.status;
+	let rateLimited = status === 429;
+	let rateLimitReset: number | undefined;
+
+	if (status === 403 || status === 429) {
+		const remaining = getResponseHeader(response.headers, 'x-ratelimit-remaining');
+		const resetHeader = getResponseHeader(response.headers, 'x-ratelimit-reset');
+		const retryAfterHeader = getResponseHeader(response.headers, 'retry-after');
+
+		if (remaining?.trim() === '0' || retryAfterHeader !== undefined) {
+			rateLimited = true;
+		} else if (status === 403) {
+			try {
+				if (typeof response.text === 'string' && /rate limit/i.test(response.text)) {
+					rateLimited = true;
+				}
+			} catch {
+				// Binary responses may not decode as text.
+			}
+		}
+
+		const resetSeconds = resetHeader ? Number(resetHeader) : NaN;
+		if (Number.isFinite(resetSeconds) && resetSeconds > 0) {
+			rateLimitReset = resetSeconds * 1000;
+		} else {
+			const retryAfterSeconds = retryAfterHeader ? Number(retryAfterHeader) : NaN;
+			if (Number.isFinite(retryAfterSeconds) && retryAfterSeconds > 0) {
+				rateLimitReset = Date.now() + retryAfterSeconds * 1000;
+			}
+		}
+	}
+
+	return {
+		kind: 'http-error',
+		status,
+		...(rateLimited ? { rateLimited: true } : {}),
+		...(rateLimitReset !== undefined ? { rateLimitReset } : {})
+	};
+}
+
 /** Fetches JSON while preserving HTTP, transport, and parse failures separately. */
 export async function fetchGitHubJson(url: string): Promise<GitHubRequestResult<unknown>> {
 	const result = await requestGitHubResponse(url);
 	if (result.kind === 'network-error') return result;
 	if (result.response.status !== 200) {
-		return { kind: 'http-error', status: result.response.status };
+		return buildGitHubHttpError(result.response);
 	}
 	try {
 		return { kind: 'success', data: result.response.json };
@@ -741,7 +801,7 @@ export async function fetchGitHubBinary(
 	const result = await requestGitHubResponse(url);
 	if (result.kind === 'network-error') return result;
 	if (result.response.status !== 200) {
-		return { kind: 'http-error', status: result.response.status };
+		return buildGitHubHttpError(result.response);
 	}
 	return { kind: 'success', data: result.response.arrayBuffer };
 }
@@ -758,6 +818,22 @@ export async function fetchData(url: string, message?: string): Promise<unknown>
 	return null;
 }
 
+/** Formats the retry hint for a GitHub hourly rate-limit notice. */
+export function formatGitHubRateLimitRetry(rateLimitReset?: number): string {
+	if (rateLimitReset !== undefined && Number.isFinite(rateLimitReset)) {
+		const remainingMs = rateLimitReset - Date.now();
+		if (remainingMs > 0) {
+			const remainingMinutes = Math.max(1, Math.ceil(remainingMs / 60000));
+			const resetTime = new Date(rateLimitReset).toLocaleTimeString([], {
+				hour: '2-digit',
+				minute: '2-digit'
+			});
+			return `Try again in ~${remainingMinutes} min (at ${resetTime}).`;
+		}
+	}
+	return 'Try again later.';
+}
+
 /** Describes a preserved GitHub request failure for a user-facing notice. */
 export function formatGitHubRequestFailure(
 	result: GitHubRequestResult<unknown>,
@@ -767,6 +843,12 @@ export function formatGitHubRequestFailure(
 		case 'success':
 			return context;
 		case 'http-error':
+			if (result.rateLimited || result.status === 429) {
+				return `${context} GitHub hourly API rate limit exceeded (HTTP ${result.status}). ${formatGitHubRateLimitRetry(result.rateLimitReset)}`;
+			}
+			if (result.status === 403) {
+				return `${context} (HTTP 403 — GitHub hourly API rate limit may have been exceeded). ${formatGitHubRateLimitRetry(result.rateLimitReset)}`;
+			}
 			return `${context} (HTTP ${result.status}).`;
 		case 'network-error':
 			return `${context} A network error occurred; check your connection and try again.`;
@@ -888,7 +970,7 @@ export async function getReleaseVersion(
 	if (result.kind === 'network-error') return result;
 	if (result.response.status === 200) return { kind: 'success', data: true };
 	if (result.response.status === 404) return { kind: 'success', data: false };
-	return { kind: 'http-error', status: result.response.status };
+	return buildGitHubHttpError(result.response);
 }
 
 interface GitHubReleaseAsset {
@@ -1051,7 +1133,7 @@ export function createUnofficialRepoDiscoveryCache(): UnofficialRepoDiscoveryCac
 export type UnofficialRepoDiscoveryResult =
 	| { kind: 'found'; repository: string }
 	| { kind: 'not-found' }
-	| { kind: 'rate-limit'; status: 403 | 429 };
+	| { kind: 'rate-limit'; status: 403 | 429; rateLimitReset?: number };
 
 export type RepositoryVerificationResult =
 	| { kind: 'success'; repository: string; manifest: PluginManifest }
@@ -1122,7 +1204,7 @@ async function fetchOwnerRepositories(
 	cache: UnofficialRepoDiscoveryCache
 ): Promise<
 	| { kind: 'success'; repos: GitHubRepositoryCandidate[] }
-	| { kind: 'rate-limit'; status: 403 | 429 }
+	| { kind: 'rate-limit'; status: 403 | 429; rateLimitReset?: number }
 > {
 	const cached = cache.ownerRepos.get(owner);
 	if (cached !== undefined) return { kind: 'success', repos: cached };
@@ -1134,7 +1216,11 @@ async function fetchOwnerRepositories(
 		result.kind === 'http-error' &&
 		(result.status === 403 || result.status === 429)
 	) {
-		return { kind: 'rate-limit', status: result.status };
+		return {
+			kind: 'rate-limit',
+			status: result.status,
+			rateLimitReset: result.rateLimitReset
+		};
 	}
 	if (result.kind !== 'success' || !Array.isArray(result.data)) {
 		if (result.kind === 'http-error' && result.status === 404) {
@@ -1168,7 +1254,7 @@ async function checkRepositoryManifestId(
 	cache: UnofficialRepoDiscoveryCache
 ): Promise<
 	| { kind: 'checked'; manifestId: string | null }
-	| { kind: 'rate-limit'; status: 403 | 429 }
+	| { kind: 'rate-limit'; status: 403 | 429; rateLimitReset?: number }
 > {
 	if (cache.repoManifestIds.has(repository)) {
 		return {
@@ -1184,7 +1270,11 @@ async function checkRepositoryManifestId(
 		result.kind === 'http-error' &&
 		(result.status === 403 || result.status === 429)
 	) {
-		return { kind: 'rate-limit', status: result.status };
+		return {
+			kind: 'rate-limit',
+			status: result.status,
+			rateLimitReset: result.rateLimitReset
+		};
 	}
 	if (result.kind === 'success') {
 		const manifestId = isPluginManifest(result.data) ? result.data.id : null;
@@ -1236,7 +1326,7 @@ export async function discoverUnofficialPluginRepository(
 	): Promise<
 		| { kind: 'found'; repository: string }
 		| { kind: 'miss' }
-		| { kind: 'rate-limit'; status: 403 | 429 }
+		| { kind: 'rate-limit'; status: 403 | 429; rateLimitReset?: number }
 	> => {
 		if (checked.has(repository) || !isAcceptableRepo(repository)) {
 			return { kind: 'miss' };

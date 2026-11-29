@@ -57,6 +57,7 @@ import {
 	createUnofficialRepoDiscoveryCache,
 	discoverUnofficialPluginRepository,
 	fetchGitHubBinary,
+	formatGitHubRateLimitRetry,
 	formatGitHubRequestFailure,
 	formatManifestFetchFailure,
 	formatPluginReleaseFailure,
@@ -451,6 +452,7 @@ async function searchUpdates(modal: QPSModal): Promise<void> {
 	let count = 0;
 	let failedChecks = 0;
 	let rateLimitStatus: 403 | 429 | undefined;
+	let rateLimitReset: number | undefined;
 	let pluginsAttempted = 0;
 	for (const item of installedPlugins) {
 		if (isDevelopmentPlugin(modal.app, item)) continue;
@@ -463,7 +465,8 @@ async function searchUpdates(modal: QPSModal): Promise<void> {
 		) {
 			failedChecks++;
 			rateLimitStatus = manifestResult.status;
-			console.warn(`GitHub rate limit reached (HTTP ${rateLimitStatus}); stopping update scan.`);
+			rateLimitReset = manifestResult.rateLimitReset;
+			console.warn(`GitHub hourly API rate limit exceeded (HTTP ${rateLimitStatus}); stopping update scan.`);
 			break;
 		}
 		if (manifestResult.kind !== 'success') {
@@ -494,7 +497,7 @@ async function searchUpdates(modal: QPSModal): Promise<void> {
 	}
 	if (rateLimitStatus !== undefined) {
 		new Notice(
-			`GitHub rate limit reached (HTTP ${rateLimitStatus}). Stopped after checking ${pluginsAttempted} plugin${pluginsAttempted === 1 ? '' : 's'}; found ${count} update${count === 1 ? '' : 's'} and ${failedChecks} check${failedChecks === 1 ? '' : 's'} failed. Try again later.`,
+			`GitHub hourly API rate limit exceeded (HTTP ${rateLimitStatus}). Stopped after checking ${pluginsAttempted} plugin${pluginsAttempted === 1 ? '' : 's'}; found ${count} update${count === 1 ? '' : 's'} and ${failedChecks} check${failedChecks === 1 ? '' : 's'} failed. ${formatGitHubRateLimitRetry(rateLimitReset)}`,
 			7000
 		);
 	} else if (open) {
@@ -556,8 +559,8 @@ async function updateUnofficialPlugin(
 				}
 				if (discoveryResult.kind === 'rate-limit') {
 					new Notice(
-						`GitHub rate limit reached (HTTP ${discoveryResult.status}). Try again later.`,
-						5000
+						`GitHub hourly API rate limit exceeded (HTTP ${discoveryResult.status}). ${formatGitHubRateLimitRetry(discoveryResult.rateLimitReset)}`,
+						7000
 					);
 					return;
 				}
@@ -576,7 +579,15 @@ async function updateUnofficialPlugin(
 
 			const releaseResult = await getLatestPluginRelease(modal, pluginItem.id);
 			if (releaseResult.kind !== 'success') {
-				new Notice(formatPluginReleaseFailure(releaseResult, pluginItem.id), 5000);
+				const isRateLimited =
+					releaseResult.kind === 'http-error' &&
+					(releaseResult.rateLimited ||
+						releaseResult.status === 403 ||
+						releaseResult.status === 429);
+				new Notice(
+					formatPluginReleaseFailure(releaseResult, pluginItem.id),
+					isRateLimited ? 7000 : 5000
+				);
 				return;
 			}
 
@@ -752,6 +763,7 @@ async function searchUnofficialPluginUpdates(modal: QPSModal): Promise<void> {
 	let failedChecks = 0;
 	let discoveredRepos = 0;
 	let rateLimitStatus: 403 | 429 | undefined;
+	let rateLimitReset: number | undefined;
 	let pluginsAttempted = 0;
 	const discoveryCache = createUnofficialRepoDiscoveryCache();
 	const progressNotice = new Notice(
@@ -777,8 +789,9 @@ async function searchUnofficialPluginUpdates(modal: QPSModal): Promise<void> {
 					if (discoveryResult.kind === 'rate-limit') {
 						failedChecks++;
 						rateLimitStatus = discoveryResult.status;
+						rateLimitReset = discoveryResult.rateLimitReset;
 						console.warn(
-							`GitHub rate limit reached (HTTP ${rateLimitStatus}); stopping update scan.`
+							`GitHub hourly API rate limit exceeded (HTTP ${rateLimitStatus}); stopping update scan.`
 						);
 						break;
 					}
@@ -802,7 +815,8 @@ async function searchUnofficialPluginUpdates(modal: QPSModal): Promise<void> {
 				) {
 					failedChecks++;
 					rateLimitStatus = releaseResult.status;
-					console.warn(`GitHub rate limit reached (HTTP ${rateLimitStatus}); stopping update scan.`);
+					rateLimitReset = releaseResult.rateLimitReset;
+					console.warn(`GitHub hourly API rate limit exceeded (HTTP ${rateLimitStatus}); stopping update scan.`);
 					break;
 				}
 				if (releaseResult.kind !== 'success') {
@@ -838,7 +852,7 @@ async function searchUnofficialPluginUpdates(modal: QPSModal): Promise<void> {
 
 	if (rateLimitStatus !== undefined) {
 		new Notice(
-			`GitHub rate limit reached (HTTP ${rateLimitStatus}). Stopped after ${pluginsAttempted}/${pluginsToCheck.length} plugin checks; found ${updatesFound} update${updatesFound === 1 ? '' : 's'} and ${failedChecks} check${failedChecks === 1 ? '' : 's'} failed. Try again later.`,
+			`GitHub hourly API rate limit exceeded (HTTP ${rateLimitStatus}). Stopped after ${pluginsAttempted}/${pluginsToCheck.length} plugin checks; found ${updatesFound} update${updatesFound === 1 ? '' : 's'} and ${failedChecks} check${failedChecks === 1 ? '' : 's'} failed. ${formatGitHubRateLimitRetry(rateLimitReset)}`,
 			7000
 		);
 	} else if (updatesFound > 0) {
@@ -1376,8 +1390,8 @@ export const openGitHubRepo = async (
 			await modal.plugin.saveSettings();
 		} else if (discoveryResult.kind === 'rate-limit') {
 			new Notice(
-				`GitHub rate limit reached (HTTP ${discoveryResult.status}). Try again later.`,
-				5000
+				`GitHub hourly API rate limit exceeded (HTTP ${discoveryResult.status}). ${formatGitHubRateLimitRetry(discoveryResult.rateLimitReset)}`,
+				7000
 			);
 			return;
 		}
