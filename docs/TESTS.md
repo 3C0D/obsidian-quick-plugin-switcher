@@ -7,19 +7,12 @@ Les cinq scripts de `scripts/` dont le nom commence par `test-` ou `check-` serv
 Dans le dossier du dépôt, une commande à la fois :
 
 ```
-yarn install
 yarn test:plugin-batch
 yarn test:plugin-zip
 yarn test:dev-plugin
 yarn test:catalog
 yarn check:plugin-ids
 ```
-
-`yarn install` ne sert qu'une seule fois (ou après un changement de dépendances).
-
-> PowerShell (Windows) ne connaît pas `&&` pour enchaîner des commandes : lancez chaque ligne séparément.
-
-Quand tout va bien, chaque script se termine par une ligne « passed ». En cas d'échec, l'erreur s'affiche en rouge et le script s'arrête.
 
 ## Ce que teste chaque script
 
@@ -72,7 +65,3 @@ Fin normale : `21 passed, 0 failed`
 Pas vraiment un test. Télécharge la liste officielle des plugins communautaires depuis GitHub (**connexion Internet nécessaire**) et vérifie que chaque identifiant est accepté par `isValidPluginId()`.
 
 Fin normale : `Validated <nombre> official community plugin IDs.`
-
-## Pour vérifier que le plugin compile
-
-`yarn build` vérifie les types puis construit `main.js`. Ce n'est pas un test, mais c'est la première chose à lancer après une modification du code.
