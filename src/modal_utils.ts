@@ -510,13 +510,13 @@ export function isDevelopmentFolder(
 	}
 }
 
-type ZipModeSettings = Pick<QPSSettings, 'unofficialPluginZipMode'>;
+export type ZipModeSettings = Pick<QPSSettings, 'unofficialPluginZipMode'>;
 
 /** Detects local development plugin folders on desktop (contains .git, package.json, or node_modules). */
 export function isDevelopmentPlugin(
 	app: App,
 	pluginItem: PluginManifest,
-	settings?: ZipModeSettings
+	settings: ZipModeSettings
 ): boolean {
 	if (!Platform.isDesktop || !pluginItem.dir) return false;
 	try {
@@ -524,7 +524,7 @@ export function isDevelopmentPlugin(
 		if (!pluginPath) return false;
 
 		const installedViaReleaseZip =
-			settings?.unofficialPluginZipMode?.[pluginItem.id] === true;
+			settings.unofficialPluginZipMode?.[pluginItem.id] === true;
 		return isDevelopmentFolder(pluginPath, { installedViaReleaseZip });
 	} catch {
 		return false;
@@ -553,7 +553,7 @@ export function getPluginFolderPath(app: App, pluginId: string): string | null {
 export function isInstalledDevelopmentPlugin(
 	app: App,
 	pluginId: string,
-	settings?: ZipModeSettings
+	settings: ZipModeSettings
 ): boolean {
 	const manifest = app.plugins.manifests[pluginId];
 	return manifest ? isDevelopmentPlugin(app, manifest, settings) : false;
@@ -580,8 +580,8 @@ export function isDevelopmentPluginFolderOnDisk(
 function getInstalledPluginRepositoryInfo(
 	app: App,
 	pluginItem: PluginManifest,
-	configuredRepository?: string,
-	settings?: ZipModeSettings
+	configuredRepository: string | undefined,
+	settings: ZipModeSettings
 ): InstalledPluginRepositoryInfo {
 	const isDevelopment = isDevelopmentPlugin(app, pluginItem, settings);
 	if (configuredRepository?.trim()) {
@@ -599,8 +599,8 @@ export function isOfficialCommunityPlugin(
 	app: App,
 	pluginItem: PluginManifest | undefined,
 	communityPlugin: PluginCommInfo,
-	configuredRepository?: string,
-	settings?: ZipModeSettings
+	configuredRepository: string | undefined,
+	settings: ZipModeSettings
 ): boolean {
 	if (!pluginItem || pluginItem.id !== communityPlugin.id) return false;
 	const officialRepository = normalizeGitHubRepository(communityPlugin.repo);

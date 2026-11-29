@@ -38,7 +38,8 @@ import {
 	openPluginSettings,
 	reOpenModal,
 	showHotkeysFor,
-	uninstallPluginAndClearSource
+	uninstallPluginAndClearSource,
+	type ZipModeSettings
 } from './modal_utils.ts';
 import { base64ToUint8Array, getSelectedContent, isEnabled } from './utils.ts';
 import {
@@ -882,8 +883,8 @@ export async function confirmDevelopmentPluginUninstall(
 	plugins: readonly DevelopmentPluginSummary[],
 	options: {
 		hasOtherPluginsInGroup?: boolean;
-		settings?: Pick<QPSSettings, 'unofficialPluginZipMode'>;
-	} = {}
+		settings: ZipModeSettings;
+	}
 ): Promise<boolean> {
 	const devPlugins = plugins.filter((plugin) =>
 		isInstalledDevelopmentPlugin(app, plugin.id, options.settings)

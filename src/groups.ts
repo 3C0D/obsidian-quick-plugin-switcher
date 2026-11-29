@@ -302,7 +302,7 @@ export const groupMenu = async (
 	}
 };
 
-async function uninstallAllPluginsInGroup(
+export async function uninstallAllPluginsInGroup(
 	modal: CPModal,
 	groupNumber: number
 ): Promise<void> {
