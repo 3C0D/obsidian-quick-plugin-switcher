@@ -334,18 +334,25 @@ async function uninstallAllPluginsInGroup(
 	let uninstalledAny = false;
 	for (const id of installedIds) {
 		if (devPluginIds.has(id) && !allowDevUninstall) continue;
+		const pluginName = commPlugins[id]?.name ?? id;
 		try {
 			const uninstalled = await uninstallPluginAndClearSource(modal, id, {
 				allowDevelopment: allowDevUninstall
 			});
 			if (uninstalled) {
 				uninstalledAny = true;
-				new Notice(`${commPlugins[id].name} uninstalled`, 5000);
+				new Notice(`${pluginName} uninstalled`, 5000);
 			}
 		} catch (error: unknown) {
 			const message = error instanceof Error ? error.message : String(error);
-			new Notice(`Failed to uninstall ${commPlugins[id].name}: ${message}`, 5000);
+			new Notice(`Failed to uninstall ${pluginName}: ${message}`, 5000);
 		}
+	}
+	if (devPlugins.length > 0 && !allowDevUninstall) {
+		new Notice(
+			`${devPlugins.length} development plugin${devPlugins.length === 1 ? '' : 's'} skipped.`,
+			4000
+		);
 	}
 	if (uninstalledAny) {
 		await reOpenModal(modal, false, false);

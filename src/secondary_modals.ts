@@ -734,16 +734,22 @@ export class ConfigureGitHubRepoModal extends Modal {
 
 type ConfirmCallback = (confirmed: boolean) => void;
 
+export interface ConfirmModalOptions {
+	destructive?: boolean;
+}
+
 /** Generic confirmation modal with a checkmark/cross button pair. */
 class ConfirmModal extends Modal {
 	private resolved = false;
+	private focusTimer?: ReturnType<typeof setTimeout>;
 
 	constructor(
 		app: App,
 		public message: string,
 		public callback: ConfirmCallback,
 		public width?: number,
-		public height?: number
+		public height?: number,
+		public options: ConfirmModalOptions = {}
 	) {
 		super(app);
 	}
@@ -767,24 +773,56 @@ class ConfirmModal extends Modal {
 
 		contentEl.createEl('p').setText(this.message);
 
-		new Setting(this.contentEl)
-			.addButton((b) => {
-				b.setIcon('checkmark')
-					.setCta()
-					.onClick(() => {
-						this.resolveChoice(true);
-						this.close();
-					});
-			})
-			.addExtraButton((b) =>
-				b.setIcon('cross').onClick(() => {
-					this.resolveChoice(false);
-					this.close();
+		if (this.options.destructive) {
+			let cancelButtonEl: HTMLButtonElement | undefined;
+			new Setting(this.contentEl)
+				.addButton((b) => {
+					b.setIcon('cross')
+						.setTooltip('Cancel')
+						.onClick(() => {
+							this.resolveChoice(false);
+							this.close();
+						});
+					cancelButtonEl = b.buttonEl;
 				})
-			);
+				.addButton((b) => {
+					b.setIcon('checkmark')
+						.setTooltip('Confirm')
+						.setWarning()
+						.onClick(() => {
+							this.resolveChoice(true);
+							this.close();
+						});
+				});
+			// Keep focus on Cancel so pressing Enter never triggers a destructive action by default.
+			cancelButtonEl?.focus();
+			this.focusTimer = setTimeout(() => {
+				cancelButtonEl?.focus();
+			}, 0);
+		} else {
+			new Setting(this.contentEl)
+				.addButton((b) => {
+					b.setIcon('checkmark')
+						.setCta()
+						.onClick(() => {
+							this.resolveChoice(true);
+							this.close();
+						});
+				})
+				.addExtraButton((b) =>
+					b.setIcon('cross').onClick(() => {
+						this.resolveChoice(false);
+						this.close();
+					})
+				);
+		}
 	}
 
 	onClose(): void {
+		if (this.focusTimer !== undefined) {
+			clearTimeout(this.focusTimer);
+			this.focusTimer = undefined;
+		}
 		const { contentEl } = this;
 		contentEl.empty();
 		this.resolveChoice(false);
@@ -796,7 +834,8 @@ async function openConfirmModal(
 	app: App,
 	message: string,
 	width?: number,
-	height?: number
+	height?: number,
+	options?: ConfirmModalOptions
 ): Promise<boolean> {
 	return await new Promise((resolve) => {
 		new ConfirmModal(
@@ -806,7 +845,8 @@ async function openConfirmModal(
 				resolve(confirmed);
 			},
 			width ?? undefined,
-			height ?? undefined
+			height ?? undefined,
+			options
 		).open();
 	});
 }
@@ -816,9 +856,16 @@ export async function confirm(
 	app: App,
 	message: string,
 	width?: number,
-	height?: number
+	height?: number,
+	options?: ConfirmModalOptions
 ): Promise<boolean> {
-	return await openConfirmModal(app, message, width ?? undefined, height ?? undefined);
+	return await openConfirmModal(
+		app,
+		message,
+		width ?? undefined,
+		height ?? undefined,
+		options
+	);
 }
 
 export interface DevelopmentPluginSummary {
@@ -850,7 +897,7 @@ export async function confirmDevelopmentPluginUninstall(
 			? `Warning: "${devPlugins[0].name}" is a local development plugin (its folder contains .git, package.json, or node_modules). Uninstalling it will permanently delete the entire plugin folder and any unpushed work will be lost. Continue?`
 			: `Warning: The following ${isSingle ? 'plugin' : 'plugins'} in this group ${isSingle ? 'is a local development plugin' : 'are local development plugins'} (folder contains .git, package.json, or node_modules): ${devPlugins.map((plugin) => plugin.name).join(', ')}. Uninstalling ${isSingle ? 'it' : 'them'} will permanently delete ${isSingle ? 'its folder' : 'their folders'} and any unpushed work will be lost. ${options.hasOtherPluginsInGroup ? `Confirm to uninstall ${isSingle ? 'it' : 'them'} too, or cancel to skip ${isSingle ? 'it' : 'them'} and uninstall only the other plugins.` : 'Continue?'}`;
 
-	return confirm(app, message, 480);
+	return confirm(app, message, 480, undefined, { destructive: true });
 }
 
 /**
