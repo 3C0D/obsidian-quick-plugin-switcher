@@ -25,10 +25,18 @@ export const togglePlugin = async (
 	pluginItem: PluginInstalled
 ): Promise<void> => {
 	const { plugin } = modal;
-	pluginItem.enabled = !pluginItem.enabled;
-	pluginItem.enabled
-		? await conditionalEnable(modal, pluginItem.id)
-		: await modal.app.plugins.disablePluginAndSave(pluginItem.id);
+	const shouldBeEnabled = !pluginItem.enabled;
+	try {
+		if (shouldBeEnabled) await conditionalEnable(modal, pluginItem.id);
+		else await modal.app.plugins.disablePluginAndSave(pluginItem.id);
+	} catch (error: unknown) {
+		const action = shouldBeEnabled ? 'enable' : 'disable';
+		console.warn(`Quick Plugin Switcher could not ${action} ${pluginItem.id}:`, error);
+		new Notice(`Could not ${action} ${pluginItem.name}.`, 4000);
+	}
+	// Obsidian is the source of truth, after a success as well as after a failure: an
+	// operation that threw half-way must not leave QPS with a state Obsidian does not have.
+	pluginItem.enabled = isPluginEnabled(modal, pluginItem.id);
 	plugin.getLength();
 	await reOpenModal(modal);
 };

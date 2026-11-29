@@ -827,6 +827,79 @@ try {
 		false
 	);
 
+	// 7. togglePlugin records Obsidian's real state, also when the operation fails
+	{
+		const loaded = new Set<string>();
+		const failures = { enable: false, disable: false };
+		const toggleApp = {
+			plugins: {
+				getPlugin(id: string): unknown {
+					return loaded.has(id) ? { id } : null;
+				},
+				async enablePluginAndSave(id: string): Promise<void> {
+					if (failures.enable) throw new Error('simulated enable failure');
+					loaded.add(id);
+				},
+				async enablePlugin(id: string): Promise<void> {
+					if (failures.enable) throw new Error('simulated enable failure');
+					loaded.add(id);
+				},
+				async disablePluginAndSave(id: string): Promise<void> {
+					if (failures.disable) throw new Error('simulated disable failure');
+					loaded.delete(id);
+				}
+			}
+		};
+		const toggled = {
+			id: 'toggle-me',
+			name: 'Toggle Me',
+			enabled: false,
+			delayed: false,
+			time: 0,
+			dir: '.obsidian/plugins/toggle-me'
+		};
+		let saves = 0;
+		const toggleModal = {
+			app: toggleApp,
+			plugin: {
+				settings: { installed: { 'toggle-me': toggled } },
+				isUnloading: () => false,
+				cancelDelayedPluginEnable(): void {},
+				getLength(): void {},
+				async saveSettings(): Promise<void> {
+					saves++;
+				}
+			},
+			async onOpen(): Promise<void> {}
+		};
+
+		await modalUtils.togglePlugin(toggleModal, toggled);
+		assert.equal(toggled.enabled, true, 'a successful enable is recorded');
+		assert.equal(saves, 1, 'the settings are saved and the modal refreshed');
+
+		await modalUtils.togglePlugin(toggleModal, toggled);
+		assert.equal(toggled.enabled, false, 'a successful disable is recorded');
+
+		toggled.enabled = false;
+		failures.enable = true;
+		testGlobals.__qpsTestNotices = [];
+		await modalUtils.togglePlugin(toggleModal, toggled);
+		failures.enable = false;
+		assert.equal(toggled.enabled, false, 'a failed enable does not mark the plugin enabled');
+		assert.ok(
+			testGlobals.__qpsTestNotices.some((notice) => notice.includes('Could not enable Toggle Me')),
+			'the failure is reported to the user'
+		);
+
+		// Obsidian keeps the plugin loaded when disabling fails: QPS must keep it enabled.
+		loaded.add('toggle-me');
+		toggled.enabled = true;
+		failures.disable = true;
+		await modalUtils.togglePlugin(toggleModal, toggled);
+		failures.disable = false;
+		assert.equal(toggled.enabled, true, 'a failed disable does not mark the plugin disabled');
+	}
+
 	console.log('Development plugin protection tests passed.');
 } finally {
 	fs.rmSync(tmpDir, { recursive: true, force: true });
