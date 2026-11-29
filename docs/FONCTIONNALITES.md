@@ -89,7 +89,7 @@ Le menu d’options du catalogue (exposé par le chemin desktop) propose : insta
 
 ### README, notes et traduction
 
-- Le README est chargé depuis GitHub (QPS essaie `README.md`, puis `README.org`), rendu dans une fenêtre Obsidian et ses liens relatifs sont adaptés à l’affichage hors de GitHub. La fenêtre donne également accès au dépôt et, selon l’état du plugin, à l’installation, l’activation, la désactivation, la désinstallation, aux réglages et raccourcis Obsidian. Une sélection de texte peut être copiée ou traduite.
+- Le README est chargé depuis GitHub (QPS essaie `README.md`, `readme.md`, puis `README.org`/`readme.org`, via `raw.githubusercontent.com`), rendu dans une fenêtre Obsidian et ses liens relatifs sont adaptés à l’affichage hors de GitHub. La fenêtre donne également accès au dépôt et, selon l’état du plugin, à l’installation, l’activation, la désactivation, la désinstallation, aux réglages et raccourcis Obsidian. Une sélection de texte peut être copiée ou traduite.
 - Les notes sont enregistrées dans un seul fichier Markdown `Community plugins notes.md`, à la racine du coffre ou dans le dossier configuré. Les titres H1, basés sur le nom affiché du plugin, servent de séparateurs ; le texte d’une note ne doit donc pas contenir de titre H1. Des plugins de même nom peuvent entrer en collision.
 - La traduction d’un texte sélectionné requiert le plugin externe `obsidian-translate` avec un traducteur valide ; QPS lui transmet une langue source anglaise et laisse le plugin externe déterminer la langue cible.
 

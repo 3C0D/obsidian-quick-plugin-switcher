@@ -842,7 +842,7 @@ export async function fetchData(url: string, message?: string): Promise<unknown>
 	return null;
 }
 
-/** Formats the retry hint for a GitHub hourly rate-limit notice. */
+/** Formats the retry hint for a GitHub rate-limit notice. */
 export function formatGitHubRateLimitRetry(rateLimitReset?: number): string {
 	if (rateLimitReset !== undefined && Number.isFinite(rateLimitReset)) {
 		const remainingMs = rateLimitReset - Date.now();
@@ -868,10 +868,10 @@ export function formatGitHubRequestFailure(
 			return context;
 		case 'http-error':
 			if (result.rateLimited || result.status === 429) {
-				return `${context} GitHub hourly API rate limit exceeded (HTTP ${result.status}). ${formatGitHubRateLimitRetry(result.rateLimitReset)}`;
+				return `${context} GitHub rate limit reached (HTTP ${result.status}). ${formatGitHubRateLimitRetry(result.rateLimitReset)}`;
 			}
 			if (result.status === 403) {
-				return `${context} (HTTP 403 — GitHub hourly API rate limit may have been exceeded). ${formatGitHubRateLimitRetry(result.rateLimitReset)}`;
+				return `${context} (HTTP 403 — GitHub rate limit may have been reached). ${formatGitHubRateLimitRetry(result.rateLimitReset)}`;
 			}
 			return `${context} (HTTP ${result.status}).`;
 		case 'network-error':
@@ -918,20 +918,25 @@ export function formatPluginReleaseFailure(
 	}
 }
 
-/** Tries README.md then README.org from the GitHub API. Returns the raw API response or null. */
-export async function getReadMe(item: PluginCommInfo): Promise<unknown> {
+/**
+ * Tries README.md, readme.md, README.org then readme.org from raw.githubusercontent.com — the same host as the
+ * update checks, which has no GitHub API hourly quota (60 requests/hour without a token).
+ * Returns the markdown text or null.
+ */
+export async function getReadMe(item: PluginCommInfo): Promise<string | null> {
 	const repo = item.repo;
-	const readmeFormats = ['README.md', 'README.org'];
+	// raw.githubusercontent.com is case-sensitive, hence the lowercase fallbacks.
+	const readmeFormats = ['README.md', 'readme.md', 'README.org', 'readme.org'];
 
 	for (const format of readmeFormats) {
-		const repoURL = `https://api.github.com/repos/${repo}/contents/${format}`;
-		try {
-			const response = await requestUrl(repoURL);
-			if (response.status === 200) {
-				return response.json;
+		const result = await requestGitHubResponse(
+			`https://raw.githubusercontent.com/${repo}/HEAD/${format}`
+		);
+		if (result.kind === 'response') {
+			const { status, text } = result.response;
+			if (status === 200 && text.trim().length > 0) {
+				return text;
 			}
-		} catch {
-			// console.warn(`Error fetching ${format} for ${repo}:`, error);
 		}
 	}
 
