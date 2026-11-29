@@ -103,11 +103,13 @@ Click the **rocket icon** to manage updates separately for official community ca
 
 ![Updates menu for official and unofficial plugins](img/updates_menu.png)
 
-- **Search** checks for newer releases and marks plugins with pending updates.
-- **Cancel pending** clears the pending update markers.
+- **Search** checks for newer releases and marks plugins with pending updates (gold double border for official plugins, orange double border for unofficial plugins).
+- **Cancel pending** clears all pending update markers for that category (or right-click an individual marked plugin and choose **`Cancel pending update`** to exclude it from bulk apply).
 - **Apply** downloads and installs all pending updates for that category. If Quick Plugin Switcher itself is in the update list, it is always updated last, then reloaded so its window restarts cleanly on the new version.
 - For already-installed unofficial plugins without a saved GitHub repository, QPS automatically tries to discover and verify the repository from the plugin's `manifest.json` (`authorUrl` / `author`, confirming an exact `manifest.id` match). You can also configure or override a repository manually via **`Set GitHub repository`** in the plugin's context menu.
 - Development plugins (detected locally on desktop) are skipped during update checks.
+
+![Pending unofficial plugin update highlighted with an orange double border](img/unofficial_update_pending.png)
 
 ### Filters
 
@@ -129,6 +131,7 @@ Plugin cards communicate catalog provenance, startup delays, desktop-only requir
 
 - **Official catalog plugin**: default border and text style.
 - **Unofficial / GitHub plugin**: teal border and plugin name.
+- **Pending update**: gold double border for official plugins, orange double border for unofficial/GitHub plugins.
 - **Startup delay badge**: green number on the toggle showing the delay in seconds.
 - **Desktop-only plugin (`ᴰ`)**: superscript `ᴰ` prefix and solid double bottom border (automatically disabled on mobile).
 - **Platform target — Desktop** (`Run on Desktop`): purple dashed bottom border.
