@@ -29,10 +29,7 @@ import {
 const CATALOG_IDLE_LOAD_DELAY_MS = 2000;
 
 // note: if the notes file doesn't exist, the green class on noted plugins should be removed
-export default class QuickPluginSwitcher
-	extends Plugin
-	implements CommunityCatalogHost
-{
+export default class QuickPluginSwitcher extends Plugin implements CommunityCatalogHost {
 	settings: QPSSettings;
 	lengthAll = 0;
 	lengthDisabled = 0;

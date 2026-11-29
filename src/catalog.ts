@@ -1,7 +1,4 @@
-import {
-	CATALOG_FORMAT_VERSION,
-	COMMUNITY_CATALOG_VERSION
-} from './types/variables.ts';
+import { CATALOG_FORMAT_VERSION, COMMUNITY_CATALOG_VERSION } from './types/variables.ts';
 
 /**
  * Community catalog storage.
@@ -96,10 +93,7 @@ export interface PluginCommUserData {
 }
 
 /** Shape of data.json. */
-export type PersistedSettings = Omit<
-	QPSSettings,
-	'commPlugins' | 'plugins'
-> & {
+export type PersistedSettings = Omit<QPSSettings, 'commPlugins' | 'plugins'> & {
 	/** 0 while a legacy inline catalog still has to be migrated. */
 	catalogFormatVersion: number;
 	commPlugins: Record<string, PluginCommUserData>;
@@ -125,10 +119,7 @@ function toIdList(value: unknown): string[] {
 }
 
 /** Builds a catalog entry from loosely typed data, defaulting every public field. */
-function normalizeCatalogEntry(
-	id: string,
-	value: unknown
-): CommunityCatalogEntry | null {
+function normalizeCatalogEntry(id: string, value: unknown): CommunityCatalogEntry | null {
 	if (!isRecord(value)) return null;
 	return {
 		id,
@@ -173,10 +164,7 @@ export function serializeCommunityCatalog(catalog: CommunityCatalogFile): string
 }
 
 /** Compares a cache file against the catalog that was supposed to be written. */
-export function catalogFileMatches(
-	raw: string,
-	expected: CommunityCatalogFile
-): boolean {
+export function catalogFileMatches(raw: string, expected: CommunityCatalogFile): boolean {
 	let parsed: unknown;
 	try {
 		parsed = JSON.parse(raw);
@@ -223,7 +211,11 @@ export function detectLegacyCatalog(saved: unknown): LegacyCatalogData | null {
 			isRecord(entry) &&
 			(typeof entry.name === 'string' || typeof entry.repo === 'string')
 	);
-	if (!hasPublicMetadata && Object.keys(pluginStats).length === 0 && plugins.length === 0) {
+	if (
+		!hasPublicMetadata &&
+		Object.keys(pluginStats).length === 0 &&
+		plugins.length === 0
+	) {
 		return null;
 	}
 
@@ -236,9 +228,7 @@ export function detectLegacyCatalog(saved: unknown): LegacyCatalogData | null {
 }
 
 /** Builds the cache content from a legacy inline catalog. */
-export function buildCatalogFromLegacy(
-	legacy: LegacyCatalogData
-): CommunityCatalogFile {
+export function buildCatalogFromLegacy(legacy: LegacyCatalogData): CommunityCatalogFile {
 	const orderedIds = legacy.plugins.length
 		? legacy.plugins
 		: Object.keys(legacy.commPlugins);
@@ -339,10 +329,7 @@ export function buildCatalogFromOfficialData(
 }
 
 /** Fills every field of a community plugin entry so the UI never reads undefined. */
-export function normalizeCommPluginEntry(
-	id: string,
-	value: unknown
-): PluginCommInfo {
+export function normalizeCommPluginEntry(id: string, value: unknown): PluginCommInfo {
 	const source: Record<string, unknown> = isRecord(value) ? value : {};
 	const groupInfo = isRecord(source.groupCommInfo) ? source.groupCommInfo : {};
 	return {
@@ -356,8 +343,8 @@ export function normalizeCommPluginEntry(
 		groupCommInfo: {
 			hidden: groupInfo.hidden === true,
 			groupIndices: Array.isArray(groupInfo.groupIndices)
-				? groupInfo.groupIndices.filter(
-						(index): index is number => Number.isInteger(index)
+				? groupInfo.groupIndices.filter((index): index is number =>
+						Number.isInteger(index)
 					)
 				: []
 		},
@@ -366,9 +353,7 @@ export function normalizeCommPluginEntry(
 }
 
 /** Reads the user-owned community plugin data persisted in data.json. */
-export function normalizeLoadedCommPlugins(
-	raw: unknown
-): Record<string, PluginCommInfo> {
+export function normalizeLoadedCommPlugins(raw: unknown): Record<string, PluginCommInfo> {
 	const commPlugins: Record<string, PluginCommInfo> = {};
 	if (!isRecord(raw)) return commPlugins;
 	for (const [id, value] of Object.entries(raw)) {
@@ -557,7 +542,10 @@ export class CommunityCatalogManager {
 		try {
 			payload = await this.host.fetchOfficialCatalog();
 		} catch (error) {
-			console.error('Quick Plugin Switcher failed to fetch the community catalog:', error);
+			console.error(
+				'Quick Plugin Switcher failed to fetch the community catalog:',
+				error
+			);
 			return false;
 		}
 		if (!payload) return false;
@@ -755,7 +743,9 @@ export class CommunityCatalogManager {
 			await adapter.write(temporaryPath, serialized);
 			const written = await adapter.read(temporaryPath);
 			if (!catalogFileMatches(written, catalog)) {
-				throw new Error('The community catalog cache could not be verified after writing.');
+				throw new Error(
+					'The community catalog cache could not be verified after writing.'
+				);
 			}
 
 			if (adapter.rename) {

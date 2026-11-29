@@ -303,7 +303,8 @@ export async function extractPluginReleaseArchive(
 		.filter((file) => !isProtectedPluginStateFile(file.relativePath))
 		.map((file) => {
 			const relativePath = normalizeArchivePath(file.relativePath);
-			if (!relativePath) throw new Error(`Unsafe plugin archive path: ${file.relativePath}`);
+			if (!relativePath)
+				throw new Error(`Unsafe plugin archive path: ${file.relativePath}`);
 			const destination = normalizePath(`${pluginFolder}/${relativePath}`);
 			if (!destination.startsWith(`${pluginFolder}/`)) {
 				throw new Error(`Plugin archive path escapes its folder: ${file.relativePath}`);

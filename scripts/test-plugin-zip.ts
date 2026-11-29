@@ -83,7 +83,10 @@ try {
 		},
 		async readBinary(relPath: string): Promise<ArrayBuffer> {
 			const buffer = fs.readFileSync(path.join(vaultRoot, relPath));
-			return buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.byteLength);
+			return buffer.buffer.slice(
+				buffer.byteOffset,
+				buffer.byteOffset + buffer.byteLength
+			);
 		},
 		async remove(relPath: string): Promise<void> {
 			fs.rmSync(path.join(vaultRoot, relPath), { force: true });
@@ -124,20 +127,32 @@ try {
 		fs.mkdirSync(path.join(pluginRoot, 'assets'), { recursive: true });
 		fs.mkdirSync(path.join(pluginRoot, 'node_modules', 'helper'), { recursive: true });
 		fs.writeFileSync(path.join(pluginRoot, 'main.js'), 'module.exports = "1.0.0";');
-		fs.writeFileSync(path.join(pluginRoot, 'manifest.json'), `${JSON.stringify({ ...manifest, version: '1.0.0' }, null, 2)}\n`);
+		fs.writeFileSync(
+			path.join(pluginRoot, 'manifest.json'),
+			`${JSON.stringify({ ...manifest, version: '1.0.0' }, null, 2)}\n`
+		);
 		fs.writeFileSync(path.join(pluginRoot, 'styles.css'), '/* 1.0.0 */');
-		fs.writeFileSync(path.join(pluginRoot, 'data.json'), '{"settings":"user","keep":true}');
+		fs.writeFileSync(
+			path.join(pluginRoot, 'data.json'),
+			'{"settings":"user","keep":true}'
+		);
 		fs.writeFileSync(
 			path.join(pluginRoot, 'community-catalog.json'),
 			'{"version":1,"fetchedAt":1,"pluginIds":["a"],"plugins":{"a":{"id":"a"}}}'
 		);
 		fs.writeFileSync(path.join(pluginRoot, 'assets', 'logo.png'), 'old-logo');
-		fs.writeFileSync(path.join(pluginRoot, 'node_modules', 'helper', 'index.js'), 'module.exports = 1;');
+		fs.writeFileSync(
+			path.join(pluginRoot, 'node_modules', 'helper', 'index.js'),
+			'module.exports = 1;'
+		);
 	};
 
 	const createZip = (entries: Record<string, Uint8Array>): ArrayBuffer => {
 		const zipped = zipSync(entries);
-		return zipped.buffer.slice(zipped.byteOffset, zipped.byteOffset + zipped.byteLength) as ArrayBuffer;
+		return zipped.buffer.slice(
+			zipped.byteOffset,
+			zipped.byteOffset + zipped.byteLength
+		) as ArrayBuffer;
 	};
 
 	const archiveEntries = (): Record<string, Uint8Array> => ({
@@ -153,14 +168,17 @@ try {
 	// 1. preparePluginReleaseArchive drops root plugin state files, whatever their case
 	{
 		resetInstalledPlugin();
-		const prepared = pluginZip.preparePluginReleaseArchive(createZip(archiveEntries()), manifest);
-		const relativePaths = prepared.map((file: { relativePath: string }) => file.relativePath).sort();
+		const prepared = pluginZip.preparePluginReleaseArchive(
+			createZip(archiveEntries()),
+			manifest
+		);
+		const relativePaths = prepared
+			.map((file: { relativePath: string }) => file.relativePath)
+			.sort();
 
 		assert.deepEqual(relativePaths, ['assets/logo.png', 'main.js', 'styles.css']);
 		assert.ok(
-			!relativePaths.some(
-				(relativePath) => relativePath.toLowerCase() === 'data.json'
-			),
+			!relativePaths.some((relativePath) => relativePath.toLowerCase() === 'data.json'),
 			'data.json must not be part of the extracted files'
 		);
 		assert.ok(
@@ -183,7 +201,9 @@ try {
 			'sub/community-catalog.json': strToU8('{"nested":true}')
 		});
 		const prepared = pluginZip.preparePluginReleaseArchive(zip, manifest);
-		const relativePaths = prepared.map((file: { relativePath: string }) => file.relativePath).sort();
+		const relativePaths = prepared
+			.map((file: { relativePath: string }) => file.relativePath)
+			.sort();
 		assert.deepEqual(relativePaths, [
 			'assets/data.json',
 			'assets/logo.png',
@@ -212,7 +232,10 @@ try {
 	// 2b. An uppercase variant is ignored too (case-insensitive filesystems)
 	{
 		const { 'data.json': _lowercase, ...others } = archiveEntries();
-		const zip = createZip({ ...others, 'DATA.JSON': strToU8('{"settings":"uppercase"}') });
+		const zip = createZip({
+			...others,
+			'DATA.JSON': strToU8('{"settings":"uppercase"}')
+		});
 		const prepared = pluginZip.preparePluginReleaseArchive(zip, manifest);
 		assert.deepEqual(
 			prepared.map((file: { relativePath: string }) => file.relativePath).sort(),
@@ -236,7 +259,10 @@ try {
 		assert.equal(pluginZip.isProtectedPluginStateFile('community-catalog.json'), true);
 		assert.equal(pluginZip.isProtectedPluginStateFile('Community-Catalog.JSON'), true);
 		assert.equal(pluginZip.isProtectedPluginStateFile('assets/data.json'), false);
-		assert.equal(pluginZip.isProtectedPluginStateFile('sub/community-catalog.json'), false);
+		assert.equal(
+			pluginZip.isProtectedPluginStateFile('sub/community-catalog.json'),
+			false
+		);
 		assert.equal(pluginZip.isProtectedPluginStateFile('main.js'), false);
 		assert.equal(pluginZip.isProtectedPluginStateFile(''), false);
 		assert.equal(pluginZip.isProtectedPluginStateFile('../data.json'), false);
@@ -257,13 +283,21 @@ try {
 
 		await pluginZip.extractPluginReleaseArchive(app, manifest, prepared);
 
-		assert.equal(readPluginFile('data.json'), '{"settings":"user","keep":true}', 'settings are untouched');
+		assert.equal(
+			readPluginFile('data.json'),
+			'{"settings":"user","keep":true}',
+			'settings are untouched'
+		);
 		assert.equal(
 			readPluginFile('community-catalog.json'),
 			'{"version":1,"fetchedAt":1,"pluginIds":["a"],"plugins":{"a":{"id":"a"}}}',
 			'the community catalog cache is untouched'
 		);
-		assert.equal(readPluginFile('main.js'), 'module.exports = "2.0.0";', 'the plugin is updated');
+		assert.equal(
+			readPluginFile('main.js'),
+			'module.exports = "2.0.0";',
+			'the plugin is updated'
+		);
 		assert.equal(readPluginFile('styles.css'), '/* 2.0.0 */');
 		assert.equal(readPluginFile('assets/logo.png'), 'new-logo');
 		assert.equal(
@@ -277,7 +311,9 @@ try {
 			'the release manifest is restored'
 		);
 		assert.equal(
-			fs.readdirSync(pluginRoot).some((name) => name.toLowerCase() === 'data.json' && name !== 'data.json'),
+			fs
+				.readdirSync(pluginRoot)
+				.some((name) => name.toLowerCase() === 'data.json' && name !== 'data.json'),
 			false,
 			'no case-variant state file is created'
 		);
@@ -311,7 +347,11 @@ try {
 		await pluginZip.extractPluginReleaseArchive(app, manifest, prepared);
 
 		assert.equal(pluginFileExists('main.js'), true);
-		assert.equal(pluginFileExists('data.json'), false, 'no settings file comes from the ZIP');
+		assert.equal(
+			pluginFileExists('data.json'),
+			false,
+			'no settings file comes from the ZIP'
+		);
 		assert.equal(pluginFileExists('community-catalog.json'), false);
 		assert.equal(
 			JSON.parse(readPluginFile('manifest.json')).id,
@@ -335,7 +375,11 @@ try {
 		);
 		adapterState.failOnWrite = undefined;
 
-		assert.equal(readPluginFile('main.js'), 'module.exports = "1.0.0";', 'main.js is restored');
+		assert.equal(
+			readPluginFile('main.js'),
+			'module.exports = "1.0.0";',
+			'main.js is restored'
+		);
 		assert.equal(readPluginFile('styles.css'), '/* 1.0.0 */', 'styles.css is restored');
 		assert.equal(
 			JSON.parse(readPluginFile('manifest.json')).version,
@@ -357,7 +401,9 @@ try {
 		const prepared = pluginZip.preparePluginReleaseArchive(zip, manifest);
 		adapterState.failOnWrite = (relPath: string) => relPath.endsWith('main.js');
 
-		await assert.rejects(() => pluginZip.extractPluginReleaseArchive(app, manifest, prepared));
+		await assert.rejects(() =>
+			pluginZip.extractPluginReleaseArchive(app, manifest, prepared)
+		);
 		adapterState.failOnWrite = undefined;
 
 		assert.equal(fs.existsSync(pluginRoot), false, 'the partial folder is removed');

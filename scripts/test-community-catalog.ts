@@ -87,7 +87,10 @@ class FakeVault {
 		write: async (path: string, data: string): Promise<void> => {
 			this.writes.push(path);
 			if (this.failWrites) throw new Error('disk full');
-			this.files.set(path, this.corruptWrittenContent ? this.corruptWrittenContent(data) : data);
+			this.files.set(
+				path,
+				this.corruptWrittenContent ? this.corruptWrittenContent(data) : data
+			);
 		},
 		rename: async (from: string, to: string): Promise<void> => {
 			this.renames.push([from, to]);
@@ -133,7 +136,9 @@ class FakeHost implements CommunityCatalogHost {
 	}
 
 	/** Mirrors QuickPluginSwitcher.loadSettings(): defaults, then catalog integration. */
-	loadSettings(saved: unknown = this.dataJson === null ? null : JSON.parse(this.dataJson)): void {
+	loadSettings(
+		saved: unknown = this.dataJson === null ? null : JSON.parse(this.dataJson)
+	): void {
 		this.settings = {
 			...DEFAULT_SETTINGS,
 			installed: {},
@@ -223,7 +228,9 @@ function buildLegacyDataJson(plugins: GeneratedPlugin[]): string {
 				time: 0
 			}
 		},
-		groups: { 1: { name: 'Group 1', delayed: false, time: 0, applied: false, hidden: false } },
+		groups: {
+			1: { name: 'Group 1', delayed: false, time: 0, applied: false, hidden: false }
+		},
 		groupsComm: { 2: { name: 'Comm group 2', hidden: false } },
 		numberOfGroupsComm: 4,
 		unofficialPluginRepos: { 'local-plugin': 'me/local-plugin' },
@@ -271,7 +278,11 @@ async function main(): Promise<void> {
 		host.loadSettings();
 
 		assert.equal(host.manager.hasPendingMigration, true, 'migration must be pending');
-		assert.equal(host.settings.plugins.length, CATALOG_SIZE, 'the inline catalog stays usable in memory');
+		assert.equal(
+			host.settings.plugins.length,
+			CATALOG_SIZE,
+			'the inline catalog stays usable in memory'
+		);
 
 		await host.manager.migrateLegacyCatalog();
 
@@ -292,9 +303,21 @@ async function main(): Promise<void> {
 
 		await host.manager.saveSettings();
 		const payload = host.savedPayloads.at(-1) as Record<string, unknown>;
-		assert.equal(payload.catalogFormatVersion, CATALOG_FORMAT_VERSION, 'data.json is marked as migrated');
-		assert.equal(payload.plugins, undefined, 'the official id list is not persisted anymore');
-		assert.equal(payload.pluginStats, undefined, 'the stats map is not persisted anymore');
+		assert.equal(
+			payload.catalogFormatVersion,
+			CATALOG_FORMAT_VERSION,
+			'data.json is marked as migrated'
+		);
+		assert.equal(
+			payload.plugins,
+			undefined,
+			'the official id list is not persisted anymore'
+		);
+		assert.equal(
+			payload.pluginStats,
+			undefined,
+			'the stats map is not persisted anymore'
+		);
 
 		const slimSize = Buffer.byteLength(JSON.stringify(payload));
 		assert.ok(
@@ -313,9 +336,17 @@ async function main(): Promise<void> {
 		restarted.vault.files.set(CATALOG_PATH, host.vault.files.get(CATALOG_PATH)!);
 		restarted.loadSettings();
 		assert.equal(restarted.manager.hasPendingMigration, false, 'no second migration');
-		assert.equal(restarted.settings.plugins.length, 0, 'the catalog is not loaded at startup');
+		assert.equal(
+			restarted.settings.plugins.length,
+			0,
+			'the catalog is not loaded at startup'
+		);
 		await restarted.manager.ensureCatalog();
-		assert.equal(restarted.settings.plugins.length, CATALOG_SIZE, 'lazy load restores the catalog');
+		assert.equal(
+			restarted.settings.plugins.length,
+			CATALOG_SIZE,
+			'lazy load restores the catalog'
+		);
 	});
 
 	await test('groups, notes and every other customization survive the migration', async () => {
@@ -328,27 +359,44 @@ async function main(): Promise<void> {
 		const payload = host.savedPayloads.at(-1) as Record<string, unknown>;
 		const commPlugins = payload.commPlugins as Record<string, Record<string, unknown>>;
 
-		assert.deepEqual(payload.groups, { 1: { name: 'Group 1', delayed: false, time: 0, applied: false, hidden: false } });
+		assert.deepEqual(payload.groups, {
+			1: { name: 'Group 1', delayed: false, time: 0, applied: false, hidden: false }
+		});
 		assert.deepEqual(payload.groupsComm, { 2: { name: 'Comm group 2', hidden: false } });
 		assert.equal(payload.numberOfGroupsComm, 4);
 		assert.equal(payload.commPluginsNotesFolder, 'Notes/Plugins');
-		assert.deepEqual(payload.unofficialPluginRepos, { 'local-plugin': 'me/local-plugin' });
+		assert.deepEqual(payload.unofficialPluginRepos, {
+			'local-plugin': 'me/local-plugin'
+		});
 		assert.deepEqual(payload.unofficialPluginZipMode, { 'local-plugin': true });
 		assert.ok(payload.installed, 'installed plugins are kept');
 		assert.equal(payload.lastFetchExe, 1700000000000);
 
 		const grouped = Object.values(commPlugins).filter(
 			(entry) =>
-				((entry.groupCommInfo as { groupIndices?: number[] } | undefined)?.groupIndices?.length ?? 0) > 0
+				((entry.groupCommInfo as { groupIndices?: number[] } | undefined)?.groupIndices
+					?.length ?? 0) > 0
 		);
-		assert.equal(grouped.length, Math.ceil(CATALOG_SIZE / 45), 'every group assignment is kept');
+		assert.equal(
+			grouped.length,
+			Math.ceil(CATALOG_SIZE / 45),
+			'every group assignment is kept'
+		);
 		const hidden = Object.values(commPlugins).filter(
 			(entry) =>
 				(entry.groupCommInfo as { hidden?: boolean } | undefined)?.hidden === true
 		);
-		assert.equal(hidden.length, Math.ceil(CATALOG_SIZE / 90), 'every hidden flag is kept');
+		assert.equal(
+			hidden.length,
+			Math.ceil(CATALOG_SIZE / 90),
+			'every hidden flag is kept'
+		);
 		const noted = Object.values(commPlugins).filter((entry) => entry.hasNote === true);
-		assert.equal(noted.length, Math.ceil(CATALOG_SIZE / 300), 'every note marker is kept');
+		assert.equal(
+			noted.length,
+			Math.ceil(CATALOG_SIZE / 300),
+			'every note marker is kept'
+		);
 
 		// Entries without customization are not stored at all: they are public data.
 		const expectedIds = new Set(
@@ -363,12 +411,23 @@ async function main(): Promise<void> {
 		);
 		assert.deepEqual(Object.keys(commPlugins).sort(), [...expectedIds].sort());
 		for (const entry of Object.values(commPlugins)) {
-			assert.equal(entry.repo, undefined, 'public metadata is not duplicated in data.json');
-			assert.equal(entry.downloads, undefined, 'counters are not duplicated in data.json');
+			assert.equal(
+				entry.repo,
+				undefined,
+				'public metadata is not duplicated in data.json'
+			);
+			assert.equal(
+				entry.downloads,
+				undefined,
+				'counters are not duplicated in data.json'
+			);
 		}
 
 		// The in-memory view still exposes the merged data the UI expects.
-		assert.equal(host.settings.commPlugins['sample-plugin-00045'].groupCommInfo.groupIndices[0], 2);
+		assert.equal(
+			host.settings.commPlugins['sample-plugin-00045'].groupCommInfo.groupIndices[0],
+			2
+		);
 		assert.equal(host.settings.commPlugins['sample-plugin-00045'].repo, plugins[45].repo);
 		assert.equal(host.settings.commPlugins['sample-plugin-00000'].hasNote, true);
 	});
@@ -437,19 +496,31 @@ async function main(): Promise<void> {
 			'the migration must report the failure'
 		);
 		assert.equal(host.manager.hasPendingMigration, true, 'the migration stays pending');
-		assert.equal(host.vault.files.has(CATALOG_PATH), false, 'no partial cache file is left behind');
+		assert.equal(
+			host.vault.files.has(CATALOG_PATH),
+			false,
+			'no partial cache file is left behind'
+		);
 
 		// saveSettings must not slim data.json while the catalog could not be cached.
 		await host.manager.saveSettings();
 		const payload = host.savedPayloads.at(-1) as Record<string, unknown>;
 		assert.equal(payload.catalogFormatVersion, 0, 'data.json stays in the legacy format');
-		assert.equal(payload.commPlugins && Object.keys(payload.commPlugins).length, CATALOG_SIZE);
 		assert.equal(
-			(payload.commPlugins as Record<string, Record<string, unknown>>)['sample-plugin-00001'].repo,
+			payload.commPlugins && Object.keys(payload.commPlugins).length,
+			CATALOG_SIZE
+		);
+		assert.equal(
+			(payload.commPlugins as Record<string, Record<string, unknown>>)[
+				'sample-plugin-00001'
+			].repo,
 			plugins[1].repo,
 			'the public metadata is still in data.json'
 		);
-		assert.ok(Array.isArray(payload.plugins), 'the official id list is still in data.json');
+		assert.ok(
+			Array.isArray(payload.plugins),
+			'the official id list is still in data.json'
+		);
 		assert.equal(
 			Buffer.byteLength(JSON.stringify(payload)) > legacySize / 2,
 			true,
@@ -472,8 +543,16 @@ async function main(): Promise<void> {
 		// ensureCatalog must resolve: the inline catalog stays available in memory.
 		await host.manager.ensureCatalog();
 		assert.equal(host.manager.isLoaded, false, 'no cache could be written');
-		assert.equal(host.manager.hasPendingMigration, true, 'the migration is still pending');
-		assert.equal(host.settings.plugins.length, CATALOG_SIZE, 'the inline catalog is still usable');
+		assert.equal(
+			host.manager.hasPendingMigration,
+			true,
+			'the migration is still pending'
+		);
+		assert.equal(
+			host.settings.plugins.length,
+			CATALOG_SIZE,
+			'the inline catalog is still usable'
+		);
 		assert.equal(host.settings.commPlugins['sample-plugin-00042'].repo, plugins[42].repo);
 
 		// Every later call retries the migration instead of failing forever.
@@ -499,15 +578,25 @@ async function main(): Promise<void> {
 		};
 		host.vault.failWrites = true;
 
-		assert.equal(await host.manager.refreshFromNetwork(), false, 'the refresh is reported as failed');
-		assert.equal(host.manager.isLoaded, true, 'the fresh catalog is still usable this session');
+		assert.equal(
+			await host.manager.refreshFromNetwork(),
+			false,
+			'the refresh is reported as failed'
+		);
+		assert.equal(
+			host.manager.isLoaded,
+			true,
+			'the fresh catalog is still usable this session'
+		);
 
 		await host.manager.saveSettings();
 		const payload = host.savedPayloads.at(-1) as Record<string, unknown>;
 		assert.equal(payload.catalogFormatVersion, 0, 'data.json keeps the catalog inline');
 		assert.equal(Object.keys(payload.commPlugins as object).length, 25);
 		assert.equal(
-			(payload.commPlugins as Record<string, Record<string, unknown>>)['sample-plugin-00003'].repo,
+			(payload.commPlugins as Record<string, Record<string, unknown>>)[
+				'sample-plugin-00003'
+			].repo,
 			plugins[3].repo
 		);
 		assert.equal((payload.plugins as string[]).length, 25);
@@ -547,15 +636,24 @@ async function main(): Promise<void> {
 		assert.equal(await host.manager.refreshFromNetwork(), true);
 		assert.equal(host.manager.isLoaded, true);
 		assert.equal(host.settings.plugins.length, CATALOG_SIZE);
-		assert.equal(host.settings.commPlugins['sample-plugin-00007'].downloads, plugins[7].downloads);
+		assert.equal(
+			host.settings.commPlugins['sample-plugin-00007'].downloads,
+			plugins[7].downloads
+		);
 		assert.ok(host.vault.files.get(CATALOG_PATH), 'the rebuilt cache is stored');
-		assert.equal(host.vault.writes.includes(`${CATALOG_PATH}.tmp`), true, 'writes go through a temporary file');
+		assert.equal(
+			host.vault.writes.includes(`${CATALOG_PATH}.tmp`),
+			true,
+			'writes go through a temporary file'
+		);
 		assert.deepEqual(host.vault.renames.at(-1), [`${CATALOG_PATH}.tmp`, CATALOG_PATH]);
 	});
 
 	await test('an incompatible cache version is rejected instead of half-applied', async () => {
 		const host = newHost();
-		const catalog = buildCatalogFromLegacy(detectLegacyCatalog(JSON.parse(legacyDataJson))!);
+		const catalog = buildCatalogFromLegacy(
+			detectLegacyCatalog(JSON.parse(legacyDataJson))!
+		);
 		host.vault.files.set(
 			CATALOG_PATH,
 			JSON.stringify({ ...catalog, version: COMMUNITY_CATALOG_VERSION + 7 })
@@ -563,7 +661,10 @@ async function main(): Promise<void> {
 		host.loadSettings(null);
 		await host.manager.ensureCatalog();
 		assert.equal(host.manager.isLoaded, false);
-		assert.equal(host.settings.commPlugins && Object.keys(host.settings.commPlugins).length, 0);
+		assert.equal(
+			host.settings.commPlugins && Object.keys(host.settings.commPlugins).length,
+			0
+		);
 		assert.ok(warnings.some((warning) => warning.includes('incompatible')));
 	});
 
@@ -619,14 +720,18 @@ async function main(): Promise<void> {
 				}
 			}
 		});
-		const cache = buildCatalogFromLegacy(detectLegacyCatalog(JSON.parse(legacyDataJson))!);
+		const cache = buildCatalogFromLegacy(
+			detectLegacyCatalog(JSON.parse(legacyDataJson))!
+		);
 		host.vault.files.set(CATALOG_PATH, serializeCommunityCatalog(cache));
 		host.loadSettings();
 		host.vault.readDelayMs = 60;
 
 		const loading = host.manager.ensureCatalog();
 		await host.manager.saveSettings();
-		const duringLoad = host.savedPayloads.at(-1) as { commPlugins: Record<string, unknown> };
+		const duringLoad = host.savedPayloads.at(-1) as {
+			commPlugins: Record<string, unknown>;
+		};
 		assert.deepEqual(duringLoad.commPlugins, {
 			'sample-plugin-00045': {
 				groupCommInfo: { hidden: false, groupIndices: [2] },
@@ -680,7 +785,11 @@ async function main(): Promise<void> {
 		);
 		const payload = host.savedPayloads.at(-1) as Record<string, unknown>;
 		assert.equal(payload.catalogFormatVersion, CATALOG_FORMAT_VERSION);
-		assert.equal(payload.plugins, undefined, 'data.json is slimmed once the cache is verified');
+		assert.equal(
+			payload.plugins,
+			undefined,
+			'data.json is slimmed once the cache is verified'
+		);
 		assert.ok(
 			host.vault.files.get(CATALOG_PATH)!.length > 1_000_000,
 			'the cache file holds the whole catalog'
@@ -707,7 +816,11 @@ async function main(): Promise<void> {
 		});
 		host.loadSettings();
 
-		assert.equal(host.manager.hasPendingMigration, false, 'no migration is triggered again');
+		assert.equal(
+			host.manager.hasPendingMigration,
+			false,
+			'no migration is triggered again'
+		);
 		assert.equal(host.settings.plugins.length, CATALOG_SIZE, 'the catalog is re-applied');
 		assert.deepEqual(host.settings.commPlugins['sample-plugin-00045'].groupCommInfo, {
 			hidden: false,
@@ -726,9 +839,17 @@ async function main(): Promise<void> {
 		const cacheBefore = host.vault.files.get(CATALOG_PATH)!;
 
 		host.loadSettings(JSON.parse(legacyDataJson));
-		assert.equal(host.manager.hasPendingMigration, false, 'the cache file wins over the inline copy');
+		assert.equal(
+			host.manager.hasPendingMigration,
+			false,
+			'the cache file wins over the inline copy'
+		);
 		await host.manager.migrateLegacyCatalog();
-		assert.equal(host.vault.files.get(CATALOG_PATH), cacheBefore, 'the cache file is not rewritten');
+		assert.equal(
+			host.vault.files.get(CATALOG_PATH),
+			cacheBefore,
+			'the cache file is not rewritten'
+		);
 		assert.equal(host.settings.plugins.length, CATALOG_SIZE);
 	});
 
@@ -745,7 +866,11 @@ async function main(): Promise<void> {
 		restarted.vault.files.set(CATALOG_PATH, host.vault.files.get(CATALOG_PATH)!);
 		restarted.loadSettings();
 
-		assert.equal(restarted.settings.plugins.length, 0, 'official ids are unknown before the lazy load');
+		assert.equal(
+			restarted.settings.plugins.length,
+			0,
+			'official ids are unknown before the lazy load'
+		);
 		for (const entry of Object.values(restarted.settings.commPlugins)) {
 			// Every entry stays renderable: no undefined metadata even without a catalog.
 			assert.equal(typeof entry.name, 'string');
@@ -754,29 +879,44 @@ async function main(): Promise<void> {
 			assert.equal(typeof entry.repo, 'string');
 			assert.equal(typeof entry.downloads, 'number');
 			assert.equal(typeof entry.updated, 'number');
-			assert.deepEqual(Object.keys(entry.groupCommInfo).sort(), ['groupIndices', 'hidden']);
+			assert.deepEqual(Object.keys(entry.groupCommInfo).sort(), [
+				'groupIndices',
+				'hidden'
+			]);
 			assert.equal(typeof entry.hasNote, 'boolean');
 		}
 
 		await restarted.manager.ensureCatalog();
-		assert.equal(restarted.settings.plugins.length, CATALOG_SIZE, 'official ids are restored in order');
+		assert.equal(
+			restarted.settings.plugins.length,
+			CATALOG_SIZE,
+			'official ids are restored in order'
+		);
 		assert.equal(restarted.settings.plugins[0], plugins[0].id);
-		assert.equal(restarted.settings.plugins[CATALOG_SIZE - 1], plugins[CATALOG_SIZE - 1].id);
+		assert.equal(
+			restarted.settings.plugins[CATALOG_SIZE - 1],
+			plugins[CATALOG_SIZE - 1].id
+		);
 		const sample = restarted.settings.commPlugins['sample-plugin-00123'];
 		assert.equal(sample.name, plugins[123].name);
 		assert.equal(sample.repo, plugins[123].repo);
 		assert.ok(sample.downloads > 0);
 		assert.ok(sample.updated > 0);
 		// Customizations survive the round trip through the slim data.json.
-		assert.deepEqual(restarted.settings.commPlugins['sample-plugin-00045'].groupCommInfo, {
-			hidden: false,
-			groupIndices: [1 + (45 % 4)]
-		});
+		assert.deepEqual(
+			restarted.settings.commPlugins['sample-plugin-00045'].groupCommInfo,
+			{
+				hidden: false,
+				groupIndices: [1 + (45 % 4)]
+			}
+		);
 		assert.equal(restarted.settings.commPlugins['sample-plugin-00300'].hasNote, true);
 	});
 
 	await test('written cache files are verified and tampering is detected', async () => {
-		const catalog = buildCatalogFromLegacy(detectLegacyCatalog(JSON.parse(legacyDataJson))!);
+		const catalog = buildCatalogFromLegacy(
+			detectLegacyCatalog(JSON.parse(legacyDataJson))!
+		);
 		const serialized = serializeCommunityCatalog(catalog);
 		assert.equal(catalogFileMatches(serialized, catalog), true);
 		assert.equal(
@@ -785,7 +925,10 @@ async function main(): Promise<void> {
 			'truncated content is rejected'
 		);
 		assert.equal(
-			catalogFileMatches(serialized.replace('sample-plugin-00001', 'sample-plugin-99999'), catalog),
+			catalogFileMatches(
+				serialized.replace('sample-plugin-00001', 'sample-plugin-99999'),
+				catalog
+			),
 			false,
 			'a single altered id is rejected'
 		);
@@ -797,7 +940,8 @@ async function main(): Promise<void> {
 		assert.equal(catalogFileMatches('not json', catalog), false);
 
 		const host = newHost();
-		host.vault.corruptWrittenContent = (data) => data.slice(0, Math.floor(data.length / 2));
+		host.vault.corruptWrittenContent = (data) =>
+			data.slice(0, Math.floor(data.length / 2));
 		await assert.rejects(
 			() => host.manager.persistCatalog(catalog),
 			/verified/,
@@ -815,7 +959,11 @@ async function main(): Promise<void> {
 		const payload = host.savedPayloads.at(-1) as Record<string, unknown>;
 		assert.equal(payload.catalogFormatVersion, CATALOG_FORMAT_VERSION);
 		assert.deepEqual(payload.commPlugins, {});
-		assert.equal(host.vault.files.has(CATALOG_PATH), false, 'no cache file is written before a fetch');
+		assert.equal(
+			host.vault.files.has(CATALOG_PATH),
+			false,
+			'no cache file is written before a fetch'
+		);
 
 		host.fetchResult = {
 			plugins: plugins.slice(0, 10).map((plugin) => ({
@@ -846,11 +994,17 @@ async function main(): Promise<void> {
 			...catalog,
 			pluginIds: catalog.pluginIds.slice(0, 100),
 			plugins: Object.fromEntries(
-				Object.entries(catalog.plugins).filter(([id]) => catalog.pluginIds.indexOf(id) < 100)
+				Object.entries(catalog.plugins).filter(
+					([id]) => catalog.pluginIds.indexOf(id) < 100
+				)
 			)
 		};
 		mergeCatalogIntoSettings(settings, smaller);
-		assert.equal(settings.plugins.length, 100, 'the official id list follows the catalog');
+		assert.equal(
+			settings.plugins.length,
+			100,
+			'the official id list follows the catalog'
+		);
 		assert.equal(settings.commPlugins['sample-plugin-00090'].groupCommInfo.hidden, true);
 		assert.ok(
 			settings.commPlugins['sample-plugin-00500'],
@@ -860,7 +1014,9 @@ async function main(): Promise<void> {
 
 	await test('cache writes are serialized', async () => {
 		const host = newHost();
-		const catalog = buildCatalogFromLegacy(detectLegacyCatalog(JSON.parse(legacyDataJson))!);
+		const catalog = buildCatalogFromLegacy(
+			detectLegacyCatalog(JSON.parse(legacyDataJson))!
+		);
 		let active = 0;
 		let maxActive = 0;
 		const originalWrite = host.vault.adapter.write;
@@ -880,7 +1036,11 @@ async function main(): Promise<void> {
 			host.manager.persistCatalog(catalog)
 		]);
 		assert.equal(maxActive, 1, 'cache writes must not overlap');
-		assert.equal(host.vault.files.has(`${CATALOG_PATH}.tmp`), false, 'no temporary file is left behind');
+		assert.equal(
+			host.vault.files.has(`${CATALOG_PATH}.tmp`),
+			false,
+			'no temporary file is left behind'
+		);
 	});
 
 	await test('an unusable catalog location keeps everything inside data.json', async () => {
@@ -892,7 +1052,11 @@ async function main(): Promise<void> {
 
 		await host.manager.saveSettings();
 		const payload = host.savedPayloads.at(-1) as Record<string, unknown>;
-		assert.equal(payload.catalogFormatVersion, 0, 'no slimming without a usable cache location');
+		assert.equal(
+			payload.catalogFormatVersion,
+			0,
+			'no slimming without a usable cache location'
+		);
 		assert.equal(Object.keys(payload.commPlugins as object).length, CATALOG_SIZE);
 	});
 
