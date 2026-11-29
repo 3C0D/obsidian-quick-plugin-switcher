@@ -6,7 +6,8 @@ import {
 	PluginCommandAddedModal,
 	PluginCommandsModal,
 	ReadMeModal,
-	confirm
+	confirm,
+	confirmDevelopmentPluginUninstall
 } from './secondary_modals.ts';
 import type { App, SearchComponent, MenuItem } from 'obsidian';
 import {
@@ -1893,7 +1894,15 @@ export function contextMenuCPM(
 			.setWarning(true)
 			.onClick(async () => {
 				try {
-					await uninstallPluginAndClearSource(modal, id);
+					const confirmed = await confirmDevelopmentPluginUninstall(
+						modal.app,
+						[{ id, name: matchingItem.name }]
+					);
+					if (!confirmed) return;
+					const uninstalled = await uninstallPluginAndClearSource(modal, id, {
+						allowDevelopment: true
+					});
+					if (!uninstalled) return;
 					new Notice(`${matchingItem.name} uninstalled`, 2500);
 					await reOpenModal(modal, false, false);
 				} catch (error: unknown) {
@@ -2204,7 +2213,17 @@ async function contextMenuQPS(
 				.setWarning(true)
 				.onClick(async () => {
 					try {
-						await uninstallPluginAndClearSource(modal, matchingItem.id);
+						const confirmed = await confirmDevelopmentPluginUninstall(
+							modal.app,
+							[{ id: matchingItem.id, name: matchingItem.name }]
+						);
+						if (!confirmed) return;
+						const uninstalled = await uninstallPluginAndClearSource(
+							modal,
+							matchingItem.id,
+							{ allowDevelopment: true }
+						);
+						if (!uninstalled) return;
 						new Notice(`${matchingItem.name} uninstalled`, 2500);
 						await reOpenModal(modal);
 					} catch (error: unknown) {

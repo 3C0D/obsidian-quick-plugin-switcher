@@ -508,6 +508,12 @@ export function isDevelopmentPlugin(
 	}
 }
 
+/** Checks whether an installed plugin is a local development plugin. */
+export function isInstalledDevelopmentPlugin(app: App, pluginId: string): boolean {
+	const manifest = app.plugins.manifests[pluginId];
+	return manifest ? isDevelopmentPlugin(app, manifest) : false;
+}
+
 /** Finds trusted repository metadata and detects local development plugin folders. */
 function getInstalledPluginRepositoryInfo(
 	app: App,
@@ -689,12 +695,23 @@ export async function installPluginFromRepository(
 	});
 }
 
+interface PluginUninstallOptions {
+	allowDevelopment?: boolean;
+}
+
 /** Uninstalls a plugin and clears its saved source before another operation can run. */
 export async function uninstallPluginAndClearSource(
 	context: PluginOperationContext,
-	pluginId: string
-): Promise<void> {
-	await withPluginOperation(pluginId, async () => {
+	pluginId: string,
+	options: PluginUninstallOptions = {}
+): Promise<boolean> {
+	return withPluginOperation(pluginId, async () => {
+		if (
+			!options.allowDevelopment &&
+			isInstalledDevelopmentPlugin(context.app, pluginId)
+		) {
+			return false;
+		}
 		if (context.app.plugins.manifests[pluginId]) {
 			await context.app.plugins.uninstallPlugin(pluginId);
 		}
@@ -714,6 +731,7 @@ export async function uninstallPluginAndClearSource(
 				);
 			}
 		}
+		return true;
 	});
 }
 

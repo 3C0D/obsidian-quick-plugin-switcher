@@ -14,8 +14,10 @@ import {
 	conditionalEnable,
 	installPluginFromRepository,
 	isInstalled,
+	isInstalledDevelopmentPlugin,
 	uninstallPluginAndClearSource
 } from './modal_utils.ts';
+import { confirmDevelopmentPluginUninstall } from './secondary_modals.ts';
 import { Filters, Groups, CommFilters, GroupsComm } from './types/variables.ts';
 import { isEnabled, removeItem, withHint } from './utils.ts';
 import { createClearGroupsMenuItem, hideOnCLick } from './modal_components.ts';
@@ -310,17 +312,41 @@ async function uninstallAllPluginsInGroup(
 	const { plugin } = modal;
 	const { settings } = plugin;
 	const { commPlugins } = settings;
-	for (const id of inGroup) {
-		if (!isInstalled(modal.app, id)) continue;
+	const installedIds = inGroup.filter((id) => isInstalled(modal.app, id));
+	if (!installedIds.length) return;
+
+	const devPlugins = installedIds
+		.filter((id) => isInstalledDevelopmentPlugin(modal.app, id))
+		.map((id) => ({ id, name: commPlugins[id]?.name ?? id }));
+	const devPluginIds = new Set(devPlugins.map((item) => item.id));
+	let allowDevUninstall = true;
+	if (devPlugins.length > 0) {
+		allowDevUninstall = await confirmDevelopmentPluginUninstall(
+			modal.app,
+			devPlugins,
+			{ hasOtherPluginsInGroup: installedIds.length > devPlugins.length }
+		);
+	}
+
+	let uninstalledAny = false;
+	for (const id of installedIds) {
+		if (devPluginIds.has(id) && !allowDevUninstall) continue;
 		try {
-			await uninstallPluginAndClearSource(modal, id);
-			new Notice(`${commPlugins[id].name} uninstalled`, 5000);
+			const uninstalled = await uninstallPluginAndClearSource(modal, id, {
+				allowDevelopment: allowDevUninstall
+			});
+			if (uninstalled) {
+				uninstalledAny = true;
+				new Notice(`${commPlugins[id].name} uninstalled`, 5000);
+			}
 		} catch (error: unknown) {
 			const message = error instanceof Error ? error.message : String(error);
 			new Notice(`Failed to uninstall ${commPlugins[id].name}: ${message}`, 5000);
 		}
 	}
-	await reOpenModal(modal, false, false);
+	if (uninstalledAny) {
+		await reOpenModal(modal, false, false);
+	}
 }
 
 export async function installAllPluginsInGroup(

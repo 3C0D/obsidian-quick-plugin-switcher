@@ -28,6 +28,7 @@ import {
 } from './community-plugins_modal.ts';
 import {
 	isInstalled,
+	isInstalledDevelopmentPlugin,
 	installPluginFromRepository,
 	isPluginManifest,
 	modifyGitHubLinks,
@@ -526,10 +527,12 @@ export class AddGitHubPluginModal extends Modal {
 			if (useReleaseZip) {
 				try {
 					if (this.app.plugins.manifests[manifest.id]) {
-						await uninstallPluginAndClearSource(
-							{ app: this.app, plugin: this.plugin },
-							manifest.id
-						);
+						if (!isInstalledDevelopmentPlugin(this.app, manifest.id)) {
+							await uninstallPluginAndClearSource(
+								{ app: this.app, plugin: this.plugin },
+								manifest.id
+							);
+						}
 					} else {
 						await removePluginFolderAfterFailedZipInstall(this.app, manifest);
 					}
@@ -699,6 +702,8 @@ type ConfirmCallback = (confirmed: boolean) => void;
 
 /** Generic confirmation modal with a checkmark/cross button pair. */
 class ConfirmModal extends Modal {
+	private resolved = false;
+
 	constructor(
 		app: App,
 		public message: string,
@@ -707,6 +712,12 @@ class ConfirmModal extends Modal {
 		public height?: number
 	) {
 		super(app);
+	}
+
+	private resolveChoice(confirmed: boolean): void {
+		if (this.resolved) return;
+		this.resolved = true;
+		this.callback(confirmed);
 	}
 
 	onOpen(): void {
@@ -727,13 +738,13 @@ class ConfirmModal extends Modal {
 				b.setIcon('checkmark')
 					.setCta()
 					.onClick(() => {
-						this.callback(true);
+						this.resolveChoice(true);
 						this.close();
 					});
 			})
 			.addExtraButton((b) =>
 				b.setIcon('cross').onClick(() => {
-					this.callback(false);
+					this.resolveChoice(false);
 					this.close();
 				})
 			);
@@ -742,6 +753,7 @@ class ConfirmModal extends Modal {
 	onClose(): void {
 		const { contentEl } = this;
 		contentEl.empty();
+		this.resolveChoice(false);
 	}
 }
 
@@ -773,6 +785,35 @@ export async function confirm(
 	height?: number
 ): Promise<boolean> {
 	return await openConfirmModal(app, message, width ?? undefined, height ?? undefined);
+}
+
+export interface DevelopmentPluginSummary {
+	id: string;
+	name: string;
+}
+
+/**
+ * Prompts for explicit confirmation before uninstalling one or more local development plugins.
+ * Returns true immediately when none of the target plugins are development plugins.
+ */
+export async function confirmDevelopmentPluginUninstall(
+	app: App,
+	plugins: readonly DevelopmentPluginSummary[],
+	options: { hasOtherPluginsInGroup?: boolean } = {}
+): Promise<boolean> {
+	const devPlugins = plugins.filter((plugin) =>
+		isInstalledDevelopmentPlugin(app, plugin.id)
+	);
+	if (devPlugins.length === 0) return true;
+
+	const isSingle = devPlugins.length === 1;
+	const isGroup = !isSingle || Boolean(options.hasOtherPluginsInGroup);
+	const message =
+		isSingle && !isGroup
+			? `Warning: "${devPlugins[0].name}" is a local development plugin (its folder contains .git, package.json, or node_modules). Uninstalling it will permanently delete the entire plugin folder and any unpushed work will be lost. Continue?`
+			: `Warning: The following ${isSingle ? 'plugin' : 'plugins'} in this group ${isSingle ? 'is a local development plugin' : 'are local development plugins'} (folder contains .git, package.json, or node_modules): ${devPlugins.map((plugin) => plugin.name).join(', ')}. Uninstalling ${isSingle ? 'it' : 'them'} will permanently delete ${isSingle ? 'its folder' : 'their folders'} and any unpushed work will be lost. ${options.hasOtherPluginsInGroup ? `Confirm to uninstall ${isSingle ? 'it' : 'them'} too, or cancel to skip ${isSingle ? 'it' : 'them'} and uninstall only the other plugins.` : 'Continue?'}`;
+
+	return confirm(app, message, 480);
 }
 
 /**
@@ -943,7 +984,17 @@ export class ReadMeModal extends Modal {
 				.setDisabled(isQPS)
 				.onClick(async () => {
 					try {
-						await uninstallPluginAndClearSource(this.modal, pluginItem.id);
+						const confirmed = await confirmDevelopmentPluginUninstall(
+							this.app,
+							[{ id: pluginItem.id, name: pluginItem.name }]
+						);
+						if (!confirmed) return;
+						const uninstalled = await uninstallPluginAndClearSource(
+							this.modal,
+							pluginItem.id,
+							{ allowDevelopment: true }
+						);
+						if (!uninstalled) return;
 						await this.onOpen();
 						new Notice(`${pluginItem.name} uninstalled`, 2500);
 						await reOpenModal(this.modal);
