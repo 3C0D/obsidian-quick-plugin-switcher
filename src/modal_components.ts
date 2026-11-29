@@ -2061,6 +2061,20 @@ async function contextMenuQPS(
 				});
 		});
 
+		if (matchingItem.toUpdate && catalogLoaded) {
+			menu.addItem((item) => {
+				item.setTitle('Cancel pending update')
+					.setIcon('cross')
+					.onClick(async () => {
+						const currentItem = plugin.settings.installed[matchingItem.id];
+						if (currentItem) currentItem.toUpdate = false;
+						matchingItem.toUpdate = false;
+						await reOpenModal(modal);
+						new Notice(`Pending update canceled for ${matchingItem.name}.`, 2500);
+					});
+			});
+		}
+
 		if (isUnofficial && !isDevPlugin) {
 			const hasConfiguredRepo = Boolean(
 				plugin.settings.unofficialPluginRepos[matchingItem.id]
