@@ -32,3 +32,6 @@ main.css
 
 # Keep injection info for traceability
 # .injection-info.json should be committed to track injection version
+
+# Local development paths and secrets; copy .env.example to configure a machine.
+.env

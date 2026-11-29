@@ -120,7 +120,7 @@ export class PluginCommandAddedModal extends Modal {
 		contentEl.createEl('p', { text: 'Search for this command in the Command Palette:' });
 		contentEl.createEl('p').createEl('code', { text: this.commandName });
 		contentEl.createEl('p', {
-			text: 'Remove it later from Quick Plugin Switcher → More plugin actions → Manage Command Palette switch commands.'
+			text: 'Remove it later from Quick Plugin Switcher → More actions (⋮) → Manage Command Palette switch commands, or directly from this plugin’s context menu.'
 		});
 		new Setting(contentEl).addButton((button) =>
 			button
