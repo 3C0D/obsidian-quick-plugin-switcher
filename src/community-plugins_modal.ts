@@ -1032,7 +1032,6 @@ export function getPluginReleaseZipAsset(
 }
 
 export interface UnofficialRepoDiscoveryCache {
-	bratRepos?: string[];
 	ownerRepos: Map<string, GitHubRepositoryCandidate[]>;
 	/** Maps normalized owner/repo -> verified manifest.id (or null if missing/invalid). */
 	repoManifestIds: Map<string, string | null>;
@@ -1112,51 +1111,6 @@ export async function verifyGitHubRepositoryForPlugin(
 		kind: 'error',
 		message: formatPluginReleaseFailure(releaseResult, pluginId)
 	};
-}
-
-async function readBratSavedRepositories(
-	app: App,
-	cache: UnofficialRepoDiscoveryCache
-): Promise<string[]> {
-	if (cache.bratRepos !== undefined) return cache.bratRepos;
-	const found = new Set<string>();
-	try {
-		const bratDataPath = normalizePath(
-			`${app.vault.configDir}/plugins/obsidian42-brat/data.json`
-		);
-		if (await app.vault.adapter.exists(bratDataPath)) {
-			const raw = await app.vault.adapter.read(bratDataPath);
-			const parsed = JSON.parse(raw) as {
-				pluginList?: unknown;
-				pluginSubListFrozenVersion?: unknown;
-			};
-			if (Array.isArray(parsed.pluginList)) {
-				for (const entry of parsed.pluginList) {
-					if (typeof entry !== 'string') continue;
-					const normalized = normalizeGitHubRepository(entry);
-					if (normalized) found.add(normalized);
-				}
-			}
-			if (Array.isArray(parsed.pluginSubListFrozenVersion)) {
-				for (const entry of parsed.pluginSubListFrozenVersion) {
-					if (
-						typeof entry === 'object' &&
-						entry !== null &&
-						typeof (entry as { repo?: unknown }).repo === 'string'
-					) {
-						const normalized = normalizeGitHubRepository(
-							(entry as { repo: string }).repo
-						);
-						if (normalized) found.add(normalized);
-					}
-				}
-			}
-		}
-	} catch {
-		// BRAT is optional; ignore missing or unreadable BRAT data.
-	}
-	cache.bratRepos = [...found];
-	return cache.bratRepos;
 }
 
 async function fetchOwnerRepositories(
@@ -1244,7 +1198,7 @@ async function checkRepositoryManifestId(
 
 /**
  * Attempts to locate and verify the GitHub repository of an installed unofficial plugin
- * using its manifest metadata (authorUrl / author) and any BRAT-tracked repositories.
+ * using its manifest metadata (authorUrl / author).
  * Only accepts a repository whose manifest.json matches pluginItem.id.
  */
 export async function discoverUnofficialPluginRepository(
@@ -1293,42 +1247,22 @@ export async function discoverUnofficialPluginRepository(
 	};
 
 	const manifest = app.plugins.manifests[pluginItem.id] ?? pluginItem;
+	const directRepo = manifest.authorUrl
+		? normalizeGitHubRepository(manifest.authorUrl)
+		: null;
 
 	// 1. Direct GitHub repository URL in manifest.authorUrl (e.g. https://github.com/owner/repo)
-	if (manifest.authorUrl) {
-		const directRepo = normalizeGitHubRepository(manifest.authorUrl);
-		if (directRepo) {
-			const res = await tryCandidateRepo(directRepo);
-			if (res.kind !== 'miss') return res;
-		}
+	if (directRepo) {
+		const res = await tryCandidateRepo(directRepo);
+		if (res.kind !== 'miss') return res;
 	}
 
-	// 2. BRAT-tracked repositories saved in .obsidian/plugins/obsidian42-brat/data.json
-	const bratRepos = await readBratSavedRepositories(app, cache);
-	if (bratRepos.length > 0) {
-		const bratCandidates: GitHubRepositoryCandidate[] = bratRepos.map((fullName) => ({
-			fullName,
-			name: fullName.split('/')[1] ?? fullName
-		}));
-		const rankedBrat = rankGitHubRepositoryCandidates(
-			pluginItem.id,
-			pluginItem.name,
-			bratCandidates,
-			bratRepos.length
-		);
-		const orderedBrat = [
-			...rankedBrat,
-			...bratRepos.filter((repo) => !rankedBrat.includes(repo))
-		];
-		for (const repo of orderedBrat) {
-			const res = await tryCandidateRepo(repo);
-			if (res.kind !== 'miss') return res;
-		}
-	}
-
-	// 3. GitHub owner repositories from manifest.authorUrl profile URL (or valid single-token author handle)
+	// 2. GitHub owner repositories from manifest.authorUrl (profile or repo owner),
+	// falling back to manifest.author when it is a valid standalone GitHub handle.
 	const candidateOwners: string[] = [];
-	const urlOwner = extractGitHubOwner(manifest.authorUrl);
+	const urlOwner =
+		extractGitHubOwner(manifest.authorUrl) ??
+		(directRepo ? directRepo.split('/')[0] : null);
 	if (urlOwner) candidateOwners.push(urlOwner);
 	if (candidateOwners.length === 0) {
 		const authorOwner = extractGitHubUsernameCandidate(manifest.author);

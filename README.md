@@ -106,7 +106,7 @@ Click the **rocket icon** to manage updates separately for official community ca
 - **Search** checks for newer releases and marks plugins with pending updates.
 - **Cancel pending** clears the pending update markers.
 - **Apply** downloads and installs all pending updates for that category.
-- For already-installed unofficial plugins without a saved GitHub repository, QPS automatically tries to discover and verify the repository from the plugin's `manifest.json` (`authorUrl` / `author`) or any BRAT-tracked list (confirming an exact `manifest.id` match). You can also configure or override a repository manually via **`Set GitHub repository`** in the plugin's context menu.
+- For already-installed unofficial plugins without a saved GitHub repository, QPS automatically tries to discover and verify the repository from the plugin's `manifest.json` (`authorUrl` / `author`, confirming an exact `manifest.id` match). You can also configure or override a repository manually via **`Set GitHub repository`** in the plugin's context menu.
 - Development plugins (detected locally on desktop) are skipped during update checks.
 
 ### Filters
