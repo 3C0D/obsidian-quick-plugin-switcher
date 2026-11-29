@@ -102,11 +102,15 @@
   border-bottom: 1.3px double;
 }
 
-.qps-update input {
+.qps-update input,
+.qps-update input:hover,
+.qps-update input:focus {
   border: 3px double rgb(203, 175, 117);
 }
 
-.qps-update-unofficial input {
+.qps-update-unofficial input,
+.qps-update-unofficial input:hover,
+.qps-update-unofficial input:focus {
   border: 3px double rgb(220, 79, 37);
 }
 
