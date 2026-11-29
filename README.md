@@ -63,8 +63,6 @@ you have now an option in plugin settings to keep previous filter value when re 
 ![filters](img/filters.jpeg)  
 filter By group
 ![filters](img/show_by_group.jpg)
-filter by Most Switched filter (most switched plugins)
-![most_switched](img/most-switched.jpg)
 
 - second window
 
