@@ -236,10 +236,14 @@ export function getInstalled(app: App): string[] {
 	return Object.keys(app.plugins.manifests);
 }
 
-/** Returns the current official community-plugin IDs, falling back to cached metadata. */
+/**
+ * Returns the official community-plugin ids in release order.
+ * The list is only available once the catalog cache has been loaded: settings.commPlugins
+ * is not a valid fallback because it also holds user customizations for plugins that are
+ * missing from the official catalog.
+ */
 export function getOfficialCommunityPluginIds(settings: QPSSettings): string[] {
-	const pluginIds = Array.isArray(settings.plugins) ? settings.plugins : [];
-	return pluginIds.length ? pluginIds : Object.keys(settings.commPlugins ?? {});
+	return Array.isArray(settings.plugins) ? settings.plugins : [];
 }
 
 /** Reports whether an official community-plugin catalog is available for classification. */

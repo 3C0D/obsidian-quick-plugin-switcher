@@ -22,6 +22,7 @@ import {
 	pressDelay,
 	getInstalled,
 	getOfficialCommunityPluginIds,
+	isCommunityPluginCatalogLoaded,
 	isDevelopmentFolder,
 	isOfficialCommunityPlugin,
 	isPluginManifest,
@@ -227,6 +228,10 @@ export class CPModal extends Modal {
 		this.searchInit = true;
 		contentEl.empty();
 		this.container();
+		// The community catalog is not loaded at startup: make sure it is available
+		// (local cache only, this never waits on the network) before rendering.
+		await plugin.ensureCatalog();
+		if (plugin.isUnloading()) return;
 		setGroupTitle(this, GroupsComm, settings.numberOfGroupsComm);
 		this.addHeader(this.header);
 		await addSearch(this, this.search, 'Search community plugins');
@@ -236,6 +241,24 @@ export class CPModal extends Modal {
 		this.addGroups(this, this.groups);
 		if (settings.showHotKeys && !this.app.isMobile) this.setHotKeysdesc();
 		await this.addItems(settings.search);
+		if (plugin.isUnloading() || !this.containerEl.isConnected) return;
+		if (!isCommunityPluginCatalogLoaded(settings)) {
+			// No usable cache: fetch the official registry and refresh once it arrives.
+			void plugin
+				.exeAfterDelay(plugin.pluginsCommInfo.bind(plugin))
+				.then(async (communityInfoUpdated) => {
+					if (
+						!plugin.isUnloading() &&
+						communityInfoUpdated &&
+						this.containerEl.isConnected
+					) {
+						await reOpenModal(this, false, false);
+					}
+				})
+				.catch((error: unknown) => {
+					console.error('Failed to refresh community plugins info:', error);
+				});
+		}
 	}
 
 	addHeader = (contentEl: HTMLElement): void => {
@@ -439,7 +462,7 @@ export class CPModal extends Modal {
 		this.items.empty();
 
 		const { settings } = this.plugin;
-		const { commPlugins, pluginStats, filtersComm } = settings;
+		const { commPlugins, filtersComm } = settings;
 		const { installedIds, enabledIds } = getCommunityPluginState(this.app, settings);
 		const communityPluginIds = new Set(getCommunityPluginIds(settings));
 
@@ -473,7 +496,6 @@ export class CPModal extends Modal {
 					listItems[nextIndex],
 					value,
 					commPlugins,
-					pluginStats,
 					installedIds,
 					enabledIds
 				);
@@ -547,7 +569,6 @@ export class CPModal extends Modal {
 		item: string,
 		value: string,
 		commPlugins: Record<string, PluginCommInfo>,
-		pluginStats: PackageInfoData,
 		installedIds: ReadonlySet<string>,
 		enabledIds: ReadonlySet<string>
 	): void {
@@ -607,15 +628,16 @@ export class CPModal extends Modal {
 			}
 		);
 
-		const pluginInfo = pluginStats[item];
+		const pluginInfo = commPlugins[item];
 		itemContainer.createDiv(
 			{ cls: 'qps-community-item-downloads' },
 			(el: HTMLElement) => {
 				el.createSpan({ cls: 'downloads-span' }, (el) => {
 					const preSpan = el.createSpan();
-					const text = pluginInfo
-						? formatNumber(pluginInfo.downloads, 1).toString()
-						: '0';
+					const text =
+						pluginInfo.downloads > 0
+							? formatNumber(pluginInfo.downloads, 1).toString()
+							: '0';
 					const span = el.createSpan({
 						text: text,
 						cls: 'downloads-text-span'
@@ -626,7 +648,7 @@ export class CPModal extends Modal {
 			}
 		);
 
-		const lastUpdated = pluginInfo ? new Date(pluginInfo.updated) : null;
+		const lastUpdated = pluginInfo.updated > 0 ? new Date(pluginInfo.updated) : null;
 		const timeSinceUpdate = lastUpdated ? calculateTimeElapsed(lastUpdated) : '';
 		// Updated
 		itemContainer.createDiv({
@@ -1783,6 +1805,8 @@ export async function updateNotes(plugin: QuickPluginSwitcher): Promise<void> {
 	const path = normalizePath(dir ? `${dir}/${name}.md` : `${name}.md`);
 	const note = plugin.app.vault.getFileByPath(path);
 
+	// hasNote flags are stored per community plugin: make sure the catalog is in memory.
+	await plugin.ensureCatalog();
 	const { commPlugins } = plugin.settings;
 
 	if (note) {

@@ -37,6 +37,11 @@ declare global {
 	interface QPSSettings {
 		lastFetchExe: number;
 		savedVersion: string;
+		/**
+		 * data.json marker: CATALOG_FORMAT_VERSION when the community catalog lives in
+		 * community-catalog.json, 0 while a legacy inline catalog still has to be migrated.
+		 */
+		catalogFormatVersion: number;
 		installed: Record<string, PluginInstalled>;
 		wasEnabled: string[];
 		sortBy: keyof typeof SortBy;
@@ -55,8 +60,15 @@ declare global {
 			}
 		>;
 		showHotKeys: boolean;
-		pluginStats: PackageInfoData;
+		/**
+		 * Official community plugin ids in release order. Public data: kept in memory only,
+		 * persisted in community-catalog.json.
+		 */
 		plugins: string[];
+		/**
+		 * Community catalog merged with the user's customizations (groups, hidden, notes).
+		 * data.json only keeps the user-owned part, see PluginCommUserData.
+		 */
 		commPlugins: Record<string, PluginCommInfo>;
 		unofficialPluginRepos: Record<string, string>;
 		unofficialPluginZipMode: Record<string, boolean>;
@@ -83,16 +95,6 @@ declare global {
 		downloads: number;
 		updated: number;
 		hasNote: boolean;
-	}
-
-	interface PackageInfoData {
-		[packageName: string]: PackageData;
-	}
-
-	interface PackageData {
-		downloads: number;
-		updated: number;
-		[version: string]: number;
 	}
 
 	interface WindowWithElectron {

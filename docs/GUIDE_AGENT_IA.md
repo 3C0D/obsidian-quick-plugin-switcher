@@ -16,6 +16,7 @@
 ## État et comportement à préserver
 
 - Les réglages sont persistés par coffre. Pour une nouvelle option, ajouter sa valeur par défaut dans `src/types/variables.ts` et réparer les anciennes valeurs de façon non destructive dans `loadSettings()` (`src/main.ts`). Ne pas remplacer tout l’état d’un plugin si cela risque d’effacer groupes, notes, délai, provenance ou cible.
+- **Répartition des données communautaires :** le catalogue officiel et ses compteurs sont publics et vivent dans `community-catalog.json`, à côté de `data.json`, qui ne conserve que les personnalisations (groupes, masqué, notes) et les préférences. Ne pas remettre `commPlugins` ou `plugins` en entier dans `data.json` : passer par `CommunityCatalogManager` (`src/catalog.ts`). Ce fichier n’est chargé qu’après l’initialisation (ou à la demande), donc `settings.plugins` est vide au démarrage ; toute fonction qui a besoin du catalogue appelle `await plugin.ensureCatalog()` et garde le comportement neutre prévu quand il est absent.
 - Les groupes installés et communautaires sont séparés, numérotés de 1 à 6 et peuvent se chevaucher. Réduire le nombre via les réglages retire les associations supérieures après confirmation.
 - **Garde QPS à portée limitée :** les menus individuels protègent explicitement l’ID `quick-plugin-switcher`, mais `uninstallAllPluginsInGroup()` dans `src/groups.ts` ne le filtre pas. Le menu communautaire permet aussi d’affecter des groupes ; ne pas présenter la désinstallation par lot comme protégée.
 - L’état activé souhaité, l’état runtime, les délais et la cible de plateforme sont liés. Utiliser les API de gestion de plugins Obsidian et respecter les wrappers de synchronisation de `src/main.ts` ; éviter de modifier uniquement `settings.installed[id].enabled` ou d’appeler une autre API sans vérifier ses effets sur les délais.
@@ -39,6 +40,7 @@
 ## Carte des modules
 
 - `src/main.ts` : cycle de vie, état du plugin, cibles, délais et catalogues.
+- `src/catalog.ts` : cache communautaire séparé, migration de `data.json`, chargement différé et écritures vérifiées.
 - `src/main_modal.ts` : modal des plugins installés.
 - `src/community-plugins_modal.ts` : modal communautaire, requêtes, notes et import/export.
 - `src/modal_components.ts` : recherche, menus, gestes, commandes et mises à jour.

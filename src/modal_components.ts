@@ -440,6 +440,7 @@ export const checkbox = (
  */
 async function searchUpdates(modal: QPSModal): Promise<void> {
 	const settings = modal.plugin.settings;
+	await modal.plugin.ensureCatalog();
 	if (!isCommunityPluginCatalogLoaded(settings)) {
 		new Notice('Community catalog not loaded, try again online', 3500);
 		return;
@@ -742,6 +743,7 @@ async function updateUnofficialPlugin(
 
 async function searchUnofficialPluginUpdates(modal: QPSModal): Promise<void> {
 	const settings = modal.plugin.settings;
+	await modal.plugin.ensureCatalog();
 	if (!isCommunityPluginCatalogLoaded(settings)) {
 		new Notice('Community catalog not loaded, try again online', 3500);
 		return;
@@ -1302,6 +1304,8 @@ const pluginFeatureSubmenu = async (
 	pluginItem: PluginInstalled,
 	modal: QPSModal
 ): Promise<void> => {
+	// Community page / update entries depend on the catalog: no-op once it is in memory.
+	await modal.plugin.ensureCatalog();
 	const { settings } = modal.plugin;
 	const { installed } = settings;
 	const id = pluginItem.id;
@@ -1374,6 +1378,7 @@ export const openGitHubRepo = async (
 	plugin: PluginInstalled | PluginCommInfo
 ): Promise<void> => {
 	const key = plugin.id;
+	await modal.plugin.ensureCatalog();
 	const { commPlugins, unofficialPluginRepos } = modal.plugin.settings;
 	let repo =
 		unofficialPluginRepos[key] ||
@@ -1935,6 +1940,8 @@ async function contextMenuQPS(
 	matchingItem: PluginInstalled
 ): Promise<void> {
 	const { plugin } = modal;
+	// Official / unofficial detection and the community entries need the catalog.
+	await plugin.ensureCatalog();
 	const menu = new Menu();
 
 	if (!modal.app.isMobile) {
