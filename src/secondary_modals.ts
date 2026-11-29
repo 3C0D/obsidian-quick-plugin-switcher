@@ -23,7 +23,8 @@ import {
 	getPluginReleaseZipAsset,
 	getReadMe,
 	handleNote,
-	isGitHubReleaseAssetUrl
+	isGitHubReleaseAssetUrl,
+	verifyGitHubRepositoryForPlugin
 } from './community-plugins_modal.ts';
 import {
 	isInstalled,
@@ -420,6 +421,37 @@ export class AddGitHubPluginModal extends Modal {
 			return;
 		}
 
+		// If the plugin is already installed, link its unofficial GitHub repository for updates.
+		if (this.app.plugins.manifests[branchManifest.id]) {
+			const officialRepo = this.plugin.settings.commPlugins[branchManifest.id]?.repo;
+			const normalizedOfficialRepo = officialRepo
+				? normalizeGitHubRepository(officialRepo)
+				: null;
+			if (normalizedOfficialRepo === repository) {
+				new Notice(`${branchManifest.name} is already installed.`, 3500);
+				return;
+			}
+			this.plugin.settings.unofficialPluginRepos[branchManifest.id] = repository;
+			this.plugin.settings.unofficialPluginZipMode ??= {};
+			if (useReleaseZip) {
+				this.plugin.settings.unofficialPluginZipMode[branchManifest.id] = true;
+			} else {
+				delete this.plugin.settings.unofficialPluginZipMode[branchManifest.id];
+			}
+			await this.plugin.saveSettings();
+			this.close();
+			try {
+				await this.onInstalled?.();
+			} catch (error: unknown) {
+				console.error('Failed to refresh the installed-plugins window:', error);
+			}
+			new Notice(
+				`${branchManifest.name} is already installed. Linked GitHub repository ${repository} for updates.`,
+				4500
+			);
+			return;
+		}
+
 		let manifest = branchManifest;
 		let releaseTag: string | undefined;
 		let archiveFiles: ReturnType<typeof preparePluginReleaseArchive> | undefined;
@@ -522,6 +554,140 @@ export class AddGitHubPluginModal extends Modal {
 				: `${manifest.name} installed from GitHub.`,
 			3500
 		);
+	}
+
+	onClose(): void {
+		this.contentEl.empty();
+	}
+}
+
+/** Configures or clears the GitHub repository used for an installed unofficial plugin. */
+export class ConfigureGitHubRepoModal extends Modal {
+	constructor(
+		app: App,
+		public plugin: QuickPluginSwitcher,
+		public pluginItem: PluginInstalled,
+		public onUpdated?: () => Promise<void>
+	) {
+		super(app);
+	}
+
+	onOpen(): void {
+		this.setTitle('Configure GitHub repository');
+		const { contentEl } = this;
+		contentEl.empty();
+
+		const { pluginItem } = this;
+		const existingRepo = this.plugin.settings.unofficialPluginRepos[pluginItem.id] ?? '';
+		let repositoryInput = existingRepo;
+		let useReleaseZip =
+			this.plugin.settings.unofficialPluginZipMode?.[pluginItem.id] === true;
+
+		contentEl.createEl('p', {
+			text: `Configure the public GitHub repository used to check and install updates for ${pluginItem.name} (${pluginItem.id}).`
+		});
+
+		const manifest = this.app.plugins.manifests[pluginItem.id] ?? pluginItem;
+		const repoDesc = manifest.authorUrl
+			? `Example: https://github.com/owner/repository (manifest authorUrl: ${manifest.authorUrl})`
+			: 'Example: https://github.com/owner/repository or owner/repository';
+
+		new Setting(contentEl)
+			.setName('Repository URL')
+			.setDesc(repoDesc)
+			.addText((text) => {
+				text.setPlaceholder('https://github.com/owner/repository')
+					.setValue(existingRepo)
+					.onChange((value) => {
+						repositoryInput = value;
+					});
+			});
+
+		new Setting(contentEl)
+			.setName('Advanced mode: update via release ZIP')
+			.setDesc(
+				'Downloads and extracts the latest release ZIP archive instead of standard release files. Only enable for releases you trust.'
+			)
+			.addToggle((toggle) => {
+				toggle.setValue(useReleaseZip).onChange((value) => {
+					useReleaseZip = value;
+				});
+			});
+
+		const actionSetting = new Setting(contentEl);
+		if (existingRepo) {
+			actionSetting.addButton((button) => {
+				button
+					.setButtonText('Clear')
+					.setWarning()
+					.onClick(async () => {
+						delete this.plugin.settings.unofficialPluginRepos[pluginItem.id];
+						if (this.plugin.settings.unofficialPluginZipMode) {
+							delete this.plugin.settings.unofficialPluginZipMode[pluginItem.id];
+						}
+						pluginItem.toUpdate = false;
+						await this.plugin.saveSettings();
+						this.close();
+						try {
+							await this.onUpdated?.();
+						} catch (error: unknown) {
+							console.error('Failed to refresh the installed-plugins window:', error);
+						}
+						new Notice(
+							`Removed configured GitHub repository for ${pluginItem.name}.`,
+							3500
+						);
+					});
+			});
+		}
+
+		actionSetting.addButton((button) => {
+			button
+				.setButtonText('Save & verify')
+				.setCta()
+				.onClick(async () => {
+					button.setDisabled(true).setButtonText('Verifying…');
+					try {
+						const verification = await verifyGitHubRepositoryForPlugin(
+							repositoryInput,
+							pluginItem.id
+						);
+						if (verification.kind === 'wrong-plugin') {
+							new Notice(
+								`That repository belongs to ${verification.foundName} (${verification.foundId}), not ${pluginItem.id}.`,
+								5000
+							);
+							return;
+						}
+						if (verification.kind !== 'success') {
+							new Notice(verification.message, 5000);
+							return;
+						}
+
+						this.plugin.settings.unofficialPluginRepos[pluginItem.id] =
+							verification.repository;
+						this.plugin.settings.unofficialPluginZipMode ??= {};
+						if (useReleaseZip) {
+							this.plugin.settings.unofficialPluginZipMode[pluginItem.id] = true;
+						} else {
+							delete this.plugin.settings.unofficialPluginZipMode[pluginItem.id];
+						}
+						await this.plugin.saveSettings();
+						this.close();
+						try {
+							await this.onUpdated?.();
+						} catch (error: unknown) {
+							console.error('Failed to refresh the installed-plugins window:', error);
+						}
+						new Notice(
+							`Saved GitHub repository ${verification.repository} for ${pluginItem.name}.`,
+							3500
+						);
+					} finally {
+						button.setDisabled(false).setButtonText('Save & verify');
+					}
+				});
+		});
 	}
 
 	onClose(): void {

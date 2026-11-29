@@ -1,6 +1,7 @@
 import type { QPSModal } from './main_modal.ts';
 import {
 	AddGitHubPluginModal,
+	ConfigureGitHubRepoModal,
 	DescriptionModal,
 	PluginCommandAddedModal,
 	PluginCommandsModal,
@@ -51,6 +52,8 @@ import {
 } from './plugin_zip.ts';
 import type { CPModal } from './community-plugins_modal.ts';
 import {
+	createUnofficialRepoDiscoveryCache,
+	discoverUnofficialPluginRepository,
 	fetchGitHubBinary,
 	formatGitHubRequestFailure,
 	formatManifestFetchFailure,
@@ -473,6 +476,41 @@ async function updateUnofficialPlugin(
 				return;
 			}
 
+			if (!getUnofficialPluginRepository(modal, pluginItem)) {
+				const discoveryNotice = new Notice(
+					`Finding GitHub repository for ${pluginItem.id}...`,
+					0
+				);
+				let discoveryResult;
+				try {
+					discoveryResult = await discoverUnofficialPluginRepository(
+						modal.app,
+						modal.plugin.settings,
+						pluginItem
+					);
+				} finally {
+					discoveryNotice.hide();
+				}
+				if (discoveryResult.kind === 'rate-limit') {
+					new Notice(
+						`GitHub rate limit reached (HTTP ${discoveryResult.status}). Try again later.`,
+						5000
+					);
+					return;
+				}
+				if (discoveryResult.kind === 'found') {
+					modal.plugin.settings.unofficialPluginRepos[pluginItem.id] =
+						discoveryResult.repository;
+					await modal.plugin.saveSettings();
+				} else {
+					new Notice(
+						`No GitHub repository is configured for ${pluginItem.id}. Right-click the plugin and choose "Set GitHub repository".`,
+						5000
+					);
+					return;
+				}
+			}
+
 			const releaseResult = await getLatestPluginRelease(modal, pluginItem.id);
 			if (releaseResult.kind !== 'success') {
 				new Notice(formatPluginReleaseFailure(releaseResult, pluginItem.id), 5000);
@@ -607,8 +645,10 @@ async function searchUnofficialPluginUpdates(modal: QPSModal): Promise<void> {
 
 	let updatesFound = 0;
 	let failedChecks = 0;
+	let discoveredRepos = 0;
 	let rateLimitStatus: 403 | 429 | undefined;
 	let pluginsAttempted = 0;
+	const discoveryCache = createUnofficialRepoDiscoveryCache();
 	const progressNotice = new Notice(
 		`Searching unofficial plugin updates (0/${pluginsToCheck.length})...`,
 		0
@@ -623,9 +663,31 @@ async function searchUnofficialPluginUpdates(modal: QPSModal): Promise<void> {
 			);
 			try {
 				if (!getUnofficialPluginRepository(modal, pluginItem)) {
-					failedChecks++;
-					console.warn(`No GitHub repository is configured for ${pluginItem.id}.`);
-					continue;
+					const discoveryResult = await discoverUnofficialPluginRepository(
+						modal.app,
+						settings,
+						pluginItem,
+						discoveryCache
+					);
+					if (discoveryResult.kind === 'rate-limit') {
+						failedChecks++;
+						rateLimitStatus = discoveryResult.status;
+						console.warn(
+							`GitHub rate limit reached (HTTP ${rateLimitStatus}); stopping update scan.`
+						);
+						break;
+					}
+					if (discoveryResult.kind === 'found') {
+						settings.unofficialPluginRepos[pluginItem.id] =
+							discoveryResult.repository;
+						discoveredRepos++;
+					} else {
+						failedChecks++;
+						console.warn(
+							`No GitHub repository is configured for ${pluginItem.id}. Use "Set GitHub repository" in the plugin menu to configure one.`
+						);
+						continue;
+					}
 				}
 
 				const releaseResult = await getLatestPluginRelease(modal, pluginItem.id);
@@ -664,6 +726,9 @@ async function searchUnofficialPluginUpdates(modal: QPSModal): Promise<void> {
 		}
 	} finally {
 		progressNotice.hide();
+		if (discoveredRepos > 0) {
+			await modal.plugin.saveSettings();
+		}
 	}
 
 	if (rateLimitStatus !== undefined) {
@@ -1168,12 +1233,33 @@ export const openGitHubRepo = async (
 ): Promise<void> => {
 	const key = plugin.id;
 	const { commPlugins, unofficialPluginRepos } = modal.plugin.settings;
-	const repo =
+	let repo =
 		unofficialPluginRepos[key] ||
 		('groupCommInfo' in plugin ? plugin.repo : commPlugins[key]?.repo) ||
 		'';
+	if (!repo && !('groupCommInfo' in plugin)) {
+		const discoveryResult = await discoverUnofficialPluginRepository(
+			modal.app,
+			modal.plugin.settings,
+			plugin
+		);
+		if (discoveryResult.kind === 'found') {
+			repo = discoveryResult.repository;
+			unofficialPluginRepos[key] = repo;
+			await modal.plugin.saveSettings();
+		} else if (discoveryResult.kind === 'rate-limit') {
+			new Notice(
+				`GitHub rate limit reached (HTTP ${discoveryResult.status}). Try again later.`,
+				5000
+			);
+			return;
+		}
+	}
 	if (!repo) {
-		new Notice('No GitHub repository is known for this plugin.', 3500);
+		new Notice(
+			'No GitHub repository is known for this plugin. Use "Set GitHub repository" in the plugin menu.',
+			4000
+		);
 		return;
 	}
 	const repoURL = `https://github.com/${repo}`;
@@ -1848,6 +1934,28 @@ async function contextMenuQPS(
 					}
 				});
 		});
+
+		if (isUnofficial && !isDevPlugin) {
+			const hasConfiguredRepo = Boolean(
+				plugin.settings.unofficialPluginRepos[matchingItem.id]
+			);
+			menu.addItem((item) => {
+				item.setTitle(
+					hasConfiguredRepo ? 'Edit GitHub repository' : 'Set GitHub repository'
+				)
+					.setIcon('github')
+					.onClick(() => {
+						new ConfigureGitHubRepoModal(
+							modal.app,
+							plugin,
+							matchingItem,
+							async () => {
+								await reOpenModal(modal);
+							}
+						).open();
+					});
+			});
+		}
 
 		if (Platform.isDesktop) {
 			const text = matchingItem.commandified

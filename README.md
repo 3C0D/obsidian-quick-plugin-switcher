@@ -106,6 +106,7 @@ Click the **rocket icon** to manage updates separately for official community ca
 - **Search** checks for newer releases and marks plugins with pending updates.
 - **Cancel pending** clears the pending update markers.
 - **Apply** downloads and installs all pending updates for that category.
+- For already-installed unofficial plugins without a saved GitHub repository, QPS automatically tries to discover and verify the repository from the plugin's `manifest.json` (`authorUrl` / `author`) or any BRAT-tracked list (confirming an exact `manifest.id` match). You can also configure or override a repository manually via **`Set GitHub repository`** in the plugin's context menu.
 - Development plugins (detected locally on desktop) are skipped during update checks.
 
 ### Filters
@@ -155,7 +156,7 @@ Right-click any plugin card on desktop (or tap its action button on mobile) to a
 - **Plugin features**: open short info, official community page, GitHub repo, plugin settings, or Obsidian hotkeys.
 - **Plugin folder (`f`)**: reveal the plugin's folder in your OS file manager (desktop).
 - **Run on Desktop / Mobile / Both**: store a platform target in QPS settings without modifying the plugin's manifest. Useful when syncing a vault across desktop and mobile devices—at startup, QPS disables plugins that don't match the current device for the session and enables matching ones (immediately or after their delay).
-- **Set delay (dbl-click)**, **Update plugin**, **Add switch command to Command Palette**.
+- **Set delay (dbl-click)**, **Update plugin**, **Set / Edit GitHub repository** (for unofficial plugins), **Add switch command to Command Palette**.
 - **Add to group (`1`–`6`)** / **Remove from group (`0`)**.
 - **Uninstall plugin** (QPS protects itself from individual disable/uninstall actions).
 
