@@ -1,4 +1,4 @@
-import { Platform, Plugin } from 'obsidian';
+import { Platform, Plugin, normalizePath } from 'obsidian';
 import { around } from 'monkey-around';
 import { QPSModal } from './main_modal.ts';
 import { isEnabled } from './utils.ts';
@@ -7,6 +7,7 @@ import { CPModal, fetchData, updateNotes } from './community-plugins_modal.ts';
 import {
 	COMMPLUGINS,
 	COMMPLUGINSTATS,
+	COMMUNITY_CATALOG_FILENAME,
 	CommFilters,
 	DEFAULT_SETTINGS,
 	Filters,
@@ -15,9 +16,20 @@ import {
 } from './types/variables.ts';
 import { focusSearchInput, reOpenModal } from './modal_utils.ts';
 import { addCommandToPlugin, removeCommandFromPlugin } from './modal_components.ts';
+import {
+	CommunityCatalogManager,
+	normalizeOfficialPluginList,
+	normalizeOfficialStats,
+	type CatalogAdapter,
+	type CommunityCatalogHost,
+	type OfficialCatalogPayload
+} from './catalog.ts';
+
+/** Idle delay before the community catalog cache is read in the background. */
+const CATALOG_IDLE_LOAD_DELAY_MS = 2000;
 
 // note: if the notes file doesn't exist, the green class on noted plugins should be removed
-export default class QuickPluginSwitcher extends Plugin {
+export default class QuickPluginSwitcher extends Plugin implements CommunityCatalogHost {
 	settings: QPSSettings;
 	lengthAll = 0;
 	lengthDisabled = 0;
@@ -29,6 +41,57 @@ export default class QuickPluginSwitcher extends Plugin {
 	private initializationPromise: Promise<void> | null = null;
 	private activeModals = new Set<QPSModal | CPModal>();
 	private unloading = false;
+	private catalogManager: CommunityCatalogManager | null = null;
+
+	/** Vault-relative path of the community catalog cache, when the plugin folder is known. */
+	get catalogPath(): string | null {
+		const dir = this.manifest.dir;
+		if (!dir) return null;
+		return normalizePath(`${dir}/${COMMUNITY_CATALOG_FILENAME}`);
+	}
+
+	get adapter(): CatalogAdapter {
+		return this.app.vault.adapter;
+	}
+
+	/** Fetches and normalizes the official community-plugin registry. */
+	async fetchOfficialCatalog(): Promise<OfficialCatalogPayload | null> {
+		const [pluginsResponse, statsResponse] = await Promise.all([
+			fetchData(COMMPLUGINS),
+			fetchData(COMMPLUGINSTATS)
+		]);
+		const plugins = normalizeOfficialPluginList(pluginsResponse);
+		if (!plugins) {
+			console.error('Failed to fetch plugin data or stats.');
+			return null;
+		}
+		return { plugins, stats: normalizeOfficialStats(statsResponse) };
+	}
+
+	private get catalog(): CommunityCatalogManager {
+		if (!this.catalogManager) {
+			this.catalogManager = new CommunityCatalogManager(this);
+		}
+		return this.catalogManager;
+	}
+
+	/**
+	 * Makes the community catalog available in memory. Reads the local cache only, so it
+	 * never waits on the network; concurrent callers share a single load.
+	 */
+	async ensureCatalog(): Promise<void> {
+		await this.catalog.ensureCatalog();
+	}
+
+	/** Reads the catalog cache in the background, after the plugin finished starting. */
+	private scheduleCatalogWarmup(): void {
+		this.scheduleTimeout(async () => {
+			await this.catalog.ensureCatalog();
+			if (this.catalog.isLoaded) return;
+			// No usable cache: rebuild it from the official registry (throttled and coalesced).
+			await this.exeAfterDelay(this.pluginsCommInfo.bind(this));
+		}, CATALOG_IDLE_LOAD_DELAY_MS);
+	}
 
 	isUnloading(): boolean {
 		return this.unloading;
@@ -55,8 +118,17 @@ export default class QuickPluginSwitcher extends Plugin {
 			}
 			this.scheduledTimeouts.clear();
 			this.delayedPluginTimeouts.clear();
+			this.catalogManager?.reset();
 		});
 		await this.loadSettings();
+		// A legacy inline catalog is moved to the cache file in the background. data.json
+		// keeps its full content until that write has been verified.
+		void this.catalog.migrateLegacyCatalog().catch((error: unknown) => {
+			console.error(
+				'Quick Plugin Switcher could not migrate the community catalog:',
+				error
+			);
+		});
 		this.app.workspace.onLayoutReady(() => {
 			if (this.unloading) return;
 			this.initializationPromise = this.initializePlugin().catch((error: unknown) => {
@@ -74,6 +146,7 @@ export default class QuickPluginSwitcher extends Plugin {
 		await this.setupPluginWrappers();
 		await this.syncEnabled();
 		await this.handleDelayedPlugins();
+		this.scheduleCatalogWarmup();
 	}
 
 	/** Removes plugins from settings that are no longer installed in Obsidian. */
@@ -271,7 +344,12 @@ export default class QuickPluginSwitcher extends Plugin {
 			this.settings.filters = Filters.all;
 			this.settings.filtersComm = CommFilters.all;
 		}
+		// The community catalog is loaded lazily: warm it from the local cache (never from
+		// the network) while the installed plugin list is refreshed, so that the official /
+		// unofficial filters and the update actions work on the first opening too.
+		const catalogReady = this.ensureCatalog();
 		await this.installedUpdate();
+		await catalogReady;
 		if (this.unloading) return;
 		const modal = this.openInstalledModal();
 		focusSearchInput(10);
@@ -441,51 +519,14 @@ export default class QuickPluginSwitcher extends Plugin {
 	}
 
 	/**
-	 * Fetches community plugins and stats, preserving group/note data;
-	 * exeAfterDelay persists the merge.
+	 * Fetches the community plugins registry, applies it to the settings (preserving
+	 * groups/notes) and stores it in the catalog cache; exeAfterDelay persists the fetch date.
 	 */
 	async pluginsCommInfo(): Promise<boolean> {
 		console.warn('Fetching community plugins info...');
-		try {
-			const [pluginsResponse, statsResponse] = await Promise.all([
-				fetchData(COMMPLUGINS),
-				fetchData(COMMPLUGINSTATS)
-			]);
-			const plugins = pluginsResponse as PluginCommInfo[] | null;
-			const stats = statsResponse as Record<
-				string,
-				{ downloads: number; updated: number }
-			> | null;
-
-			if (!plugins || !stats) {
-				console.error('Failed to fetch plugin data or stats.');
-				return false;
-			}
-
-			const { commPlugins } = this.settings;
-
-			plugins.forEach((plugin: PluginCommInfo) => {
-				const updateStats = stats[plugin.id] || { downloads: 0, updated: 0 };
-				commPlugins[plugin.id] = {
-					...commPlugins[plugin.id],
-					...plugin,
-					...updateStats,
-					groupCommInfo: commPlugins[plugin.id]?.groupCommInfo || {
-						hidden: false,
-						groupIndices: []
-					},
-					hasNote: commPlugins[plugin.id]?.hasNote || false
-				};
-			});
-
-			this.settings.pluginStats = { ...this.settings.pluginStats, ...stats };
-			this.settings.plugins = plugins.map((plugin: PluginCommInfo) => plugin.id);
-			console.log('Community plugins info updated successfully.');
-			return true;
-		} catch (error) {
-			console.error('Failed to process plugin data:', error);
-			return false;
-		}
+		const updated = await this.catalog.refreshFromNetwork();
+		if (updated) console.log('Community plugins info updated successfully.');
+		return updated;
 	}
 
 	/** Throttles community data refreshes for two minutes and coalesces concurrent requests. */
@@ -524,7 +565,6 @@ export default class QuickPluginSwitcher extends Plugin {
 			installed: {},
 			wasEnabled: [],
 			groups: {},
-			pluginStats: {},
 			plugins: [],
 			commPlugins: {},
 			unofficialPluginRepos: {},
@@ -534,6 +574,11 @@ export default class QuickPluginSwitcher extends Plugin {
 		};
 		this.settings.unofficialPluginRepos ??= {};
 		this.settings.unofficialPluginZipMode ??= {};
+
+		// Community catalog data lives outside data.json: keep the user part in memory and
+		// re-apply an already loaded catalog, or keep a legacy inline catalog until the
+		// migration to community-catalog.json has been verified.
+		this.catalog.applyLoadedSettings(saved, this.settings);
 
 		// Repair invalid values from older settings files instead of leaving a filter
 		// selected that does not exist in the dropdown (older releases saved "All").
@@ -566,6 +611,6 @@ export default class QuickPluginSwitcher extends Plugin {
 	}
 
 	async saveSettings(): Promise<void> {
-		await this.saveData(this.settings);
+		await this.catalog.saveSettings();
 	}
 }

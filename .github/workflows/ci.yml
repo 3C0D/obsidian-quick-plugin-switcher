@@ -1,0 +1,54 @@
+name: CI
+
+# Runs on every pull request and on pushes to master: type-check + bundle, lint, and the
+# four test suites. The release workflow (release.yml) only builds on tags.
+on:
+  pull_request:
+  push:
+    branches:
+      - master
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Use Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22.x"
+
+      - name: Setup Yarn
+        run: |
+          corepack enable
+          yarn --version
+
+      - name: Install
+        run: yarn install --frozen-lockfile
+
+      - name: Build (type-check + bundle)
+        run: yarn build
+
+      - name: Lint
+        run: yarn lint
+
+      - name: Test - plugin batch operations
+        run: yarn test:plugin-batch
+
+      - name: Test - release ZIP
+        run: yarn test:plugin-zip
+
+      - name: Test - development plugin protection
+        run: yarn test:dev-plugin
+
+      - name: Test - community catalog
+        run: yarn test:catalog

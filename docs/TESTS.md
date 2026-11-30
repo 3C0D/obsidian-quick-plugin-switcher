@@ -1,0 +1,70 @@
+# Tests — Quick Plugin Switcher
+
+Les cinq scripts de `scripts/` dont le nom commence par `test-` ou `check-` servent à vérifier le plugin sans ouvrir Obsidian. Chacun dure quelques secondes.
+
+## Lancer les tests
+
+Dans le dossier du dépôt, une commande à la fois :
+
+```
+yarn test:plugin-batch
+yarn test:plugin-zip
+yarn test:dev-plugin
+yarn test:catalog
+yarn check:plugin-ids
+```
+
+À chaque pull request, GitHub Actions exécute aussi `yarn build`, `yarn lint` et les quatre suites (`.github/workflows/ci.yml`). `yarn check:plugin-ids` en est exclu : il a besoin du réseau.
+
+## Ce que teste chaque script
+
+### `test-plugin-batch.ts` — `yarn test:plugin-batch`
+
+Les actions par lot : « tout activer », « tout désactiver », les groupes.
+
+- Si un plugin plante pendant une désactivation, les autres sont quand même traités.
+- Un plugin déjà activé n'est pas réactivé deux fois.
+- Deux opérations de groupe lancées en même temps ne se marchent pas dessus.
+
+Fin normale : `Plugin batch tests passed.`
+
+### `test-plugin-zip.ts` — `yarn test:plugin-zip`
+
+L'installation d'un plugin depuis un ZIP.
+
+- Un ZIP n'écrase jamais votre `data.json` (vos réglages) ni `community-catalog.json` (le cache du catalogue) situés à la racine du dossier du plugin, même écrits en majuscules (`DATA.JSON`) ou placés dans un dossier à l'intérieur du ZIP (`mon-plugin/data.json`).
+- Une mise à jour conserve vos réglages octet pour octet.
+- Si l'écriture plante en plein milieu, chaque fichier écrasé est remis dans son état d'avant et les fichiers créés par l'archive sont supprimés.
+
+Fin normale : `Release ZIP tests passed.`
+
+### `test-dev-plugin.ts` — `yarn test:dev-plugin`
+
+La protection de vos plugins de développement (dossiers contenant `.git`, `package.json` ou `node_modules`).
+
+- Ils sont reconnus comme tels ; un plugin installé depuis un ZIP qui contient `package.json` n'est pas pris à tort pour un plugin de développement.
+- Ils ne se désinstallent pas par accident : une confirmation est demandée.
+- Lors d'une désinstallation par groupe, ils sont ignorés si vous ne confirmez pas.
+- Un plugin de développement n'est jamais classé comme officiel.
+- Activer/désactiver un plugin : l'état affiché est toujours celui d'Obsidian, même si l'opération échoue (un message le signale).
+
+Fin normale : `Development plugin protection tests passed.`
+
+### `test-community-catalog.ts` — `yarn test:catalog`
+
+Le cache du catalogue communautaire (`community-catalog.json`).
+
+- La migration depuis l'ancien `data.json` (qui contenait tout le catalogue) : le cache est écrit, `data.json` est allégé, et au redémarrage suivant il ne se passe plus rien.
+- Rien n'est perdu si l'écriture du cache échoue : l'ancien `data.json` reste tel quel.
+- Un cache absent, corrompu ou d'une autre version est ignoré sans planter le plugin.
+- Les sauvegardes pendant le chargement ne perdent pas vos réglages.
+
+C'est le seul à afficher une ligne `✓` par test.
+
+Fin normale : `21 passed, 0 failed`
+
+### `check-community-plugin-ids.ts` — `yarn check:plugin-ids`
+
+Pas vraiment un test. Télécharge la liste officielle des plugins communautaires depuis GitHub (**connexion Internet nécessaire**) et vérifie que chaque identifiant est accepté par `isValidPluginId()`.
+
+Fin normale : `Validated <nombre> official community plugin IDs.`

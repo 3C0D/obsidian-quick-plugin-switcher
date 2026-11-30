@@ -25,12 +25,20 @@ export const togglePlugin = async (
 	pluginItem: PluginInstalled
 ): Promise<void> => {
 	const { plugin } = modal;
-	pluginItem.enabled = !pluginItem.enabled;
-	pluginItem.enabled
-		? await conditionalEnable(modal, pluginItem.id)
-		: await modal.app.plugins.disablePluginAndSave(pluginItem.id);
+	const shouldBeEnabled = !pluginItem.enabled;
+	try {
+		if (shouldBeEnabled) await conditionalEnable(modal, pluginItem.id);
+		else await modal.app.plugins.disablePluginAndSave(pluginItem.id);
+	} catch (error: unknown) {
+		const action = shouldBeEnabled ? 'enable' : 'disable';
+		console.warn(`Quick Plugin Switcher could not ${action} ${pluginItem.id}:`, error);
+		new Notice(`Could not ${action} ${pluginItem.name}.`, 4000);
+	}
+	// Obsidian is the source of truth, after a success as well as after a failure: an
+	// operation that threw half-way must not leave QPS with a state Obsidian does not have.
+	pluginItem.enabled = isPluginEnabled(modal, pluginItem.id);
 	plugin.getLength();
-	await reOpenModal(modal);
+	await reOpenModal(modal, false, true, true);
 };
 
 //desktop only
@@ -236,10 +244,14 @@ export function getInstalled(app: App): string[] {
 	return Object.keys(app.plugins.manifests);
 }
 
-/** Returns the current official community-plugin IDs, falling back to cached metadata. */
+/**
+ * Returns the official community-plugin ids in release order.
+ * The list is only available once the catalog cache has been loaded: settings.commPlugins
+ * is not a valid fallback because it also holds user customizations for plugins that are
+ * missing from the official catalog.
+ */
 export function getOfficialCommunityPluginIds(settings: QPSSettings): string[] {
-	const pluginIds = Array.isArray(settings.plugins) ? settings.plugins : [];
-	return pluginIds.length ? pluginIds : Object.keys(settings.commPlugins ?? {});
+	return Array.isArray(settings.plugins) ? settings.plugins : [];
 }
 
 /** Reports whether an official community-plugin catalog is available for classification. */
@@ -844,10 +856,33 @@ export function orderUpdatesWithSelfLast<T extends { id: string }>(
 }
 
 /** Re-opens a modal, optionally skipping settings persistence for view-only refreshes. */
+/** Finds the nearest vertically scrollable ancestor: the element the modal's list scrolls in. */
+export function getScrollContainer(element: HTMLElement): HTMLElement | null {
+	let ancestor: HTMLElement | null = element;
+	while (ancestor && ancestor !== document.body) {
+		const overflowY = window.getComputedStyle(ancestor).overflowY;
+		if (
+			overflowY === 'auto' ||
+			overflowY === 'scroll' ||
+			overflowY === 'overlay'
+		) {
+			return ancestor;
+		}
+		ancestor = ancestor.parentElement;
+	}
+	return null;
+}
+
+/**
+ * Persists and refreshes the installed-plugin modal. The list is rebuilt from scratch, so
+ * `keepScrollPosition` puts the scroll bar back where the user was (an action that does not
+ * change the list, such as toggling a plugin, must not send them back to the top).
+ */
 export async function reOpenModal(
 	modal: QPSModal | CPModal,
 	searchInit = false,
-	persistSettings = true
+	persistSettings = true,
+	keepScrollPosition = false
 ): Promise<void> {
 	if (modal.plugin.isUnloading()) return;
 	if (modal.modalKind === 'community') modal.cancelPendingCommunityWork();
@@ -855,8 +890,15 @@ export async function reOpenModal(
 		await modal.plugin.saveSettings();
 	}
 	if (modal.plugin.isUnloading()) return;
+	const scrollTop = keepScrollPosition
+		? (getScrollContainer(modal.items)?.scrollTop ?? null)
+		: null;
 	modal.searchInit = searchInit;
 	await modal.onOpen();
+	if (scrollTop !== null) {
+		const container = getScrollContainer(modal.items);
+		if (container) container.scrollTop = scrollTop;
+	}
 }
 
 /** Persists and refreshes the installed-plugin modal after a bulk operation. */

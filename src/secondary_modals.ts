@@ -41,7 +41,7 @@ import {
 	uninstallPluginAndClearSource,
 	type ZipModeSettings
 } from './modal_utils.ts';
-import { base64ToUint8Array, getSelectedContent, isEnabled } from './utils.ts';
+import { getSelectedContent, isEnabled } from './utils.ts';
 import {
 	extractPluginReleaseArchive,
 	MAX_RELEASE_ZIP_SIZE,
@@ -56,10 +56,6 @@ import {
 } from './modal_components.ts';
 import { translation } from './translate.ts';
 import { TargetPlatform } from './types/variables.ts';
-
-interface GitHubFileResponse {
-	content: string;
-}
 
 /** Modal showing a short description of an installed plugin (name, version, author, description). */
 export class DescriptionModal extends Modal {
@@ -1122,14 +1118,11 @@ export class ReadMeModal extends Modal {
 
 		const div = contentEl.createDiv({ cls: 'qps-read-me' });
 
-		const data = (await getReadMe(pluginItem)) as GitHubFileResponse | null;
+		const content = await getReadMe(pluginItem);
 
-		if (!data) {
+		if (!content) {
 			return;
 		}
-		const decoder = new TextDecoder('utf-8');
-		// GitHub API returns file content as base64, decode to bytes then to UTF-8 string
-		const content = decoder.decode(base64ToUint8Array(data.content));
 		const updatedContent = modifyGitHubLinks(content, pluginItem);
 
 		await MarkdownRenderer.render(this.app, updatedContent, div, '/', this.comp);

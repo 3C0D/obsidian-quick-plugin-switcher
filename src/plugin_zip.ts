@@ -1,10 +1,29 @@
 import { unzipSync } from 'fflate';
 import { normalizePath, type App, type PluginManifest } from 'obsidian';
+import { COMMUNITY_CATALOG_FILENAME } from './types/variables.ts';
 
 export const MAX_RELEASE_ZIP_SIZE = 100 * 1024 * 1024;
 const MAX_UNCOMPRESSED_SIZE = 256 * 1024 * 1024;
 const MAX_ARCHIVE_ENTRIES = 10_000;
-const CORE_PLUGIN_FILES = ['main.js', 'manifest.json', 'styles.css'];
+
+/**
+ * Plugin-owned state files that a release ZIP must never overwrite:
+ * - `data.json` is where Obsidian stores the settings of every plugin;
+ * - `community-catalog.json` is QPS's own community-plugin catalog cache.
+ * Only the root of the plugin folder is protected: a nested file with the same name is an
+ * ordinary plugin resource.
+ */
+export const PROTECTED_PLUGIN_STATE_FILES: readonly string[] = [
+	'data.json',
+	COMMUNITY_CATALOG_FILENAME
+];
+
+/** True for a root-level plugin state file that must not be extracted from a release ZIP. */
+export function isProtectedPluginStateFile(relativePath: string): boolean {
+	const normalized = normalizeArchivePath(relativePath);
+	if (!normalized || normalized.includes('/')) return false;
+	return PROTECTED_PLUGIN_STATE_FILES.includes(normalized.toLowerCase());
+}
 
 export interface PluginArchiveFile {
 	relativePath: string;
@@ -20,7 +39,7 @@ interface ArchiveManifestCandidate {
 	version: string;
 }
 
-interface PluginCoreFileBackup {
+interface PluginFileBackup {
 	path: string;
 	existed: boolean;
 	data?: ArrayBuffer;
@@ -48,7 +67,11 @@ function normalizeArchivePath(path: string): string | null {
 	return segments.join('/');
 }
 
-/** Parses and validates a release ZIP before writing any files to the vault. */
+/**
+ * Parses and validates a release ZIP before writing any files to the vault.
+ * Plugin state files (`data.json`, `community-catalog.json`) are excluded: they belong to
+ * the installed plugin, never to a release archive.
+ */
 export function preparePluginReleaseArchive(
 	zipData: ArrayBuffer,
 	expectedManifest: PluginManifest
@@ -157,6 +180,7 @@ export function preparePluginReleaseArchive(
 	const rootPrefix = manifestSeparator < 0 ? '' : manifestPath.slice(0, manifestSeparator + 1);
 	const files: PluginArchiveFile[] = [];
 	const seenRelativePaths = new Set<string>();
+	const ignoredStateFiles: string[] = [];
 	for (const entry of entries) {
 		const relativePath = rootPrefix
 			? entry.path.startsWith(rootPrefix)
@@ -171,12 +195,23 @@ export function preparePluginReleaseArchive(
 		) {
 			continue;
 		}
+		if (isProtectedPluginStateFile(relativePath)) {
+			// Never let a release ZIP replace the plugin settings or QPS's catalog cache.
+			ignoredStateFiles.push(relativePath);
+			continue;
+		}
 		const pathKey = relativePath.toLocaleLowerCase();
 		if (seenRelativePaths.has(pathKey)) {
 			throw new Error(`The ZIP contains duplicate plugin file ${relativePath}.`);
 		}
 		seenRelativePaths.add(pathKey);
 		files.push({ relativePath, data: entry.data });
+	}
+
+	if (ignoredStateFiles.length > 0) {
+		console.warn(
+			`Ignored plugin state file(s) from the release ZIP, they are never overwritten: ${ignoredStateFiles.join(', ')}`
+		);
 	}
 
 	if (!files.some((file) => file.relativePath === 'main.js')) {
@@ -210,14 +245,18 @@ async function ensureDirectory(app: App, directory: string): Promise<void> {
 	}
 }
 
-async function backupCorePluginFiles(
+/**
+ * Reads every file the update is about to overwrite, so that a failure can put the plugin
+ * back exactly as it was. Only overwritten files are held in memory, so the cost stays
+ * proportional to what the archive replaces, not to the size of the plugin folder.
+ */
+async function backupPluginFiles(
 	app: App,
-	pluginFolder: string
-): Promise<PluginCoreFileBackup[]> {
+	paths: string[]
+): Promise<PluginFileBackup[]> {
 	const adapter = app.vault.adapter;
-	const backups: PluginCoreFileBackup[] = [];
-	for (const fileName of CORE_PLUGIN_FILES) {
-		const path = normalizePath(`${pluginFolder}/${fileName}`);
+	const backups: PluginFileBackup[] = [];
+	for (const path of paths) {
 		const existed = await adapter.exists(path);
 		backups.push({
 			path,
@@ -228,9 +267,10 @@ async function backupCorePluginFiles(
 	return backups;
 }
 
-async function restoreCorePluginFiles(
+/** Restores the files read by backupPluginFiles and removes the ones the update created. */
+async function restorePluginFiles(
 	app: App,
-	backups: PluginCoreFileBackup[]
+	backups: PluginFileBackup[]
 ): Promise<string[]> {
 	const adapter = app.vault.adapter;
 	const errors: string[] = [];
@@ -249,7 +289,11 @@ async function restoreCorePluginFiles(
 	return errors;
 }
 
-/** Extracts validated release files into the plugin directory and restores the release manifest. */
+/**
+ * Extracts validated release files into the plugin directory and restores the release manifest.
+ * On a failed update, every overwritten file is restored and every file created by the
+ * update is removed; a failed fresh install removes its partial folder.
+ */
 export async function extractPluginReleaseArchive(
 	app: App,
 	manifest: PluginManifest,
@@ -258,18 +302,32 @@ export async function extractPluginReleaseArchive(
 	const adapter = app.vault.adapter;
 	const pluginFolder = getPluginFolder(app, manifest);
 	const pluginFolderExisted = await adapter.exists(pluginFolder);
+	const destinations = files
+		// Defense in depth: plugin state files are dropped even if a caller did not filter
+		// them, so no code path can overwrite settings or the catalog cache.
+		.filter((file) => !isProtectedPluginStateFile(file.relativePath))
+		.map((file) => {
+			const relativePath = normalizeArchivePath(file.relativePath);
+			if (!relativePath)
+				throw new Error(`Unsafe plugin archive path: ${file.relativePath}`);
+			const destination = normalizePath(`${pluginFolder}/${relativePath}`);
+			if (!destination.startsWith(`${pluginFolder}/`)) {
+				throw new Error(`Plugin archive path escapes its folder: ${file.relativePath}`);
+			}
+			return { file, destination };
+		});
+
+	// Everything the update may change: the extracted files plus the manifest, which is
+	// always rewritten from the release.
+	const pathsToRestore = Array.from(
+		new Set([
+			...destinations.map(({ destination }) => destination),
+			normalizePath(`${pluginFolder}/manifest.json`)
+		])
+	);
 	const backups = pluginFolderExisted
-		? await backupCorePluginFiles(app, pluginFolder)
+		? await backupPluginFiles(app, pathsToRestore)
 		: [];
-	const destinations = files.map((file) => {
-		const relativePath = normalizeArchivePath(file.relativePath);
-		if (!relativePath) throw new Error(`Unsafe plugin archive path: ${file.relativePath}`);
-		const destination = normalizePath(`${pluginFolder}/${relativePath}`);
-		if (!destination.startsWith(`${pluginFolder}/`)) {
-			throw new Error(`Plugin archive path escapes its folder: ${file.relativePath}`);
-		}
-		return { file, destination };
-	});
 
 	try {
 		await ensureDirectory(app, pluginFolder);
@@ -288,7 +346,7 @@ export async function extractPluginReleaseArchive(
 	} catch (error: unknown) {
 		const message = error instanceof Error ? error.message : String(error);
 		if (pluginFolderExisted) {
-			const rollbackErrors = await restoreCorePluginFiles(app, backups);
+			const rollbackErrors = await restorePluginFiles(app, backups);
 			if (rollbackErrors.length > 0) {
 				throw new Error(
 					`${message} The previous plugin files could not be fully restored: ${rollbackErrors.join('; ')}`

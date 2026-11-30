@@ -1,5 +1,5 @@
 import type { App, SliderComponent } from 'obsidian';
-import { debounce, PluginSettingTab, Setting } from 'obsidian';
+import { debounce, Notice, PluginSettingTab, Setting } from 'obsidian';
 import type QuickPluginSwitcher from './main.ts';
 import { confirm } from './secondary_modals.ts';
 import { FolderSuggest } from './suggester.ts';
@@ -29,7 +29,7 @@ export class QPSSettingTab extends PluginSettingTab {
 			.addToggle((toggle) => {
 				toggle.setValue(this.plugin.settings.showHotKeys).onChange((value) => {
 					this.plugin.settings.showHotKeys = value;
-					this.plugin.saveSettings();
+					void this.persistSettings();
 				});
 			});
 
@@ -43,7 +43,7 @@ export class QPSSettingTab extends PluginSettingTab {
 					.setValue(this.plugin.settings.keepDropDownValues)
 					.onChange((value) => {
 						this.plugin.settings.keepDropDownValues = value;
-						this.plugin.saveSettings();
+						void this.persistSettings();
 					});
 			});
 
@@ -65,9 +65,22 @@ export class QPSSettingTab extends PluginSettingTab {
 				component.setValue(this.plugin.settings.commPluginsNotesFolder);
 				inputEl.onblur = async () => {
 					this.plugin.settings.commPluginsNotesFolder = component.getValue();
-					await this.plugin.saveSettings();
+					await this.persistSettings();
 				};
 			});
+	}
+
+	/**
+	 * Saves the settings and reports a failure instead of leaving an unhandled rejection
+	 * (the toggles cannot await, so this is the only place the error would surface).
+	 */
+	private async persistSettings(): Promise<void> {
+		try {
+			await this.plugin.saveSettings();
+		} catch (error: unknown) {
+			console.error('Quick Plugin Switcher could not save the settings:', error);
+			new Notice('Could not save the settings.', 4000);
+		}
 	}
 
 	private addGroupSlider(
@@ -113,7 +126,7 @@ export class QPSSettingTab extends PluginSettingTab {
 			} else {
 				this.plugin.settings[key] = value;
 				this.lastConfirmedValues[key] = value;
-				await this.plugin.saveSettings();
+				await this.persistSettings();
 			}
 		},
 		600,
@@ -145,6 +158,6 @@ export class QPSSettingTab extends PluginSettingTab {
 		}
 
 		settings[key] = value;
-		await this.plugin.saveSettings();
+		await this.persistSettings();
 	}
 }

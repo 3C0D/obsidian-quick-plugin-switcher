@@ -89,7 +89,7 @@ Le menu d’options du catalogue (exposé par le chemin desktop) propose : insta
 
 ### README, notes et traduction
 
-- Le README est chargé depuis GitHub (QPS essaie `README.md`, puis `README.org`), rendu dans une fenêtre Obsidian et ses liens relatifs sont adaptés à l’affichage hors de GitHub. La fenêtre donne également accès au dépôt et, selon l’état du plugin, à l’installation, l’activation, la désactivation, la désinstallation, aux réglages et raccourcis Obsidian. Une sélection de texte peut être copiée ou traduite.
+- Le README est chargé depuis GitHub (QPS essaie `README.md`, `readme.md`, puis `README.org`/`readme.org`, via `raw.githubusercontent.com`), rendu dans une fenêtre Obsidian et ses liens relatifs sont adaptés à l’affichage hors de GitHub. La fenêtre donne également accès au dépôt et, selon l’état du plugin, à l’installation, l’activation, la désactivation, la désinstallation, aux réglages et raccourcis Obsidian. Une sélection de texte peut être copiée ou traduite.
 - Les notes sont enregistrées dans un seul fichier Markdown `Community plugins notes.md`, à la racine du coffre ou dans le dossier configuré. Les titres H1, basés sur le nom affiché du plugin, servent de séparateurs ; le texte d’une note ne doit donc pas contenir de titre H1. Des plugins de même nom peuvent entrer en collision.
 - La traduction d’un texte sélectionné requiert le plugin externe `obsidian-translate` avec un traducteur valide ; QPS lui transmet une langue source anglaise et laisse le plugin externe déterminer la langue cible.
 
@@ -97,7 +97,7 @@ Le menu d’options du catalogue (exposé par le chemin desktop) propose : insta
 
 Depuis **More plugin actions** de la fenêtre principale, **Add plugin from GitHub** accepte l’URL d’un dépôt public ou un propriétaire et un nom de dépôt. Le mode avancé peut installer la ZIP de la dernière release et enregistrer cette préférence pour les mises à jour suivantes ; le manifeste de release reste la source de version.
 
-Avant extraction, QPS vérifie le manifeste, l’identifiant du plugin, les chemins de l’archive, un maximum de 100 Mo compressés, 256 Mo décompressés et 10 000 entrées. Les fichiers principaux existants (`main.js`, `manifest.json`, `styles.css`) sont sauvegardés/restaurés si une écriture échoue. Ce mode exécute du code fourni par le dépôt : ne l’utiliser qu’avec des sources de confiance.
+Avant extraction, QPS vérifie le manifeste, l’identifiant du plugin, les chemins de l’archive, un maximum de 100 Mo compressés, 256 Mo décompressés et 10 000 entrées. Chaque fichier existant que l'archive va écraser est sauvegardé avant l'écriture et restauré si une écriture échoue ; les fichiers créés par l'archive sont alors supprimés. Ce mode exécute du code fourni par le dépôt : ne l’utiliser qu’avec des sources de confiance.
 
 ## Réglages persistants
 

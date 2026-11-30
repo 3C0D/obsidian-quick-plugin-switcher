@@ -633,7 +633,8 @@ const handleHotkeysQPS = async (
 
 	const KeyToSettingsMap: KeyToSettingsMapType = {
 		i: () => new DescriptionModal(plugin.app, plugin, pluginItem).open(),
-		c: () => {
+		c: async () => {
+			await plugin.ensureCatalog();
 			if (Object.hasOwn(settings.commPlugins, pluginItem.id)) {
 				openCommunityPage(pluginItem.id);
 			}

@@ -4,6 +4,21 @@ export const COMMPLUGINS =
 export const COMMPLUGINSTATS =
 	'https://raw.githubusercontent.com/obsidianmd/obsidian-releases/master/community-plugin-stats.json';
 
+/**
+ * Public community-plugin data (catalog + download/update counters) is cached in its own
+ * file so that data.json only holds user data and stays fast to load.
+ */
+export const COMMUNITY_CATALOG_FILENAME = 'community-catalog.json';
+
+/** Version of the community-catalog.json cache file. */
+export const COMMUNITY_CATALOG_VERSION = 1;
+
+/**
+ * data.json marker. Values below the current one still carry the catalog inline
+ * (legacy) and are migrated to the cache file on the first run.
+ */
+export const CATALOG_FORMAT_VERSION = 1;
+
 export const Filters: StringString = {
 	all: 'all',
 	enabled: 'enabled',
@@ -49,6 +64,7 @@ export const GroupsComm: StringString = {
 export const DEFAULT_SETTINGS: QPSSettings = {
 	lastFetchExe: 0,
 	savedVersion: '0.0.0',
+	catalogFormatVersion: CATALOG_FORMAT_VERSION,
 	installed: {},
 	wasEnabled: [],
 	sortBy: 'Downloads',
@@ -58,8 +74,7 @@ export const DEFAULT_SETTINGS: QPSSettings = {
 	numberOfGroups: 4,
 	groups: {},
 	showHotKeys: true,
-	// commnunity plugins
-	pluginStats: {},
+	// commnunity plugins (public catalog data lives in community-catalog.json)
 	plugins: [],
 	commPlugins: {},
 	unofficialPluginRepos: {},

@@ -22,6 +22,7 @@ import {
 	pressDelay,
 	getInstalled,
 	getOfficialCommunityPluginIds,
+	isCommunityPluginCatalogLoaded,
 	isDevelopmentFolder,
 	isOfficialCommunityPlugin,
 	isPluginManifest,
@@ -30,6 +31,7 @@ import {
 	getHidden,
 	focusSearchInput,
 	getHasNote,
+	getScrollContainer,
 	normalizeGitHubRepository,
 	extractGitHubOwner,
 	extractGitHubUsernameCandidate,
@@ -227,6 +229,10 @@ export class CPModal extends Modal {
 		this.searchInit = true;
 		contentEl.empty();
 		this.container();
+		// The community catalog is not loaded at startup: make sure it is available
+		// (local cache only, this never waits on the network) before rendering.
+		await plugin.ensureCatalog();
+		if (plugin.isUnloading()) return;
 		setGroupTitle(this, GroupsComm, settings.numberOfGroupsComm);
 		this.addHeader(this.header);
 		await addSearch(this, this.search, 'Search community plugins');
@@ -236,6 +242,24 @@ export class CPModal extends Modal {
 		this.addGroups(this, this.groups);
 		if (settings.showHotKeys && !this.app.isMobile) this.setHotKeysdesc();
 		await this.addItems(settings.search);
+		if (plugin.isUnloading() || !this.containerEl.isConnected) return;
+		if (!isCommunityPluginCatalogLoaded(settings)) {
+			// No usable cache: fetch the official registry and refresh once it arrives.
+			void plugin
+				.exeAfterDelay(plugin.pluginsCommInfo.bind(plugin))
+				.then(async (communityInfoUpdated) => {
+					if (
+						!plugin.isUnloading() &&
+						communityInfoUpdated &&
+						this.containerEl.isConnected
+					) {
+						await reOpenModal(this, false, false);
+					}
+				})
+				.catch((error: unknown) => {
+					console.error('Failed to refresh community plugins info:', error);
+				});
+		}
 	}
 
 	addHeader = (contentEl: HTMLElement): void => {
@@ -439,7 +463,7 @@ export class CPModal extends Modal {
 		this.items.empty();
 
 		const { settings } = this.plugin;
-		const { commPlugins, pluginStats, filtersComm } = settings;
+		const { commPlugins, filtersComm } = settings;
 		const { installedIds, enabledIds } = getCommunityPluginState(this.app, settings);
 		const communityPluginIds = new Set(getCommunityPluginIds(settings));
 
@@ -473,7 +497,6 @@ export class CPModal extends Modal {
 					listItems[nextIndex],
 					value,
 					commPlugins,
-					pluginStats,
 					installedIds,
 					enabledIds
 				);
@@ -547,7 +570,6 @@ export class CPModal extends Modal {
 		item: string,
 		value: string,
 		commPlugins: Record<string, PluginCommInfo>,
-		pluginStats: PackageInfoData,
 		installedIds: ReadonlySet<string>,
 		enabledIds: ReadonlySet<string>
 	): void {
@@ -607,15 +629,16 @@ export class CPModal extends Modal {
 			}
 		);
 
-		const pluginInfo = pluginStats[item];
+		const pluginInfo = commPlugins[item];
 		itemContainer.createDiv(
 			{ cls: 'qps-community-item-downloads' },
 			(el: HTMLElement) => {
 				el.createSpan({ cls: 'downloads-span' }, (el) => {
 					const preSpan = el.createSpan();
-					const text = pluginInfo
-						? formatNumber(pluginInfo.downloads, 1).toString()
-						: '0';
+					const text =
+						pluginInfo.downloads > 0
+							? formatNumber(pluginInfo.downloads, 1).toString()
+							: '0';
 					const span = el.createSpan({
 						text: text,
 						cls: 'downloads-text-span'
@@ -626,7 +649,7 @@ export class CPModal extends Modal {
 			}
 		);
 
-		const lastUpdated = pluginInfo ? new Date(pluginInfo.updated) : null;
+		const lastUpdated = pluginInfo.updated > 0 ? new Date(pluginInfo.updated) : null;
 		const timeSinceUpdate = lastUpdated ? calculateTimeElapsed(lastUpdated) : '';
 		// Updated
 		itemContainer.createDiv({
@@ -655,23 +678,6 @@ export class CPModal extends Modal {
 		this.plugin.openInstalledModal();
 		focusSearchInput(100);
 	}
-}
-
-/** Finds the nearest vertically scrollable ancestor for modal-bound observers. */
-function getScrollContainer(element: HTMLElement): HTMLElement | null {
-	let ancestor: HTMLElement | null = element;
-	while (ancestor && ancestor !== document.body) {
-		const overflowY = window.getComputedStyle(ancestor).overflowY;
-		if (
-			overflowY === 'auto' ||
-			overflowY === 'scroll' ||
-			overflowY === 'overlay'
-		) {
-			return ancestor;
-		}
-		ancestor = ancestor.parentElement;
-	}
-	return null;
 }
 
 export type GitHubRequestResult<T> =
@@ -820,7 +826,7 @@ export async function fetchData(url: string, message?: string): Promise<unknown>
 	return null;
 }
 
-/** Formats the retry hint for a GitHub hourly rate-limit notice. */
+/** Formats the retry hint for a GitHub rate-limit notice. */
 export function formatGitHubRateLimitRetry(rateLimitReset?: number): string {
 	if (rateLimitReset !== undefined && Number.isFinite(rateLimitReset)) {
 		const remainingMs = rateLimitReset - Date.now();
@@ -846,10 +852,10 @@ export function formatGitHubRequestFailure(
 			return context;
 		case 'http-error':
 			if (result.rateLimited || result.status === 429) {
-				return `${context} GitHub hourly API rate limit exceeded (HTTP ${result.status}). ${formatGitHubRateLimitRetry(result.rateLimitReset)}`;
+				return `${context} GitHub rate limit reached (HTTP ${result.status}). ${formatGitHubRateLimitRetry(result.rateLimitReset)}`;
 			}
 			if (result.status === 403) {
-				return `${context} (HTTP 403 — GitHub hourly API rate limit may have been exceeded). ${formatGitHubRateLimitRetry(result.rateLimitReset)}`;
+				return `${context} (HTTP 403 — GitHub rate limit may have been reached). ${formatGitHubRateLimitRetry(result.rateLimitReset)}`;
 			}
 			return `${context} (HTTP ${result.status}).`;
 		case 'network-error':
@@ -896,20 +902,25 @@ export function formatPluginReleaseFailure(
 	}
 }
 
-/** Tries README.md then README.org from the GitHub API. Returns the raw API response or null. */
-export async function getReadMe(item: PluginCommInfo): Promise<unknown> {
+/**
+ * Tries README.md, readme.md, README.org then readme.org from raw.githubusercontent.com — the same host as the
+ * update checks, which has no GitHub API hourly quota (60 requests/hour without a token).
+ * Returns the markdown text or null.
+ */
+export async function getReadMe(item: PluginCommInfo): Promise<string | null> {
 	const repo = item.repo;
-	const readmeFormats = ['README.md', 'README.org'];
+	// raw.githubusercontent.com is case-sensitive, hence the lowercase fallbacks.
+	const readmeFormats = ['README.md', 'readme.md', 'README.org', 'readme.org'];
 
 	for (const format of readmeFormats) {
-		const repoURL = `https://api.github.com/repos/${repo}/contents/${format}`;
-		try {
-			const response = await requestUrl(repoURL);
-			if (response.status === 200) {
-				return response.json;
+		const result = await requestGitHubResponse(
+			`https://raw.githubusercontent.com/${repo}/HEAD/${format}`
+		);
+		if (result.kind === 'response') {
+			const { status, text } = result.response;
+			if (status === 200 && text.trim().length > 0) {
+				return text;
 			}
-		} catch {
-			// console.warn(`Error fetching ${format} for ${repo}:`, error);
 		}
 	}
 
@@ -1783,6 +1794,8 @@ export async function updateNotes(plugin: QuickPluginSwitcher): Promise<void> {
 	const path = normalizePath(dir ? `${dir}/${name}.md` : `${name}.md`);
 	const note = plugin.app.vault.getFileByPath(path);
 
+	// hasNote flags are stored per community plugin: make sure the catalog is in memory.
+	await plugin.ensureCatalog();
 	const { commPlugins } = plugin.settings;
 
 	if (note) {

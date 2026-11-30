@@ -19,7 +19,9 @@
     "lint": "eslint . --ext .ts",
     "lint:fix": "eslint . --ext .ts --fix",
     "test:plugin-batch": "tsx scripts/test-plugin-batch.ts",
+    "test:plugin-zip": "tsx scripts/test-plugin-zip.ts",
     "test:dev-plugin": "tsx scripts/test-dev-plugin.ts",
+    "test:catalog": "tsx scripts/test-community-catalog.ts",
     "check:plugin-ids": "tsx scripts/check-community-plugin-ids.ts",
     "prettier": "prettier --check '**/*.{ts,json}'",
     "prettier:fix": "prettier --write '**/*.{ts,json}'"

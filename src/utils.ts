@@ -102,15 +102,3 @@ export function getSelectedContent(): string | undefined {
 	const selection = window.getSelection();
 	return selection?.toString();
 }
-
-/** Decodes a base64 string into a Uint8Array. */
-export function base64ToUint8Array(base64: string): Uint8Array {
-	const binaryString = atob(base64);
-	const length = binaryString.length;
-	const bytes = new Uint8Array(length);
-	let i = 0;
-	for (const charCode of binaryString) {
-		bytes[i++] = charCode.charCodeAt(0);
-	}
-	return bytes;
-}
