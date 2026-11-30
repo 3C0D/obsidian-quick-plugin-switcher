@@ -1,1 +1,1 @@
-update
+Faster startup, safer plugin updates
