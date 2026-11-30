@@ -31,6 +31,7 @@ import {
 	getHidden,
 	focusSearchInput,
 	getHasNote,
+	getScrollContainer,
 	normalizeGitHubRepository,
 	extractGitHubOwner,
 	extractGitHubUsernameCandidate,
@@ -677,23 +678,6 @@ export class CPModal extends Modal {
 		this.plugin.openInstalledModal();
 		focusSearchInput(100);
 	}
-}
-
-/** Finds the nearest vertically scrollable ancestor for modal-bound observers. */
-function getScrollContainer(element: HTMLElement): HTMLElement | null {
-	let ancestor: HTMLElement | null = element;
-	while (ancestor && ancestor !== document.body) {
-		const overflowY = window.getComputedStyle(ancestor).overflowY;
-		if (
-			overflowY === 'auto' ||
-			overflowY === 'scroll' ||
-			overflowY === 'overlay'
-		) {
-			return ancestor;
-		}
-		ancestor = ancestor.parentElement;
-	}
-	return null;
 }
 
 export type GitHubRequestResult<T> =

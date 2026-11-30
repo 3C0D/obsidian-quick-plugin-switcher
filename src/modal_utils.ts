@@ -38,7 +38,7 @@ export const togglePlugin = async (
 	// operation that threw half-way must not leave QPS with a state Obsidian does not have.
 	pluginItem.enabled = isPluginEnabled(modal, pluginItem.id);
 	plugin.getLength();
-	await reOpenModal(modal);
+	await reOpenModal(modal, false, true, true);
 };
 
 //desktop only
@@ -856,10 +856,33 @@ export function orderUpdatesWithSelfLast<T extends { id: string }>(
 }
 
 /** Re-opens a modal, optionally skipping settings persistence for view-only refreshes. */
+/** Finds the nearest vertically scrollable ancestor: the element the modal's list scrolls in. */
+export function getScrollContainer(element: HTMLElement): HTMLElement | null {
+	let ancestor: HTMLElement | null = element;
+	while (ancestor && ancestor !== document.body) {
+		const overflowY = window.getComputedStyle(ancestor).overflowY;
+		if (
+			overflowY === 'auto' ||
+			overflowY === 'scroll' ||
+			overflowY === 'overlay'
+		) {
+			return ancestor;
+		}
+		ancestor = ancestor.parentElement;
+	}
+	return null;
+}
+
+/**
+ * Persists and refreshes the installed-plugin modal. The list is rebuilt from scratch, so
+ * `keepScrollPosition` puts the scroll bar back where the user was (an action that does not
+ * change the list, such as toggling a plugin, must not send them back to the top).
+ */
 export async function reOpenModal(
 	modal: QPSModal | CPModal,
 	searchInit = false,
-	persistSettings = true
+	persistSettings = true,
+	keepScrollPosition = false
 ): Promise<void> {
 	if (modal.plugin.isUnloading()) return;
 	if (modal.modalKind === 'community') modal.cancelPendingCommunityWork();
@@ -867,8 +890,15 @@ export async function reOpenModal(
 		await modal.plugin.saveSettings();
 	}
 	if (modal.plugin.isUnloading()) return;
+	const scrollTop = keepScrollPosition
+		? (getScrollContainer(modal.items)?.scrollTop ?? null)
+		: null;
 	modal.searchInit = searchInit;
 	await modal.onOpen();
+	if (scrollTop !== null) {
+		const container = getScrollContainer(modal.items);
+		if (container) container.scrollTop = scrollTop;
+	}
 }
 
 /** Persists and refreshes the installed-plugin modal after a bulk operation. */
