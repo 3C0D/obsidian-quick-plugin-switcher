@@ -18,6 +18,7 @@ main.js
 
 # obsidian
 data.json
+community-catalog.json
 
 # Exclude macOS Finder (System Explorer) View States
 .DS_Store
@@ -29,6 +30,8 @@ main.css
 .vscode/*
 !.vscode/settings.json
 !.vscode/tasks.json
+
+.kilo/
 
 # Keep injection info for traceability
 # .injection-info.json should be committed to track injection version

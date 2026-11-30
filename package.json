@@ -45,6 +45,7 @@
     "esbuild": "latest",
     "eslint": "latest",
     "eslint-import-resolver-typescript": "latest",
+    "eslint-plugin-import": "^2.32.0",
     "fflate": "^0.8.2",
     "fs-extra": "^11.2.0",
     "jiti": "latest",

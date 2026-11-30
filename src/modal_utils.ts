@@ -11,6 +11,7 @@ import { runPluginBatch, runPluginRestoreBatch } from './plugin_batch.ts';
 import type { PluginBatchOptions, PluginBatchResult } from './plugin_batch.ts';
 import { isEnabled as isPluginEnabled } from './utils.ts';
 import { isValidPluginId } from './plugin_id.ts';
+
 export { isValidPluginId };
 
 /** Sorts installed plugins by name alphabetically. */

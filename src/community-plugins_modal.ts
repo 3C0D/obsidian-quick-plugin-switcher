@@ -1,10 +1,11 @@
-import type { App, TFile } from 'obsidian';
 import {
+	type App,
 	DropdownComponent,
 	Modal,
 	Notice,
 	Platform,
 	type PluginManifest,
+	type TFile,
 	normalizePath,
 	prepareSimpleSearch,
 	requestUrl,

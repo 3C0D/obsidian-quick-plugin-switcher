@@ -1,6 +1,6 @@
 import * as typescriptEslintParser from "@typescript-eslint/parser";
 import typescriptEslintPlugin from "@typescript-eslint/eslint-plugin";
-import "eslint-import-resolver-typescript";
+import importPlugin from "eslint-plugin-import";
 import type {
   Linter
 } from "eslint";
@@ -13,8 +13,7 @@ const configs: Linter.Config[] = [
     files: ["**/*.ts"],
     ignores: [
       "dist/**",
-      "node_modules/**",
-      "main.js"
+      "node_modules/**"
     ],
     languageOptions: {
       parser: typescriptEslintParser,
@@ -25,7 +24,16 @@ const configs: Linter.Config[] = [
       }
     },
     plugins: {
-      "@typescript-eslint": typescriptEslintPlugin as any // Type assertion to bypass type checking
+      "@typescript-eslint": typescriptEslintPlugin as any, // Type assertion to bypass type checking
+      "import": importPlugin as any
+    },
+    settings: {
+      "import/resolver": {
+        typescript: {
+          alwaysTryTypes: true,
+          project: "./tsconfig.json"
+        }
+      }
     },
     rules: {
       // Base rules
@@ -42,6 +50,12 @@ const configs: Linter.Config[] = [
       "@typescript-eslint/explicit-function-return-type": ["warn", { "allowExpressions": true }],
       "@typescript-eslint/no-explicit-any": "warn",
       "@typescript-eslint/consistent-type-imports": ["warn", { "prefer": "type-imports" }],
+
+      // Import rules
+      "import/no-duplicates": "error",
+      "import/no-self-import": "error",
+      "import/no-cycle": "warn",
+      "import/newline-after-import": "warn",
 
       // Disable overly strict rules
       "@typescript-eslint/no-unsafe-assignment": "off",
