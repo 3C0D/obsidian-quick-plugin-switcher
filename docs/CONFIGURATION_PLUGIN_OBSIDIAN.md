@@ -166,6 +166,19 @@ Pour que tout l'outillage sache que le projet utilise les modules ES (`import` /
 - **`package.json` (script `build`)** : `tsc -noEmit -skipLibCheck` évite de bloquer sur d'éventuelles incompatibilités internes dans les `.d.ts` de `node_modules`.
 - **`eslint.config.mts`** : `settings["import/resolver"].typescript` avec `alwaysTryTypes: true` et `project: "./tsconfig.json"` permet à `eslint-plugin-import` de résoudre correctement les imports de types.
 
+---
+
+## 12. Options clés de `tsconfig.json` (avec `esbuild`)
+
+En plus de `module` / `moduleResolution` (section 10), certaines options assurent la compatibilité avec `esbuild` et les règles ESLint :
+
+- **`"noEmit": true`** : TypeScript ne génère pas de `.js` ; il ne fait que vérifier les types, laissant `esbuild` produire le bundle `main.js`.
+- **`"allowImportingTsExtensions": true`** : autorise les imports avec extension `.ts` explicite (ex. `./utils.ts`) même en `"module": "NodeNext"`, possible grâce à `"noEmit": true`.
+- **`"isolatedModules": true`** : garantit que chaque fichier peut être transpilé indépendamment (requis par `esbuild` et `tsx`).
+- **`"verbatimModuleSyntax": true`** : impose `import type` pour les imports purement de typage (cohérent avec la règle ESLint `@typescript-eslint/consistent-type-imports`).
+- **`"noImplicitAny": true`, `"noImplicitThis": true`, `"strictNullChecks": true`** : vérifications de sûreté de types gérées directement par `tsc` (sans duplication dans ESLint).
+
+
 
 
 
