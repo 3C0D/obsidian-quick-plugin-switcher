@@ -195,7 +195,7 @@ Exécute automatiquement les vérifications sur les serveurs GitHub (`pull_reque
   3. **Enforcement status** : `Active`
   4. **Target branches** → *Add target* → **Include default branch**
   5. Cocher **Require status checks to pass** → *Add checks* → taper et sélectionner **`check`** (le job du `ci.yml`)
-  6. Laisser **Require a pull request before merging** décoché pour garder la possibilité de pusher directement sur `master` en solo
+  6. **Bypass list** → *Add bypass* → **Repository admin** (**Always**) : indispensable pour pouvoir `git push` directement sur `master` en solo (car *Require status checks to pass* bloque aussi les pushs directs, même si *Require a pull request before merging* est décoché)
   7. Cliquer sur **Create**
 
 ### Comment fonctionne le runner (`ci.yml`)
