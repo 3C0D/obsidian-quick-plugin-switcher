@@ -59,6 +59,7 @@ Exclut du suivi Git les fichiers générés, locaux ou sensibles :
 Configure uniquement le comportement local de la commande `npm` dans le dossier (sans rapport avec la publication sur npmjs.com).
 
 - `engine-strict=true` : force `npm` à respecter strictement le champ `"engines"` de `package.json` (permet par exemple de bloquer `npm install` et d'imposer `yarn`).
+- **Lien avec `.vscode/settings.json` :** pour que l'IDE utilise aussi `yarn` (scripts npm intégrés, tâches), il faut y ajouter `"npm.packageManager": "yarn"`.
 
 ---
 
@@ -112,12 +113,13 @@ TypeScript vérifie déjà que les imports existent et pointent vers les bons mo
 
 ---
 
-## 8. `.vscode/settings.json` (extensions IDE vs CLI)
+## 8. `.vscode/` (`settings.json` et `extensions.json` : IDE vs CLI)
 
-Des réglages comme `"editor.defaultFormatter": "yzhang.markdown-all-in-one"` ou `"esbenp.prettier-vscode"` avec `"editor.formatOnSave": true` pilotent des **extensions VS Code** à la sauvegarde.
-
-- Ils ne vont pas dans `package.json` et n'ont pas de commande terminal.
-- Pour contrôler ou formater le Markdown en CLI sur tout le dépôt, il faut passer par un outil dans `package.json` (ex. étendre Prettier aux `*.md` pour le formatage, ou utiliser `markdownlint-cli` pour les règles de style).
+- **`package.json` (`devDependencies`)** contient les **moteurs CLI** (`eslint`, `prettier`) lancés par les scripts terminal (`yarn lint`, `yarn prettier`, CI).
+- **`.vscode/extensions.json`** recommande les **extensions IDE** (`dbaeumer.vscode-eslint`, `esbenp.prettier-vscode`, `editorconfig.editorconfig`, `yzhang.markdown-all-in-one`) qui affichent les erreurs en direct et formatent dans l'éditeur en s'appuyant sur les paquets de `node_modules` et les configs locales.
+- **`.vscode/settings.json`** pilote ces extensions (`"editor.defaultFormatter"`, `"editor.formatOnSave": true`) et fixe le gestionnaire de paquets de l'IDE (`"npm.packageManager": "yarn"`, en cohérence avec `.npmrc` et `package.json`).
+  - Une extension purement IDE comme `yzhang.markdown-all-in-one` ne va pas dans `package.json` et n'a pas de commande terminal.
+  - Pour contrôler ou formater le Markdown en CLI sur tout le dépôt, il faut passer par un outil dans `package.json` (ex. étendre Prettier aux `*.md` pour le formatage, ou utiliser `markdownlint-cli` pour les règles de style).
 
 ---
 
@@ -132,7 +134,7 @@ Des réglages comme `"editor.defaultFormatter": "yzhang.markdown-all-in-one"` ou
 | Typecheck + build (`tsc` + `esbuild`) | `yarn build` | `Build` |
 | Tout nettoyer + compiler | — | `Cleanup: Lint + Prettier + Build` |
 
-> **Dans VS Code / Antigravity IDE :** `Ctrl + Shift + P` → `Tasks: Run Task` (ou `Ctrl + Shift + B` pour la tâche de build par défaut).
+> **Dans VS Code / Antigravity IDE :** `Ctrl + P` puis taper `task ` (avec un **espace** après `task` pour lister les tâches à exécuter), ou `Ctrl + Shift + P` → `Tasks: Run Task` (`Ctrl + Shift + B` pour la tâche de build par défaut).
 
 ---
 
@@ -177,6 +179,55 @@ En plus de `module` / `moduleResolution` (section 10), certaines options assuren
 - **`"isolatedModules": true`** : garantit que chaque fichier peut être transpilé indépendamment (requis par `esbuild` et `tsx`).
 - **`"verbatimModuleSyntax": true`** : impose `import type` pour les imports purement de typage (cohérent avec la règle ESLint `@typescript-eslint/consistent-type-imports`).
 - **`"noImplicitAny": true`, `"noImplicitThis": true`, `"strictNullChecks": true`** : vérifications de sûreté de types gérées directement par `tsc` (sans duplication dans ESLint).
+
+---
+
+## 13. GitHub Workflows (`.github/workflows/`)
+
+### CI sur les Pull Requests (`ci.yml`)
+
+Exécute automatiquement les vérifications sur les serveurs GitHub (`pull_request` et `push` sur la branche principale) : installation (`yarn install --frozen-lockfile`), `yarn build`, `yarn lint` et les tests.
+
+- **Par défaut, purement indicatif :** si le workflow échoue, GitHub affiche une croix rouge mais **n'empêche pas de merger** la PR — même via l'interface web de GitHub, le bouton *Merge* reste cliquable.
+- **Pour bloquer physiquement le bouton Merge** (interface web ET `git`/API), créer un Ruleset sur GitHub :
+  1. *Settings → Branches → **Add branch ruleset***
+  2. **Ruleset Name** : ex. `CI master`
+  3. **Enforcement status** : `Active`
+  4. **Target branches** → *Add target* → **Include default branch**
+  5. Cocher **Require status checks to pass** → *Add checks* → taper et sélectionner **`check`** (le job du `ci.yml`)
+  6. Laisser **Require a pull request before merging** décoché pour garder la possibilité de pusher directement sur `master` en solo
+  7. Cliquer sur **Create**
+
+### Comment fonctionne le runner (`ci.yml`)
+
+À chaque déclenchement, GitHub démarre une **machine virtuelle Ubuntu éphémère** (détruite après le job) et exécute les étapes dans l'ordre :
+
+1. **Clone du dépôt** (`actions/checkout`) : récupère le code source.
+2. **Installation de Node.js 22** (`actions/setup-node`) : installe l'environnement d'exécution.
+3. **Activation de Yarn** (`corepack enable`) : configure le gestionnaire de paquets via l'outil Node intégré Corepack.
+4. **Installation des dépendances** (`yarn install --frozen-lockfile`) : échoue si `yarn.lock` n'est pas synchronisé avec `package.json`.
+5. **Build** (`yarn build`) : typecheck TypeScript + bundle esbuild.
+6. **Lint** (`yarn lint`) : vérification ESLint.
+7. **4 suites de tests** : plugin batch, ZIP, protection dev plugin, catalogue communautaire.
+
+Si une étape échoue, les suivantes sont annulées et le job est marqué ❌.
+
+> **Quota GitHub Actions** : 2 000 minutes/mois gratuites sur les dépôts publics. Une CI de ~1–2 min par run reste largement dans les limites pour un projet solo.
+
+### Release (`release.yml`)
+
+Fonctionne de la même façon que la CI (clone, Node, Yarn, install, build), avec deux différences :
+
+- **Déclenchement** : uniquement sur un `push` de **tag** (`tags: ["*"]`), pas sur les branches — c'est ce que fait `yarn run r` (ou `npm run release`) qui crée le tag et le pousse.
+- **Étape finale — `ncipollo/release-action`** : c'est une action communautaire (créée par quelqu'un, pas GitHub) qui crée automatiquement la release GitHub avec :
+  - les artefacts `manifest.json`, `main.js`, `styles.css` joints,
+  - les notes de release générées automatiquement (`generateReleaseNotes: true`),
+  - un corps personnalisé depuis `.github/workflows/release-body.md`,
+  - `GITHUB_TOKEN` : jeton fourni automatiquement par GitHub pour autoriser la création de la release.
+
+
+
+
 
 
 
