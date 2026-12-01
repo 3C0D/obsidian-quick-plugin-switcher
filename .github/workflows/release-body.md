@@ -1,1 +1,1 @@
-Faster startup, safer plugin updates
+new feature: Temporary Plugin Switching & Quick Controls
