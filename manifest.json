@@ -1,7 +1,7 @@
 {
   "id": "quick-plugin-switcher",
   "name": "Quick Plugin Switcher",
-  "version": "9.2.0",
+  "version": "9.3.0",
   "minAppVersion": "1.5.7",
   "description": "Quickly manage installed and community plugins. The only way to evolve in the jungle of plugins",
   "author": "3C0D",
