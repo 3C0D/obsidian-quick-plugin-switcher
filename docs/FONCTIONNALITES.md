@@ -37,6 +37,19 @@ Le menu contextuel desktop ou le bouton d’actions sur mobile donne accès aux 
 
 Les menus individuels protègent QPS lui-même des actions de désactivation et de désinstallation. Les plugins déclarés desktop-only restent visibles sur mobile, mais QPS y désactive leur commutateur et refuse de les activer.
 
+### Temporary Switch — état de session
+
+Les [captures annotées du README](../README.md#temporary-switch-session-only) montrent le menu avant et après une activation temporaire :
+
+- [Plugin désactivé : Enable temporarily](../img/temporary_switch_enable.png) — le plugin est activé pour la session, sans changer sa préférence de démarrage.
+- [État temporaire actif](../img/temporary_switch_active.png) — repère **1** : commutateur rouge ; **2** : commande opposée à l’état courant ; **3** : **Clear temporary state**.
+
+Le rouge signale un écart avec l’état enregistré, pas une erreur : la position du commutateur indique toujours l’état courant. Le rouge s’applique aussi à une désactivation temporaire. Clear restaure l’état enregistré et retire le marqueur ; revenir à cet état avec la commande temporaire opposée retire également le marqueur. Dans l’exemple Smart Print, initialement désactivé, **Disable temporarily** et **Clear temporary state** ont donc le même résultat.
+
+Le commutateur ordinaire quitte le mode temporaire et effectue une bascule sauvegardée. Les actions de lot effacent les marqueurs des plugins concernés. Aucun raccourci Ctrl spécifique n’est ajouté. L’état effectif est utilisé pour l’affichage, les filtres et les compteurs ; le marqueur reste uniquement en mémoire.
+
+La persistance après une sauvegarde ultérieure d’un autre plugin doit être contrôlée dans Obsidian selon la [procédure manuelle](TESTS.md#vérification-manuelle-dans-obsidian) : les tests simulés ne valident pas la sérialisation réelle d’Obsidian.
+
 ### Groupes, délais et bascules globales
 
 - Les groupes installés et les groupes communautaires sont deux ensembles distincts. Chacun peut compter de 1 à 6 groupes (4 par défaut).

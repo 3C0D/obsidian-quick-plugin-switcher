@@ -938,7 +938,6 @@ export function orderUpdatesWithSelfLast<T extends { id: string }>(
 	return [...others, ...selfItems];
 }
 
-/** Re-opens a modal, optionally skipping settings persistence for view-only refreshes. */
 /** Finds the nearest vertically scrollable ancestor: the element the modal's list scrolls in. */
 export function getScrollContainer(element: HTMLElement): HTMLElement | null {
 	let ancestor: HTMLElement | null = element;

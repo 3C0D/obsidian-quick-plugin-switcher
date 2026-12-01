@@ -13,6 +13,7 @@ Open QPS at any time from the **ribbon icon** or via the command **`Quick Plugin
   - [Official & Unofficial Updates](#official--unofficial-updates)
   - [Filters](#filters)
   - [Visual Indicators](#visual-indicators)
+  - [Temporary Switch (Session Only)](#temporary-switch-session-only)
   - [Startup Delays](#startup-delays)
   - [Context Menu & Platform Targets](#context-menu--platform-targets)
   - [Floating Groups Bar](#floating-groups-bar)
@@ -138,11 +139,36 @@ Plugin cards communicate catalog provenance, startup delays, desktop-only requir
 - **Unofficial / GitHub plugin**: teal border and plugin name.
 - **Pending update**: gold double border for official plugins, orange double border for unofficial/GitHub plugins.
 - **Startup delay badge**: green number on the toggle showing the delay in seconds.
-- **Temporary switch**: red toggle background for both temporary states. **Enable temporarily** enables a disabled plugin for this session only; **Disable temporarily** disables an enabled plugin for this session only. The saved startup state remains unchanged.
+- **[Temporary switch](#temporary-switch-session-only)**: red toggle background for both temporary states. **Enable temporarily** enables a disabled plugin for this session only; **Disable temporarily** disables an enabled plugin for this session only. The saved startup state remains unchanged.
 - **Desktop-only plugin (`ᴰ`)**: superscript `ᴰ` prefix and solid double bottom border (automatically disabled on mobile).
 - **Platform target — Desktop** (`Run on Desktop`): purple dashed bottom border.
 - **Platform target — Mobile** (`Run on Mobile`): green dashed bottom border (greyed/inactive while viewing on desktop).
 - **Group membership**: colored dots appear on cards belonging to one or more groups (up to 6 groups).
+
+### Temporary Switch (Session Only)
+
+Try a disabled plugin or pause an enabled one **for the current session**, without changing its saved startup preference. Right-click its card on desktop (or open its action menu on mobile), then choose **Temporary Switch**. The menu offers only the action opposite to the current effective state.
+
+![Annotated menu: Temporary Switch offers Enable temporarily for a disabled plugin](img/temporary_switch_enable.png)
+
+Starting from a plugin with no temporary override:
+
+| Saved state | Command | Now | Next startup (saved preference) |
+| --- | --- | --- | --- |
+| Disabled | **Enable temporarily** | Enabled | Disabled |
+| Enabled | **Disable temporarily** | Disabled | Enabled |
+
+![Annotated temporary state: red toggle, Disable temporarily and Clear temporary state](img/temporary_switch_active.png)
+
+1. **Red toggle** — the current state differs from the saved startup preference. Red marks both temporary activation and temporary deactivation; the toggle position still shows whether the plugin is currently enabled.
+2. **Opposite action** — the menu updates after the change. In this example, Smart Print was disabled and is now temporarily enabled, so it offers **Disable temporarily**. Returning to the saved state removes the red marker.
+3. **Clear temporary state** — restore the saved state immediately and remove the marker. In this example, Smart Print becomes disabled again. Clear is available only while a temporary override exists.
+
+Using the **regular toggle** also exits temporary mode, but performs a normal saved toggle. Bulk actions clear temporary markers for the plugins they affect. No new keyboard shortcut is required.
+
+The temporary command uses Obsidian's runtime-only enable/disable methods: it does not save QPS settings or change the stored enabled preference. The marker lives only in memory.
+
+> **Verification note:** persistence after a later saved toggle of another plugin must be checked in Obsidian, not just in the simulated tests. See the [manual verification procedure](docs/TESTS.md#vérification-manuelle-dans-obsidian).
 
 ### Startup Delays
 
@@ -165,7 +191,7 @@ Right-click any plugin card on desktop (or tap its action button on mobile) to a
 - **Plugin features**: open short info, official community page, GitHub repo, plugin settings, or Obsidian hotkeys.
 - **Plugin folder (`f`)**: reveal the plugin's folder in your OS file manager (desktop).
 - **Run on Desktop / Mobile / Both**: store a platform target in QPS settings without modifying the plugin's manifest. Useful when syncing a vault across desktop and mobile devices—at startup, QPS disables plugins that don't match the current device for the session and enables matching ones (immediately or after their delay).
-- **Temporary Switch**: an enabled plugin offers **Disable temporarily**, while a disabled plugin offers **Enable temporarily**. The command changes only the current runtime state, without modifying the saved startup state. While the override is active, **Clear temporary state** restores that saved state immediately; using the regular switch also exits temporary mode with a classic saved toggle.
+- **[Temporary Switch](#temporary-switch-session-only)**: an enabled plugin offers **Disable temporarily**, while a disabled plugin offers **Enable temporarily**. The command changes only the current runtime state, without modifying the saved startup state. While the override is active, **Clear temporary state** restores that saved state immediately; using the regular switch also exits temporary mode with a classic saved toggle.
 - **Set delay (dbl-click)**, **Update plugin**, **Cancel pending update** (when marked for update), **Set / Edit GitHub repository** (for unofficial plugins), **Add switch command to Command Palette**.
 - **Add to group (`1`–`6`)** / **Remove from group (`0`)**.
 - **Uninstall plugin** (QPS protects itself from individual disable/uninstall actions).

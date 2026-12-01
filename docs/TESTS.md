@@ -55,6 +55,8 @@ Fin normale : `Development plugin protection tests passed.`
 
 #### Vérification manuelle dans Obsidian
 
+Pour le parcours visuel, utiliser les [captures annotées du README](../README.md#temporary-switch-session-only) comme repères : vérifier la commande unique adaptée à l’état courant, le rouge dans les deux états temporaires, Clear et le retour au switch ordinaire. Contrôler aussi le menu d’actions sur mobile. Ces captures illustrent l’interface ; elles ne prouvent pas le résultat du test de persistance ci-dessous.
+
 Le harnais simule séparément l'état chargé et l'état sauvegardé. Il ne peut donc pas prouver comment une version donnée d'Obsidian réécrit `.obsidian/community-plugins.json` lors d'une sauvegarde ultérieure. Pour vérifier ce comportement réel :
 
 1. Choisir un plugin A activé et le passer par **Disable temporarily**.
