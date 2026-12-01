@@ -113,6 +113,6 @@ Chaque tâche est indépendante, ciblée et fera l'objet d'un commit distinct su
 - [x] **Tâche 7 — Renforcer le typage des constantes de filtres et tris (`src/types/variables.ts`)**
   - Typage strict (`as const`) pour `Filters`, `CommFilters`, `SortBy` et mise à jour des signatures associées sans changer aucune valeur persistée.
 
-- [ ] **Tâche 8 — Nettoyage optionnel (soumis à validation préalable)**
-  - Retirer les `devDependencies` inutilisées (`@popperjs/core`, `@types/markdown-it`, `json-stringify-pretty-compact`) si validé.
-  - Mettre à jour `docs/GUIDE_AGENT_IA.md` (suppression de l'ancienne exception `path` dans `modal_components.ts`, précision sur `src/styles.css` → `styles.css`).
+- [x] **Tâche 8 — Nettoyage optionnel (soumis à validation préalable)**
+  - `docs/GUIDE_AGENT_IA.md` mis à jour (carte des modules, suppression de l'ancienne exception `path`, précision sur `src/styles.css` → `styles.css`).
+  - `package.json` laissé intact (`@popperjs/core`, `@types/markdown-it`, `json-stringify-pretty-compact` non retirés sans validation explicite).

@@ -6,8 +6,7 @@
 
 - `manifest.json` déclare `isDesktopOnly: false` : toute nouvelle fonction doit préserver la compatibilité mobile, ou être explicitement masquée et gardée derrière le contrôle de plateforme adéquat.
 - Ne pas confondre `Platform.isDesktop`, `Platform.isDesktopApp`, `Platform.isMobile` et `app.isMobile`. Le projet les emploie pour des capacités différentes. Certaines options du catalogue sont masquées avec `Platform.isDesktopApp`, alors que leurs fonctions vérifient `Platform.isDesktop`. Examiner le chemin d’appel, pas seulement le helper ; aucun prédicat unique ne remplace cet audit.
-- Les API Electron (`window.electron`) et les accès Node (`window.require('fs')`, `window.require('path')`) sont réservés aux parcours filesystem desktop. Pour les fichiers du coffre, préférer `app.vault.*` ou `app.vault.adapter.*` ; dialogues système et chemins absolus hors du coffre n’ont pas d’équivalent portable automatique.
-- **Exception à ne pas recopier :** `src/modal_components.ts` importe statiquement `normalize` depuis le module Node `path` au niveau du module. Le build externalise les modules intégrés à Node ; l’appel observé est dans des chemins desktop, mais l’import lui-même n’est pas protégé par une condition. Vérifier le bundle et le démarrage sur Obsidian mobile avant de toucher à ce point ou d’ajouter un autre import Node statique.
+- Les API Electron (`window.electron`) et les accès Node (`window.require('fs')`, `window.require('path')`) sont réservés aux parcours filesystem desktop. Pour les fichiers du coffre, préférer `app.vault.*` ou `app.vault.adapter.*` ; dialogues système et chemins absolus hors du coffre n’ont pas d’équivalent portable automatique. Ne pas ajouter d’import Node statique au niveau du module afin de préserver le démarrage sur Obsidian mobile.
 - Les imports de listes JSON et depuis un autre coffre utilisent un dialogue système et sont desktop seulement. Leur menu est exposé sous `Platform.isDesktopApp`. L’export a un chemin de sauvegarde dans le coffre pour le non-desktop, mais son menu n’est pas exposé sur mobile.
 - **Format des listes :** import et export utilisent un tableau d’identifiants. `getInstalled(app)` exporte les clés des manifests installés ; l’import filtre ensuite ces IDs contre le catalogue communautaire courant. Ne pas transformer le format en objet sans adapter simultanément l’import et les données sauvegardées.
 - Menus contextuels, survol et raccourcis clavier n’ont pas les mêmes affordances sur tactile. Les modals ajoutent boutons d’actions et chemins de tap/double-tap ; ne pas supprimer ces handlers en refactorisant les événements.
@@ -37,22 +36,30 @@
 
 ## CSS
 
-- Pour les styles du plugin, utiliser le fichier `styles.css` à la racine du dépôt, qui est celui livré à Obsidian.
+- Éditer `src/styles.css` (source lisible) ; `scripts/esbuild.config.ts` le compile vers `styles.css` minifié à la racine du dépôt, qui est le fichier livré à Obsidian.
 
 ## Carte des modules
 
 - `src/main.ts` : cycle de vie, état du plugin, cibles, délais et catalogues.
 - `src/catalog.ts` : cache communautaire séparé, migration de `data.json`, chargement différé et écritures vérifiées.
 - `src/main_modal.ts` : modal des plugins installés.
-- `src/community-plugins_modal.ts` : modal communautaire, requêtes, notes et import/export.
-- `src/modal_components.ts` : recherche, menus, gestes, commandes et mises à jour.
+- `src/community-plugins_modal.ts` : modal communautaire (`CPModal`), tri et rendu des cartes.
+- `src/github_api.ts` : requêtes réseau GitHub (manifests, releases, README, découverte de dépôts, gestion du rate-limit).
+- `src/community_notes.ts` : gestion du fichier partagé de notes communautaires (`updateNotes`, `handleNote`).
+- `src/community_sync.ts` : import/export JSON et installation depuis un autre coffre.
+- `src/modal_components.ts` : recherche, barre d’outils, boutons et gestes souris/clavier/tactile.
+- `src/context_menus.ts` : menus contextuels des deux fenêtres et actions de groupes associées.
+- `src/plugin_updates.ts` : recherche, annulation et application des mises à jour officielles et non officielles.
+- `src/plugin_commands.ts` : commandes de bascule dans la Command Palette Obsidian.
 - `src/modal_utils.ts` : fonctions transversales, validation, provenance et opérations plugin.
 - `src/groups.ts` : création et modification des groupes.
 - `src/secondary_modals.ts` : README, notes, installation GitHub et dialogues.
 - `src/settings.ts`, `src/suggester.ts`, `src/types/variables.ts`, `src/types/global.d.ts` : réglages, suggestions et modèles.
 - `src/plugin_id.ts`, `src/plugin_zip.ts` : validation d’identifiant et sûreté des archives.
+- `src/temporary_switch.ts` : état temporaire de session en mémoire.
+- `src/plugin_batch.ts` : verrouillage et exécution des opérations par lot.
 - `src/translate.ts` : intégration facultative à `obsidian-translate`.
-- `styles.css` : feuille de style du plugin, à la racine du dépôt.
+- `src/styles.css` → `styles.css` : feuille de style source et version minifiée à la racine du dépôt.
 
 ## Vérifications avant de terminer
 
