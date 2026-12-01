@@ -85,7 +85,7 @@ Chaque tâche est indépendante, ciblée et fera l'objet d'un commit distinct su
   - Remplacer `getCirclesItem()` (`src/groups.ts`) par une fonction retournant un `HTMLDivElement` (`createCircleItem`) et mettre à jour `src/main_modal.ts` et `src/community-plugins_modal.ts`.
   - Remplacer `div.innerHTML` dans `src/settings.ts` par `DocumentFragment` / `appendText` / `createEl('br')`.
 
-- [ ] **Tâche 2 — Extraire la couche réseau GitHub hors de `src/community-plugins_modal.ts`**
+- [x] **Tâche 2 — Extraire la couche réseau GitHub hors de `src/community-plugins_modal.ts`**
   - Créer `src/github_api.ts` pour isoler les requêtes GitHub (`fetchGitHubJson`, `fetchGitHubBinary`, `fetchData`, `getReadMe`, `getManifestResult`, `getManifest`, `getReleaseVersion`, `getLatestPluginReleaseForRepository`, `getLatestPluginRelease`, `getPluginReleaseZipAsset`, `verifyGitHubRepositoryForPlugin`, `discoverUnofficialPluginRepository` et le formatage des erreurs).
   - Mettre à jour les imports dans `main.ts`, `community-plugins_modal.ts`, `modal_components.ts` et `secondary_modals.ts` pour supprimer les cycles d'imports liés au réseau.
 

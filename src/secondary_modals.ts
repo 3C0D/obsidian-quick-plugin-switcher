@@ -12,6 +12,7 @@ import {
 } from 'obsidian';
 import type QuickPluginSwitcher from './main.ts';
 import type { CPModal } from './community-plugins_modal.ts';
+import { handleNote } from './community-plugins_modal.ts';
 import {
 	fetchGitHubBinary,
 	fetchGitHubJson,
@@ -20,10 +21,9 @@ import {
 	getLatestPluginReleaseForRepository,
 	getPluginReleaseZipAsset,
 	getReadMe,
-	handleNote,
 	isGitHubReleaseAssetUrl,
 	verifyGitHubRepositoryForPlugin
-} from './community-plugins_modal.ts';
+} from './github_api.ts';
 import {
 	getPluginFolderPath,
 	isDevelopmentPluginFolderOnDisk,
