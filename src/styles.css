@@ -68,6 +68,10 @@
   margin-right: 0;
 }
 
+.qps-item-line.qps-temporary-switch .checkbox-container {
+  background-color: var(--color-red, #e03e3e);
+}
+
 .qps-plugin-label {
   display: flex;
   flex: 1 1 0;

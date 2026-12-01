@@ -25,6 +25,7 @@ La fenêtre principale s’ouvre depuis l’icône de ruban ou la commande `Quic
 Le menu contextuel desktop ou le bouton d’actions sur mobile donne accès aux actions applicables :
 
 - activer ou désactiver le plugin ;
+- utiliser **Temporary Switch** : un plugin activé propose **Disable temporarily**, un plugin désactivé propose **Enable temporarily**. La commande utilise uniquement l’activation ou la désactivation sans sauvegarde d’Obsidian : l’état courant change, mais l’état enregistré pour le prochain démarrage reste inchangé. Le fond rouge du commutateur signale les deux états temporaires ; **Clear temporary state** restaure immédiatement l’état enregistré, et le commutateur ordinaire quitte aussi le mode temporaire par une bascule classique ;
 - ouvrir une fiche courte (nom, version, auteur, URL d’auteur et description), la page communautaire ou le dépôt GitHub connu ;
 - ouvrir les réglages ou raccourcis Obsidian du plugin, lorsqu’ils existent ;
 - ouvrir le dossier du plugin dans le gestionnaire de fichiers (desktop) ;
@@ -36,6 +37,19 @@ Le menu contextuel desktop ou le bouton d’actions sur mobile donne accès aux 
 
 Les menus individuels protègent QPS lui-même des actions de désactivation et de désinstallation. Les plugins déclarés desktop-only restent visibles sur mobile, mais QPS y désactive leur commutateur et refuse de les activer.
 
+### Temporary Switch — état de session
+
+Les [captures annotées du README](../README.md#temporary-switch-session-only) montrent le menu avant et après une activation temporaire :
+
+- [Plugin désactivé : Enable temporarily](../img/temporary_switch_enable.png) — le plugin est activé pour la session, sans changer sa préférence de démarrage.
+- [État temporaire actif](../img/temporary_switch_active.png) — repère **1** : commutateur rouge ; **2** : commande opposée à l’état courant ; **3** : **Clear temporary state**.
+
+Le rouge signale un écart avec l’état enregistré, pas une erreur : la position du commutateur indique toujours l’état courant. Le rouge s’applique aussi à une désactivation temporaire. Clear restaure l’état enregistré et retire le marqueur ; revenir à cet état avec la commande temporaire opposée retire également le marqueur. Dans l’exemple Smart Print, initialement désactivé, **Disable temporarily** et **Clear temporary state** ont donc le même résultat.
+
+Le commutateur ordinaire quitte le mode temporaire et effectue une bascule sauvegardée. Les actions de lot effacent les marqueurs des plugins concernés. **Ctrl + clic sur le switch** bascule temporairement. **Suppr / Delete au survol du switch** restaure l’état enregistré, comme Clear (sans marqueur temporaire, cette touche ne fait rien sur le switch) ; au survol du nom, la touche garde son rôle de retrait des groupes. Échap garde son rôle de fermeture. L’état effectif est utilisé pour l’affichage, les filtres et les compteurs ; le marqueur reste uniquement en mémoire.
+
+La persistance après une sauvegarde ultérieure d’un autre plugin doit être contrôlée dans Obsidian selon la [procédure manuelle](TESTS.md#vérification-manuelle-dans-obsidian) : les tests simulés ne valident pas la sérialisation réelle d’Obsidian.
+
 ### Groupes, délais et bascules globales
 
 - Les groupes installés et les groupes communautaires sont deux ensembles distincts. Chacun peut compter de 1 à 6 groupes (4 par défaut).
@@ -43,7 +57,7 @@ Les menus individuels protègent QPS lui-même des actions de désactivation et 
 - Sur desktop, les touches `1`–`6` ajoutent un plugin au groupe correspondant ; `0`, `Delete` ou `Backspace` retirent un ou plusieurs groupes. Les menus tactiles exposent les mêmes opérations sur mobile. Le raccourci `h` masque ou affiche le contenu du groupe ciblé.
 - Un double-clic (double-tap sur mobile) sur le nom d’un plugin ouvre l’éditeur de délai ; un double-clic sur la pastille d’un groupe ou l’action **Delay group** définit un délai commun à ses membres. Ce dernier écrase leur délai individuel. Le délai de QPS lui-même ne peut pas être modifié.
 - Le menu d’alimentation peut désactiver les plugins activés sauf QPS et mémoriser lesquels réactiver ensuite ; il peut aussi activer/désactiver les membres d’un groupe et annuler une mémorisation de réactivation.
-- Raccourcis sur une ligne installée : `1`–`6` ajouter au groupe, `0`/`Delete`/`Backspace` retirer un ou plusieurs groupes, `c` page communautaire, `f` dossier (desktop app), `g` dépôt GitHub, `s` réglages, `h` raccourcis Obsidian, `i` ou `Ctrl`/`Cmd` fiche courte.
+- Raccourcis sur une ligne installée : `1`–`6` ajouter au groupe, `0`/`Delete`/`Backspace` retirer un ou plusieurs groupes, `c` page communautaire, `f` dossier (desktop app), `g` dépôt GitHub, `s` réglages, `h` raccourcis Obsidian, `i` fiche courte sur toute la ligne ; Ctrl ne déclenche plus cette fiche.
 
 ### Cibles de plateforme et commandes
 
@@ -70,11 +84,11 @@ La cible **Desktop**, **Mobile** ou **Both** est enregistrée dans les réglages
 
 ### Actions par plugin et par groupe
 
-Selon l’état du plugin, les menus permettent d’installer, activer/désactiver, désinstaller, ouvrir la page communautaire, le dépôt GitHub ou le README, modifier les groupes et gérer la note. Une sélection de texte dans le menu communautaire peut être copiée ou envoyée à la fonction de traduction.
+Selon l’état du plugin, les menus permettent de l’installer avec activation (**Install & enable plugin**, proposé en premier) ou sans activation (**Install plugin**), de le désinstaller, d’ouvrir la page communautaire, le dépôt GitHub ou le README, de modifier les groupes et de gérer la note. L’activation et la désactivation des plugins déjà installés se font dans la fenêtre principale. Une sélection de texte dans le menu communautaire peut être copiée ou envoyée à la fonction de traduction.
 
 Raccourcis sur une carte communautaire : `1`–`6` ajouter au groupe, `0`/`Delete`/`Backspace` retirer un ou plusieurs groupes, `g` dépôt GitHub, `n` note, `i` page communautaire, `t` traduction du texte sélectionné, `Ctrl`/`Cmd` ou double-clic pour le README. Sur mobile, le double-tap et les menus tactiles sont les parcours mis en avant.
 
-Les menus individuels empêchent l’installation, l’activation/désactivation et la désinstallation de QPS depuis sa propre fiche. Les actions groupées suivent un chemin distinct : le désinstallateur communautaire de groupe ne filtre pas explicitement l’ID de QPS. La protection individuelle ne s’applique donc pas à toutes les opérations en lot.
+Les menus individuels empêchent l’installation et la désinstallation de QPS depuis sa propre fiche. Les actions groupées suivent un chemin distinct : le désinstallateur communautaire de groupe ne filtre pas explicitement l’ID de QPS. La protection individuelle ne s’applique donc pas à toutes les opérations en lot.
 
 Les groupes communautaires proposent l’affectation et le retrait de groupes, le masquage, l’installation en lot, l’installation avec activation, la désinstallation des plugins installés du groupe et le nettoyage des associations.
 
@@ -89,7 +103,7 @@ Le menu d’options du catalogue (exposé par le chemin desktop) propose : insta
 
 ### README, notes et traduction
 
-- Le README est chargé depuis GitHub (QPS essaie `README.md`, `readme.md`, puis `README.org`/`readme.org`, via `raw.githubusercontent.com`), rendu dans une fenêtre Obsidian et ses liens relatifs sont adaptés à l’affichage hors de GitHub. La fenêtre donne également accès au dépôt et, selon l’état du plugin, à l’installation, l’activation, la désactivation, la désinstallation, aux réglages et raccourcis Obsidian. Une sélection de texte peut être copiée ou traduite.
+- Le README est chargé depuis GitHub (QPS essaie `README.md`, `readme.md`, puis `README.org`/`readme.org`, via `raw.githubusercontent.com`), rendu dans une fenêtre Obsidian et ses liens relatifs sont adaptés à l’affichage hors de GitHub. La fenêtre donne également accès au dépôt et, selon l’état du plugin, à **Install & enable**, **Install**, à la désinstallation, aux réglages et aux raccourcis Obsidian. Une sélection de texte peut être copiée ou traduite.
 - Les notes sont enregistrées dans un seul fichier Markdown `Community plugins notes.md`, à la racine du coffre ou dans le dossier configuré. Les titres H1, basés sur le nom affiché du plugin, servent de séparateurs ; le texte d’une note ne doit donc pas contenir de titre H1. Des plugins de même nom peuvent entrer en collision.
 - La traduction d’un texte sélectionné requiert le plugin externe `obsidian-translate` avec un traducteur valide ; QPS lui transmet une langue source anglaise et laisse le plugin externe déterminer la langue cible.
 
@@ -108,7 +122,7 @@ La page de réglages expose :
 - la conservation de la dernière valeur des menus déroulants ;
 - le dossier du fichier de notes communautaires, avec suggestion de dossiers du coffre.
 
-L’inventaire, les filtres, groupes, délais, cibles de plateforme, compteurs, commandes QPS, sources GitHub et cache communautaire sont conservés par `loadData()` / `saveData()` dans le coffre courant.
+L’inventaire, les filtres, groupes, délais, cibles de plateforme, compteurs, commandes QPS, sources GitHub et cache communautaire sont conservés par `loadData()` / `saveData()` dans le coffre courant. Une action temporaire ne modifie pas `installed[id].enabled` : cette valeur conserve l’état enregistré pour le prochain démarrage, tandis que le marqueur visuel temporaire reste strictement en mémoire.
 
 ## Différences desktop / mobile
 
@@ -131,6 +145,7 @@ L’inventaire, les filtres, groupes, délais, cibles de plateforme, compteurs, 
 | Catalogue, cartes, notes et import/export | [`src/community-plugins_modal.ts`](../src/community-plugins_modal.ts) |
 | Menus, recherche, actions et raccourcis | [`src/modal_components.ts`](../src/modal_components.ts) |
 | Règles transversales, installation et état de provenance | [`src/modal_utils.ts`](../src/modal_utils.ts) |
+| États temporaires de session | [`src/temporary_switch.ts`](../src/temporary_switch.ts) |
 | Groupes | [`src/groups.ts`](../src/groups.ts) |
 | Réglages et autocomplétion des dossiers | [`src/settings.ts`](../src/settings.ts), [`src/suggester.ts`](../src/suggester.ts) |
 | README, notes, installation GitHub | [`src/secondary_modals.ts`](../src/secondary_modals.ts) |

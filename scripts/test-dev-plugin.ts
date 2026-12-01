@@ -54,7 +54,8 @@ try {
 			'src/modal_utils.ts',
 			'src/plugin_zip.ts',
 			'src/secondary_modals.ts',
-			'src/groups.ts'
+			'src/groups.ts',
+			'src/temporary_switch.ts'
 		],
 		outdir: buildOutDir,
 		bundle: true,
@@ -209,6 +210,9 @@ try {
 		pathToFileURL(path.join(buildOutDir, 'secondary_modals.js')).href
 	);
 	const groups = await import(pathToFileURL(path.join(buildOutDir, 'groups.js')).href);
+	const temporarySwitch = await import(
+		pathToFileURL(path.join(buildOutDir, 'temporary_switch.js')).href
+	);
 
 	// 1. Ordered dev-folder detection and short-circuiting (.git -> package.json -> node_modules)
 	const dirGit = path.join(vaultRoot, 'p-git');
@@ -364,6 +368,7 @@ try {
 		}
 	};
 
+	let readdZipDuringRefresh = true;
 	const fakePlugin = {
 		settings: {
 			unofficialPluginRepos: {
@@ -374,13 +379,25 @@ try {
 				'zip-with-nm': true
 			} as Record<string, boolean>,
 			commPlugins: {} as Record<string, unknown>,
-			installed: {} as Record<string, unknown>
+			installed: {
+				'dev-git': { id: 'dev-git' },
+				'zip-with-nm': { id: 'zip-with-nm' }
+			} as Record<string, unknown>
+		},
+		lengthAll: 2,
+		getLength(): void {
+			this.lengthAll = Object.keys(this.settings.installed).length;
 		},
 		isUnloading(): boolean {
 			return false;
 		},
 		async saveSettings(): Promise<void> {},
-		async installedUpdate(): Promise<void> {}
+		async installedUpdate(): Promise<void> {
+			// Simulate Obsidian briefly retaining the manifest after uninstall.
+			if (readdZipDuringRefresh) {
+				this.settings.installed['zip-with-nm'] = { id: 'zip-with-nm' };
+			}
+		}
 	};
 
 	// ZIP-installed plugin with node_modules is NOT flagged as dev when settings are provided
@@ -412,6 +429,13 @@ try {
 		undefined,
 		'uninstallPluginAndClearSource must clear unofficialPluginZipMode flag'
 	);
+	assert.equal(
+		fakePlugin.settings.installed['zip-with-nm'],
+		undefined,
+		'a stale Obsidian manifest must not recreate the uninstalled QPS entry'
+	);
+	assert.equal(fakePlugin.lengthAll, 1, 'uninstall must refresh the installed-plugin count');
+	readdZipDuringRefresh = false;
 
 	// Explicit allowDevelopment proceeds for dev plugin
 	assert.equal(
@@ -423,6 +447,8 @@ try {
 		true
 	);
 	assert.deepEqual(uninstalledIds, ['zip-with-nm', 'dev-git']);
+	assert.equal(fakePlugin.settings.installed['dev-git'], undefined);
+	assert.equal(fakePlugin.lengthAll, 0);
 
 	// confirmDevelopmentPluginUninstall skips modal for normal plugin
 	testGlobals.__qpsTestModalState.openedCount = 0;
@@ -495,6 +521,7 @@ try {
 				isUnloading: () => false,
 				saveSettings: async () => {},
 				installedUpdate: async () => {},
+				getLength: () => {},
 				settings: {
 					unofficialPluginRepos: {} as Record<string, string>,
 					unofficialPluginZipMode: {} as Record<string, boolean>,
@@ -741,7 +768,8 @@ try {
 				installed: {} as Record<string, unknown>
 			},
 			saveSettings: async () => {},
-			installedUpdate: async () => {}
+			installedUpdate: async () => {},
+			getLength: () => {}
 		};
 		const addModal = new secondaryModals.AddGitHubPluginModal(modalApp, modalPlugin);
 		await addModal.installFromRepository('owner/zip-fail-after-load', '', '', true);
@@ -898,6 +926,140 @@ try {
 		await modalUtils.togglePlugin(toggleModal, toggled);
 		failures.disable = false;
 		assert.equal(toggled.enabled, true, 'a failed disable does not mark the plugin disabled');
+	}
+
+	// 8. Temporary switches change only the runtime state. The saved startup state and QPS
+	// settings stay untouched; Clear and a regular toggle both remove the session marker.
+	{
+		const createTemporaryHarness = (initialEnabled: boolean) => {
+			const loaded = new Set<string>();
+			const savedForStartup = new Set<string>();
+			if (initialEnabled) {
+				loaded.add('temporary-me');
+				savedForStartup.add('temporary-me');
+			}
+			const calls: string[] = [];
+			const item = {
+				id: 'temporary-me',
+				name: 'Temporary Me',
+				enabled: initialEnabled,
+				delayed: false,
+				time: 0,
+				dir: '.obsidian/plugins/temporary-me'
+			};
+			let saves = 0;
+			const owner = {
+				settings: { installed: { 'temporary-me': item } },
+				isUnloading: () => false,
+				cancelDelayedPluginEnable(): void {},
+				getLength(): void {},
+				async saveSettings(): Promise<void> {
+					saves++;
+				}
+			};
+			const app = {
+				plugins: {
+					getPlugin(id: string): unknown {
+						return loaded.has(id) ? { id } : null;
+					},
+					async enablePluginAndSave(id: string): Promise<void> {
+						calls.push('enableAndSave');
+						loaded.add(id);
+						savedForStartup.add(id);
+					},
+					async disablePluginAndSave(id: string): Promise<void> {
+						calls.push('disableAndSave');
+						loaded.delete(id);
+						savedForStartup.delete(id);
+					},
+					async enablePlugin(id: string): Promise<void> {
+						calls.push('enable');
+						loaded.add(id);
+					},
+					async disablePlugin(id: string): Promise<void> {
+						calls.push('disable');
+						loaded.delete(id);
+					}
+				}
+			};
+			const modal = {
+				app,
+				plugin: owner,
+				async onOpen(): Promise<void> {}
+			};
+			return { loaded, savedForStartup, calls, item, owner, modal, get saves() { return saves; } };
+		};
+
+		for (const { initialEnabled, desiredEnabled } of [
+			{ initialEnabled: false, desiredEnabled: true },
+			{ initialEnabled: true, desiredEnabled: false }
+		]) {
+			const harness = createTemporaryHarness(initialEnabled);
+			await modalUtils.temporarySwitchPlugin(
+				harness.modal,
+				harness.item,
+				desiredEnabled
+			);
+			assert.deepEqual(
+				harness.calls,
+				[desiredEnabled ? 'enable' : 'disable'],
+				'only the non-persisting Obsidian method is called'
+			);
+			assert.equal(
+				harness.loaded.has('temporary-me'),
+				desiredEnabled,
+				'the requested state applies now'
+			);
+			assert.equal(
+				harness.savedForStartup.has('temporary-me'),
+				initialEnabled,
+				'the saved startup state remains unchanged'
+			);
+			assert.equal(harness.item.enabled, initialEnabled);
+			assert.equal(
+				temporarySwitch.getEffectivePluginEnabled(harness.owner, harness.item),
+				desiredEnabled,
+				'the toggle, counters and filters use the runtime state'
+			);
+			assert.equal(
+				temporarySwitch.getTemporarySwitchState(harness.owner, 'temporary-me'),
+				desiredEnabled,
+				'the red temporary state exposes the current runtime value, including false'
+			);
+			assert.equal(harness.saves, 0, 'a temporary switch does not save QPS settings');
+		}
+
+		const clearHarness = createTemporaryHarness(true);
+		await modalUtils.temporarySwitchPlugin(clearHarness.modal, clearHarness.item, false);
+		await modalUtils.clearTemporarySwitch(clearHarness.modal, clearHarness.item);
+		assert.deepEqual(clearHarness.calls, ['disable', 'enable']);
+		assert.equal(clearHarness.loaded.has('temporary-me'), true);
+		assert.equal(clearHarness.savedForStartup.has('temporary-me'), true);
+		assert.equal(clearHarness.item.enabled, true);
+		assert.equal(clearHarness.saves, 0, 'Clear does not need to save the restored state');
+		assert.equal(
+			temporarySwitch.getTemporarySwitchState(clearHarness.owner, 'temporary-me'),
+			undefined,
+			'clearing restores the saved startup state and removes the temporary marker'
+		);
+
+		const regularToggleHarness = createTemporaryHarness(false);
+		await modalUtils.temporarySwitchPlugin(
+			regularToggleHarness.modal,
+			regularToggleHarness.item,
+			true
+		);
+		await modalUtils.togglePlugin(regularToggleHarness.modal, regularToggleHarness.item);
+		assert.deepEqual(regularToggleHarness.calls, ['enable', 'disableAndSave']);
+		assert.equal(regularToggleHarness.loaded.has('temporary-me'), false);
+		assert.equal(regularToggleHarness.savedForStartup.has('temporary-me'), false);
+		assert.equal(regularToggleHarness.item.enabled, false);
+		assert.equal(regularToggleHarness.saves, 1, 'only the regular toggle saves QPS settings');
+		assert.equal(
+			temporarySwitch.getTemporarySwitchState(regularToggleHarness.owner, 'temporary-me'),
+			undefined,
+			'a regular toggle exits temporary mode and performs a classic saved toggle'
+		);
 	}
 
 	console.log('Development plugin protection tests passed.');

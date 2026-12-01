@@ -31,6 +31,8 @@ import {
 	openDirectoryInFileManager,
 	pressDelay,
 	togglePlugin,
+	temporarySwitchPlugin,
+	clearTemporarySwitch,
 	reOpenModal,
 	openPluginSettings,
 	showHotkeysFor,
@@ -57,6 +59,10 @@ import {
 } from './groups.ts';
 import type { CPModal } from './community-plugins_modal.ts';
 import type { KeyToSettingsMapType } from './types/global.ts';
+import {
+	getEffectivePluginEnabled,
+	getTemporarySwitchState
+} from './temporary_switch.ts';
 
 /** Main modal for QPS — lists all installed plugins with toggle, group, and filter controls. */
 export class QPSModal extends Modal {
@@ -341,7 +347,7 @@ export class QPSModal extends Modal {
 				setIcon(gitHubIcon, 'github');
 			});
 			el.createSpan(
-				{ text: ' (ctrl/i)ℹ️ ' },
+				{ text: ' (i)ℹ️ ' },
 				(hint) =>
 					setTooltip(
 						hint,
@@ -412,10 +418,11 @@ export class QPSModal extends Modal {
 					return false;
 				}
 			}
-			if (filters === Filters.enabled && !installed[id].enabled) {
+			const enabled = getEffectivePluginEnabled(plugin, installed[id]);
+			if (filters === Filters.enabled && !enabled) {
 				return false;
 			}
-			if (filters === Filters.disabled && installed[id].enabled) {
+			if (filters === Filters.disabled && enabled) {
 				return false;
 			}
 			return true;
@@ -510,14 +517,33 @@ const itemTogglePluginButton = (
 	const disable =
 		(pluginItem.id === 'quick-plugin-switcher' || desktopOnlyOff || platformOff) ??
 		false;
-	const enabled = desktopOnlyOff ? false : pluginItem.enabled;
-	new ToggleComponent(itemContainer)
-		.setTooltip('Enable/disable.')
+	const temporaryState = getTemporarySwitchState(modal.plugin, pluginItem.id);
+	const enabled = desktopOnlyOff
+		? false
+		: getEffectivePluginEnabled(modal.plugin, pluginItem);
+	itemContainer.toggleClass('qps-temporary-switch', temporaryState !== undefined);
+	const toggle = new ToggleComponent(itemContainer)
+		.setTooltip(
+			temporaryState === undefined
+				? 'Enable/disable. Ctrl+click: temporary.'
+				: `Temporary ${enabled ? 'enabled' : 'disabled'}. Saved: ${pluginItem.enabled ? 'enabled' : 'disabled'}. Del: restore.`
+		)
 		.setValue(enabled)
 		.setDisabled(disable)
 		.onChange(async () => {
 			await togglePlugin(modal, pluginItem); // searchInit = ? → in reOpenModal...
 		});
+	// Capture before ToggleComponent's click handler to avoid a saved toggle as well.
+	toggle.toggleEl.addEventListener('click', (event: MouseEvent) => {
+		if (!event.ctrlKey) return;
+		event.preventDefault();
+		event.stopImmediatePropagation();
+		if (!disable) {
+			void temporarySwitchPlugin(
+				modal, pluginItem, !getEffectivePluginEnabled(modal.plugin, pluginItem)
+			);
+		}
+	}, { capture: true });
 };
 
 /**
@@ -574,6 +600,17 @@ async function handleKeyDown(event: KeyboardEvent, modal: QPSModal): Promise<voi
 	const elementFromPoint = getElementFromMousePosition(modal);
 	const pluginItemBlock = elementFromPoint?.closest('.qps-item-line') as HTMLDivElement;
 
+	// Delete is scoped to the switch; over the name it retains its group action.
+	if (pluginItemBlock && elementFromPoint?.closest('.checkbox-container') && event.key === 'Delete') {
+		event.preventDefault();
+		event.stopPropagation();
+		const item = findMatchingItem(modal, pluginItemBlock) as PluginInstalled | undefined;
+		if (item && !event.repeat && !modal.isDblClick) await clearTemporarySwitch(modal, item);
+		return;
+	}
+	// Modifiers no longer open the info modal or trigger other hover hotkeys.
+	if (event.ctrlKey || event.metaKey || event.key === 'Control' || event.key === 'Meta') return;
+
 	const targetGroupIcon = elementFromPoint?.closest(
 		'.qps-circle-title-group'
 	) as HTMLElement;
@@ -619,7 +656,7 @@ export const toggleVisibility = async (
 /**
  * Handles keyboard shortcuts over a plugin item:
  * number keys add to group, 0/Delete/Backspace removes, c/f/g/s/h open community/folder/GitHub/settings/hotkeys,
- * i or ctrl/meta opens the description modal.
+ * i opens the description modal; Ctrl+click is handled by the switch itself.
  */
 const handleHotkeysQPS = async (
 	modal: QPSModal,
@@ -681,8 +718,6 @@ const handleHotkeysQPS = async (
 		return;
 	} else if (keyPressed in KeyToSettingsMap) {
 		KeyToSettingsMap[keyPressed]();
-	} else if (evt.metaKey || evt.ctrlKey) {
-		new DescriptionModal(plugin.app, plugin, pluginItem).open();
 	} else if (
 		(keyPressed === 'Delete' || keyPressed === 'Backspace' || keyPressed === '0') &&
 		!isSelfPlugin

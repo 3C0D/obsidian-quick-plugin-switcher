@@ -24,6 +24,11 @@ import {
 	type CommunityCatalogHost,
 	type OfficialCatalogPayload
 } from './catalog.ts';
+import {
+	clearTemporarySwitchState,
+	getEffectivePluginEnabled,
+	getTemporarySwitchState
+} from './temporary_switch.ts';
 
 /** Idle delay before the community catalog cache is read in the background. */
 const CATALOG_IDLE_LOAD_DELAY_MS = 2000;
@@ -156,6 +161,7 @@ export default class QuickPluginSwitcher extends Plugin implements CommunityCata
 
 		for (const pluginId of Object.keys(installed)) {
 			if (!(pluginId in manifests)) {
+				clearTemporarySwitchState(this, pluginId);
 				if (installed[pluginId].commandified) {
 					await removeCommandFromPlugin(this, installed[pluginId]);
 				}
@@ -182,6 +188,7 @@ export default class QuickPluginSwitcher extends Plugin implements CommunityCata
 		// plugin has been toggled from obsidian UI ? or if is delayed unabled
 		for (const id of Object.keys(installed)) {
 			if (
+				getTemporarySwitchState(this, id) === undefined &&
 				isEnabled(this, id) !== installed[id].enabled &&
 				!installed[id].delayed &&
 				!(
@@ -386,6 +393,7 @@ export default class QuickPluginSwitcher extends Plugin implements CommunityCata
 		const wrapper1 = around(manager, {
 			disablePluginAndSave(oldMethod) {
 				return async function (this: typeof manager, pluginId: string) {
+					clearTemporarySwitchState(plugin, pluginId);
 					const result = await oldMethod.call(this, pluginId);
 					const pluginItem = plugin.settings.installed[pluginId];
 
@@ -406,6 +414,7 @@ export default class QuickPluginSwitcher extends Plugin implements CommunityCata
 		const wrapper2 = around(manager, {
 			enablePluginAndSave(oldMethod) {
 				return async function (this: typeof manager, pluginId: string) {
+					clearTemporarySwitchState(plugin, pluginId);
 					const pluginItem = plugin.settings.installed[pluginId];
 
 					if (
@@ -442,6 +451,7 @@ export default class QuickPluginSwitcher extends Plugin implements CommunityCata
 		for (const id of Object.keys(installed)) {
 			if (id in manifests) stillInstalled.push(id);
 			else {
+				clearTemporarySwitchState(this, id);
 				if (installed[id].commandified) {
 					await removeCommandFromPlugin(this, installed[id]);
 				}
@@ -455,7 +465,10 @@ export default class QuickPluginSwitcher extends Plugin implements CommunityCata
 			// plugin has been toggled from obsidian UI ? or if is delayed unabled
 			const inListId = stillInstalled.find((id) => id === key);
 			if (inListId) {
-				if (isEnabled(this, key) !== installed[key].enabled) {
+				if (
+					getTemporarySwitchState(this, key) === undefined &&
+					isEnabled(this, key) !== installed[key].enabled
+				) {
 					if (
 						!(
 							installed[key].delayed ||
@@ -510,7 +523,7 @@ export default class QuickPluginSwitcher extends Plugin implements CommunityCata
 		this.lengthDisabled = 0;
 
 		for (const key of Object.keys(installed)) {
-			if (installed[key].enabled) {
+			if (getEffectivePluginEnabled(this, installed[key])) {
 				this.lengthEnabled++;
 			} else {
 				this.lengthDisabled++;

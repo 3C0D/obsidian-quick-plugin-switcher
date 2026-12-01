@@ -43,8 +43,14 @@ import {
 	orderUpdatesWithSelfLast,
 	SELF_PLUGIN_ID,
 	uninstallPluginAndClearSource,
-	withPluginOperation
+	withPluginOperation,
+	clearTemporarySwitch,
+	temporarySwitchPlugin
 } from './modal_utils.ts';
+import {
+	getEffectivePluginEnabled,
+	getTemporarySwitchState
+} from './temporary_switch.ts';
 import { withPluginBatchLock } from './plugin_batch.ts';
 import type { PluginBatchResult } from './plugin_batch.ts';
 import { getSelectedContent, hasKeyStartingWith, isEnabled, withHint } from './utils.ts';
@@ -1740,6 +1746,53 @@ export async function handleContextMenu(
 	}
 }
 
+/**
+ * Installs a community plugin and optionally enables it immediately.
+ * Returns true once installation completes, including when only the activation fails,
+ * so callers can refresh the displayed installation state.
+ */
+export async function installCommunityPlugin(
+	modal: CPModal,
+	pluginItem: PluginCommInfo,
+	enable: boolean
+): Promise<boolean> {
+	const { id, name } = pluginItem;
+	const manifestResult = await getManifestResult(modal, id);
+	if (manifestResult.kind !== 'success') {
+		new Notice(formatManifestFetchFailure(manifestResult, id), 4000);
+		return false;
+	}
+
+	let installed = false;
+	try {
+		installed = await installPluginFromRepository(
+			modal,
+			pluginItem.repo,
+			manifestResult.data,
+			'community'
+		);
+		if (!installed) {
+			new Notice(`${name} is already installed.`, 2500);
+			return false;
+		}
+		if (enable) await modal.app.plugins.enablePluginAndSave(id);
+		new Notice(
+			`${name} installed${enable ? ' and enabled' : ''}`,
+			enable ? 5000 : 4000
+		);
+		return true;
+	} catch (error: unknown) {
+		const message = error instanceof Error ? error.message : String(error);
+		new Notice(
+			installed
+				? `${name} installed, but could not be enabled: ${message}`
+				: `Failed to install ${name}: ${message}`,
+			5000
+		);
+		return installed;
+	}
+}
+
 export function contextMenuCPM(
 	evt: MouseEvent | TouchEvent,
 	modal: CPModal,
@@ -1799,52 +1852,22 @@ export function contextMenuCPM(
 	);
 
 	menu.addSeparator();
-	menu.addItem((item) => {
-		item
-			.setTitle('Install plugin')
-			.setDisabled(isInstalled(modal.app, id) || id === 'quick-plugin-switcher')
-			.setIcon('log-in')
-			.onClick(async () => {
-				const manifestResult = await getManifestResult(modal, id);
-				if (manifestResult.kind !== 'success') {
-					new Notice(formatManifestFetchFailure(manifestResult, id), 4000);
-					return;
-				}
-				try {
-					const installed = await installPluginFromRepository(
+	for (const enable of [true, false]) {
+		menu.addItem((item) => {
+			item
+				.setTitle(enable ? 'Install & enable plugin' : 'Install plugin')
+				.setDisabled(isInstalled(modal.app, id) || id === 'quick-plugin-switcher')
+				.setIcon(enable ? 'power' : 'log-in')
+				.onClick(async () => {
+					const installed = await installCommunityPlugin(
 						modal,
-						matchingItem.repo,
-						manifestResult.data,
-						'community'
+						matchingItem,
+						enable
 					);
-					if (!installed) {
-						new Notice(`${matchingItem.name} is already installed.`, 2500);
-						return;
-					}
-					await reOpenModal(modal, false, false);
-				} catch (error: unknown) {
-					const message = error instanceof Error ? error.message : String(error);
-					new Notice(`Failed to install ${matchingItem.name}: ${message}`, 5000);
-				}
-			});
-	});
-
-	const enabled = isEnabled(modal, id);
-	menu.addItem((item) => {
-		item
-			.setTitle(enabled ? 'Disable plugin' : 'Enable plugin')
-			.setDisabled(!isInstalled(modal.app, id) || id === 'quick-plugin-switcher')
-			.setIcon(enabled ? 'poweroff' : 'power')
-			.onClick(async () => {
-				enabled
-					? await modal.app.plugins.disablePluginAndSave(id)
-					: await modal.app.plugins.enablePluginAndSave(id);
-
-				const msg = enabled ? 'disabled' : 'enabled';
-				new Notice(`${matchingItem.name} ${msg}`, 2500);
-				await reOpenModal(modal, false, false);
-			});
-	});
+					if (installed) await reOpenModal(modal, false, false);
+				});
+		});
+	}
 
 	menu.addSeparator();
 	if (modal.app.isMobile) {
@@ -2034,6 +2057,50 @@ async function contextMenuQPS(
 
 	if (isInstalled(modal.app, matchingItem.id)) {
 		menu.addSeparator();
+		const temporaryState = getTemporarySwitchState(plugin, matchingItem.id);
+		const temporaryDisabled =
+			matchingItem.id === SELF_PLUGIN_ID ||
+			plugin.isPlatformMismatch(matchingItem) ||
+			(matchingItem.isDesktopOnly === true && Platform.isMobile);
+		const addTemporarySwitchItems = (targetMenu: Menu): void => {
+			const desiredEnabled = !getEffectivePluginEnabled(plugin, matchingItem);
+			targetMenu.addItem((item) => {
+				item
+					.setTitle(desiredEnabled ? 'Enable temporarily' : 'Disable temporarily')
+					.setIcon(desiredEnabled ? 'power' : 'power-off')
+					.setDisabled(temporaryDisabled)
+					.onClick(async () => {
+						await temporarySwitchPlugin(modal, matchingItem, desiredEnabled);
+					});
+			});
+			if (temporaryState !== undefined) {
+				targetMenu.addItem((item) => {
+					item
+						.setTitle('Clear temporary state')
+						.setIcon('reset')
+						.onClick(async () => {
+							await clearTemporarySwitch(modal, matchingItem);
+						});
+				});
+			}
+		};
+
+		if (modal.app.isMobile) {
+			menu.addItem((item) => {
+				item.setTitle('Temporary Switch').setIcon('clock').setDisabled(true);
+			});
+			addTemporarySwitchItems(menu);
+		} else {
+			menu.addItem((item) => {
+				item
+					.setTitle('Temporary Switch')
+					.setIcon('clock')
+					.setDisabled(temporaryDisabled);
+				const submenu = (item as MenuItem).setSubmenu() as Menu;
+				addTemporarySwitchItems(submenu);
+			});
+		}
+
 		const delayTitle = matchingItem.delayed ? 'Edit delay' : 'Set delay';
 		const delayDisabled = matchingItem.id === 'quick-plugin-switcher';
 		menu.addItem((item) =>
