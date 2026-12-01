@@ -62,16 +62,24 @@ export class QPSSettingTab extends PluginSettingTab {
 			.setName('Community plugins notes folder')
 			.setDesc(fragment)
 			.addText((component) => {
-				component.setPlaceholder('search or type new folder');
-				const inputEl = component.inputEl;
-				new FolderSuggest(this.app, inputEl);
-				component.setValue(this.plugin.settings.commPluginsNotesFolder);
-				inputEl.onblur = async () => {
-					this.plugin.settings.commPluginsNotesFolder = component.getValue();
-					await this.persistSettings();
-				};
+				component
+					.setPlaceholder('search or type new folder')
+					.setValue(this.plugin.settings.commPluginsNotesFolder)
+					.onChange((value) => {
+						this.plugin.settings.commPluginsNotesFolder = value;
+						this.debouncedPersistSettings();
+					});
+				new FolderSuggest(this.app, component.inputEl);
 			});
 	}
+
+	private debouncedPersistSettings = debounce(
+		() => {
+			void this.persistSettings();
+		},
+		400,
+		true
+	);
 
 	/**
 	 * Saves the settings and reports a failure instead of leaving an unhandled rejection

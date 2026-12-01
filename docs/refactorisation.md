@@ -104,7 +104,7 @@ Chaque tâche est indépendante, ciblée et fera l'objet d'un commit distinct su
   - Remplacer `stillInstalled.find(...)` ($O(n^2)$) par un `Set` ($O(1)$) dans `installedUpdate()`.
   - Supprimer les logs `console.log`/`console.warn` bruyants lors du rafraîchissement normal du catalogue.
 
-- [ ] **Tâche 6 — Sécuriser les événements DOM dans `src/settings.ts` et `src/secondary_modals.ts`**
+- [x] **Tâche 6 — Sécuriser les événements DOM dans `src/settings.ts` et `src/secondary_modals.ts`**
   - Sécuriser la sauvegarde du dossier de notes dans `src/settings.ts` (éviter la perte de valeur sur sélection `FolderSuggest` vs `onblur`).
   - Utiliser `this.comp.registerDomEvent` dans `ReadMeModal` (`src/secondary_modals.ts`) et réutiliser `SELF_PLUGIN_ID`.
 

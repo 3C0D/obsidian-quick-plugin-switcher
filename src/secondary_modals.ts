@@ -35,6 +35,7 @@ import {
 	normalizeGitHubRepository,
 	openPluginSettings,
 	reOpenModal,
+	SELF_PLUGIN_ID,
 	showHotkeysFor,
 	uninstallPluginAndClearSource,
 	type ZipModeSettings
@@ -921,10 +922,10 @@ export class ReadMeModal extends Modal {
 		this.comp = new Component();
 		this.comp.load();
 		// Register once: onOpen can be called multiple times after install/enable/disable actions.
-		this.modalEl.addEventListener('mousemove', (event) => {
+		this.comp.registerDomEvent(this.modalEl, 'mousemove', (event) => {
 			this.mousePosition = { x: event.clientX, y: event.clientY };
 		});
-		this.modalEl.addEventListener('contextmenu', (event) => {
+		this.comp.registerDomEvent(this.modalEl, 'contextmenu', (event) => {
 			event.preventDefault();
 			const selectedContent = getSelectedContent();
 			if (selectedContent) {
@@ -984,7 +985,7 @@ export class ReadMeModal extends Modal {
 			await openGitHubRepo(e, this.modal, pluginItem);
 		});
 
-		const isQPS = id === 'quick-plugin-switcher';
+		const isQPS = id === SELF_PLUGIN_ID;
 
 		// Community plugins are installed here; switching is handled in the installed-plugins window.
 		const divButtons = contentEl.createDiv({ cls: 'read-me-buttons' });
