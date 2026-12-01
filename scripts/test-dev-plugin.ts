@@ -54,7 +54,8 @@ try {
 			'src/modal_utils.ts',
 			'src/plugin_zip.ts',
 			'src/secondary_modals.ts',
-			'src/groups.ts'
+			'src/groups.ts',
+			'src/temporary_switch.ts'
 		],
 		outdir: buildOutDir,
 		bundle: true,
@@ -209,6 +210,9 @@ try {
 		pathToFileURL(path.join(buildOutDir, 'secondary_modals.js')).href
 	);
 	const groups = await import(pathToFileURL(path.join(buildOutDir, 'groups.js')).href);
+	const temporarySwitch = await import(
+		pathToFileURL(path.join(buildOutDir, 'temporary_switch.js')).href
+	);
 
 	// 1. Ordered dev-folder detection and short-circuiting (.git -> package.json -> node_modules)
 	const dirGit = path.join(vaultRoot, 'p-git');
@@ -922,6 +926,137 @@ try {
 		await modalUtils.togglePlugin(toggleModal, toggled);
 		failures.disable = false;
 		assert.equal(toggled.enabled, true, 'a failed disable does not mark the plugin disabled');
+	}
+
+	// 8. Temporary switches always save the opposite startup state, even when the runtime
+	// state is already the requested one. The tests inspect both Obsidian state stores.
+	{
+		const createTemporaryHarness = (initialEnabled: boolean) => {
+			const loaded = new Set<string>();
+			const savedForStartup = new Set<string>();
+			if (initialEnabled) {
+				loaded.add('temporary-me');
+				savedForStartup.add('temporary-me');
+			}
+			const calls: string[] = [];
+			const item = {
+				id: 'temporary-me',
+				name: 'Temporary Me',
+				enabled: initialEnabled,
+				delayed: false,
+				time: 0,
+				dir: '.obsidian/plugins/temporary-me'
+			};
+			let saves = 0;
+			const owner = {
+				settings: { installed: { 'temporary-me': item } },
+				isUnloading: () => false,
+				cancelDelayedPluginEnable(): void {},
+				getLength(): void {},
+				async saveSettings(): Promise<void> {
+					saves++;
+				}
+			};
+			const app = {
+				plugins: {
+					getPlugin(id: string): unknown {
+						return loaded.has(id) ? { id } : null;
+					},
+					async enablePluginAndSave(id: string): Promise<void> {
+						calls.push('enableAndSave');
+						loaded.add(id);
+						savedForStartup.add(id);
+					},
+					async disablePluginAndSave(id: string): Promise<void> {
+						calls.push('disableAndSave');
+						loaded.delete(id);
+						savedForStartup.delete(id);
+					},
+					async enablePlugin(id: string): Promise<void> {
+						calls.push('enable');
+						loaded.add(id);
+					},
+					async disablePlugin(id: string): Promise<void> {
+						calls.push('disable');
+						loaded.delete(id);
+					}
+				}
+			};
+			const modal = {
+				app,
+				plugin: owner,
+				async onOpen(): Promise<void> {}
+			};
+			return { loaded, savedForStartup, calls, item, owner, modal, get saves() { return saves; } };
+		};
+
+		for (const desiredEnabled of [true, false]) {
+			for (const initialEnabled of [false, true]) {
+				const harness = createTemporaryHarness(initialEnabled);
+				await modalUtils.temporarySwitchPlugin(
+					harness.modal,
+					harness.item,
+					desiredEnabled
+				);
+				assert.deepEqual(
+					harness.calls,
+					desiredEnabled
+						? ['disableAndSave', 'enable']
+						: ['enableAndSave', 'disable'],
+					'the full cycle runs even when the requested runtime state already matches'
+				);
+				assert.equal(
+					harness.loaded.has('temporary-me'),
+					desiredEnabled,
+					'the requested state applies now'
+				);
+				assert.equal(
+					harness.savedForStartup.has('temporary-me'),
+					!desiredEnabled,
+					'the opposite state is saved for the next startup'
+				);
+				assert.equal(harness.item.enabled, !desiredEnabled);
+				assert.equal(
+					temporarySwitch.getEffectivePluginEnabled(harness.owner, harness.item),
+					desiredEnabled,
+					'the toggle, counters and filters use the runtime state'
+				);
+				assert.equal(
+					temporarySwitch.getTemporarySwitchState(harness.owner, 'temporary-me'),
+					desiredEnabled,
+					'the red temporary state exposes the current runtime value, including false'
+				);
+				assert.equal(harness.saves, 1, 'QPS saves the opposite startup preference');
+			}
+		}
+
+		const clearHarness = createTemporaryHarness(true);
+		await modalUtils.temporarySwitchPlugin(clearHarness.modal, clearHarness.item, true);
+		await modalUtils.clearTemporarySwitch(clearHarness.modal, clearHarness.item);
+		assert.equal(clearHarness.loaded.has('temporary-me'), false);
+		assert.equal(clearHarness.savedForStartup.has('temporary-me'), false);
+		assert.equal(clearHarness.item.enabled, false);
+		assert.equal(
+			temporarySwitch.getTemporarySwitchState(clearHarness.owner, 'temporary-me'),
+			undefined,
+			'clearing restores the saved startup state and removes the temporary marker'
+		);
+
+		const regularToggleHarness = createTemporaryHarness(false);
+		await modalUtils.temporarySwitchPlugin(
+			regularToggleHarness.modal,
+			regularToggleHarness.item,
+			false
+		);
+		await modalUtils.togglePlugin(regularToggleHarness.modal, regularToggleHarness.item);
+		assert.equal(regularToggleHarness.loaded.has('temporary-me'), true);
+		assert.equal(regularToggleHarness.savedForStartup.has('temporary-me'), true);
+		assert.equal(regularToggleHarness.item.enabled, true);
+		assert.equal(
+			temporarySwitch.getTemporarySwitchState(regularToggleHarness.owner, 'temporary-me'),
+			undefined,
+			'a regular toggle exits temporary mode and performs a classic saved toggle'
+		);
 	}
 
 	console.log('Development plugin protection tests passed.');

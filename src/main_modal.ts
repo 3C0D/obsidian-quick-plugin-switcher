@@ -57,6 +57,10 @@ import {
 } from './groups.ts';
 import type { CPModal } from './community-plugins_modal.ts';
 import type { KeyToSettingsMapType } from './types/global.ts';
+import {
+	getEffectivePluginEnabled,
+	getTemporarySwitchState
+} from './temporary_switch.ts';
 
 /** Main modal for QPS — lists all installed plugins with toggle, group, and filter controls. */
 export class QPSModal extends Modal {
@@ -412,10 +416,11 @@ export class QPSModal extends Modal {
 					return false;
 				}
 			}
-			if (filters === Filters.enabled && !installed[id].enabled) {
+			const enabled = getEffectivePluginEnabled(plugin, installed[id]);
+			if (filters === Filters.enabled && !enabled) {
 				return false;
 			}
-			if (filters === Filters.disabled && installed[id].enabled) {
+			if (filters === Filters.disabled && enabled) {
 				return false;
 			}
 			return true;
@@ -510,9 +515,17 @@ const itemTogglePluginButton = (
 	const disable =
 		(pluginItem.id === 'quick-plugin-switcher' || desktopOnlyOff || platformOff) ??
 		false;
-	const enabled = desktopOnlyOff ? false : pluginItem.enabled;
+	const temporaryState = getTemporarySwitchState(modal.plugin, pluginItem.id);
+	const enabled = desktopOnlyOff
+		? false
+		: getEffectivePluginEnabled(modal.plugin, pluginItem);
+	itemContainer.toggleClass('qps-temporary-switch', temporaryState !== undefined);
 	new ToggleComponent(itemContainer)
-		.setTooltip('Enable/disable.')
+		.setTooltip(
+			temporaryState === undefined
+				? 'Enable/disable.'
+				: `Temporary: ${enabled ? 'enabled' : 'disabled'} now, ${pluginItem.enabled ? 'enabled' : 'disabled'} at next startup. Use the regular switch or Clear temporary state to restore it.`
+		)
 		.setValue(enabled)
 		.setDisabled(disable)
 		.onChange(async () => {

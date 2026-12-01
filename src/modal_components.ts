@@ -43,8 +43,11 @@ import {
 	orderUpdatesWithSelfLast,
 	SELF_PLUGIN_ID,
 	uninstallPluginAndClearSource,
-	withPluginOperation
+	withPluginOperation,
+	clearTemporarySwitch,
+	temporarySwitchPlugin
 } from './modal_utils.ts';
+import { getTemporarySwitchState } from './temporary_switch.ts';
 import { withPluginBatchLock } from './plugin_batch.ts';
 import type { PluginBatchResult } from './plugin_batch.ts';
 import { getSelectedContent, hasKeyStartingWith, isEnabled, withHint } from './utils.ts';
@@ -2051,6 +2054,52 @@ async function contextMenuQPS(
 
 	if (isInstalled(modal.app, matchingItem.id)) {
 		menu.addSeparator();
+		const temporaryState = getTemporarySwitchState(plugin, matchingItem.id);
+		const temporaryDisabled =
+			matchingItem.id === SELF_PLUGIN_ID ||
+			plugin.isPlatformMismatch(matchingItem) ||
+			(matchingItem.isDesktopOnly === true && Platform.isMobile);
+		const addTemporarySwitchItems = (targetMenu: Menu): void => {
+			for (const desiredEnabled of [true, false]) {
+				targetMenu.addItem((item) => {
+					item
+						.setTitle(desiredEnabled ? 'Enable temporarily' : 'Disable temporarily')
+						.setIcon(desiredEnabled ? 'power' : 'power-off')
+						.setChecked(temporaryState === desiredEnabled)
+						.setDisabled(temporaryDisabled)
+						.onClick(async () => {
+							await temporarySwitchPlugin(modal, matchingItem, desiredEnabled);
+						});
+				});
+			}
+			if (temporaryState !== undefined) {
+				targetMenu.addItem((item) => {
+					item
+						.setTitle('Clear temporary state')
+						.setIcon('reset')
+						.onClick(async () => {
+							await clearTemporarySwitch(modal, matchingItem);
+						});
+				});
+			}
+		};
+
+		if (modal.app.isMobile) {
+			menu.addItem((item) => {
+				item.setTitle('Temporary Switch').setIcon('clock').setDisabled(true);
+			});
+			addTemporarySwitchItems(menu);
+		} else {
+			menu.addItem((item) => {
+				item
+					.setTitle('Temporary Switch')
+					.setIcon('clock')
+					.setDisabled(temporaryDisabled);
+				const submenu = (item as MenuItem).setSubmenu() as Menu;
+				addTemporarySwitchItems(submenu);
+			});
+		}
+
 		const delayTitle = matchingItem.delayed ? 'Edit delay' : 'Set delay';
 		const delayDisabled = matchingItem.id === 'quick-plugin-switcher';
 		menu.addItem((item) =>

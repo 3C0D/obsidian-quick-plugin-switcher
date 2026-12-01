@@ -48,6 +48,8 @@ La protection de vos plugins de développement (dossiers contenant `.git`, `pack
 - Un plugin de développement n'est jamais classé comme officiel.
 - Après une désinstallation, l'entrée QPS et les compteurs sont mis à jour même si l'ancien manifeste reste temporairement dans le registre Obsidian.
 - Activer/désactiver un plugin : l'état affiché est toujours celui d'Obsidian, même si l'opération échoue (un message le signale).
+- **Enable temporarily** active maintenant et enregistre une désactivation au prochain démarrage ; **Disable temporarily** fait l'inverse. Les quatre combinaisons état initial/demandé sont vérifiées, y compris les cycles forcés quand l'état est déjà celui demandé.
+- **Clear temporary state** restaure l'état enregistré ; un commutateur ordinaire quitte lui aussi le mode temporaire et enregistre une bascule classique.
 
 Fin normale : `Development plugin protection tests passed.`
 

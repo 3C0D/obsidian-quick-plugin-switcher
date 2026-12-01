@@ -47,6 +47,7 @@ QPS is built around two windows that share your current vault settings:
 ### Highlights
 
 - Toggle installed plugins individually or in bulk (all plugins or by group, with quick restore).
+- **Enable or disable temporarily** for the current session, with the opposite state restored at the next startup and a red switch to highlight the temporary override.
 - Organize installed and community plugins into **1–6 independent color-coded groups**.
 - **Delay plugin activation at startup** per plugin or per group.
 - Set **Desktop / Mobile / Both** platform targets per plugin for cloud-synced vaults.
@@ -137,6 +138,7 @@ Plugin cards communicate catalog provenance, startup delays, desktop-only requir
 - **Unofficial / GitHub plugin**: teal border and plugin name.
 - **Pending update**: gold double border for official plugins, orange double border for unofficial/GitHub plugins.
 - **Startup delay badge**: green number on the toggle showing the delay in seconds.
+- **Temporary switch**: red toggle background for both temporary states. **Enable temporarily** means enabled now but disabled at the next startup; **Disable temporarily** means disabled now but enabled at the next startup.
 - **Desktop-only plugin (`ᴰ`)**: superscript `ᴰ` prefix and solid double bottom border (automatically disabled on mobile).
 - **Platform target — Desktop** (`Run on Desktop`): purple dashed bottom border.
 - **Platform target — Mobile** (`Run on Mobile`): green dashed bottom border (greyed/inactive while viewing on desktop).
@@ -163,6 +165,7 @@ Right-click any plugin card on desktop (or tap its action button on mobile) to a
 - **Plugin features**: open short info, official community page, GitHub repo, plugin settings, or Obsidian hotkeys.
 - **Plugin folder (`f`)**: reveal the plugin's folder in your OS file manager (desktop).
 - **Run on Desktop / Mobile / Both**: store a platform target in QPS settings without modifying the plugin's manifest. Useful when syncing a vault across desktop and mobile devices—at startup, QPS disables plugins that don't match the current device for the session and enables matching ones (immediately or after their delay).
+- **Temporary Switch**: choose **Enable temporarily** or **Disable temporarily** regardless of the current state. The command forces the requested runtime state and saves the opposite state for the next startup. While the override is active, **Clear temporary state** restores the saved state immediately; using the regular switch also exits temporary mode with a classic saved toggle.
 - **Set delay (dbl-click)**, **Update plugin**, **Cancel pending update** (when marked for update), **Set / Edit GitHub repository** (for unofficial plugins), **Add switch command to Command Palette**.
 - **Add to group (`1`–`6`)** / **Remove from group (`0`)**.
 - **Uninstall plugin** (QPS protects itself from individual disable/uninstall actions).

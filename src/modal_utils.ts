@@ -11,6 +11,13 @@ import { runPluginBatch, runPluginRestoreBatch } from './plugin_batch.ts';
 import type { PluginBatchOptions, PluginBatchResult } from './plugin_batch.ts';
 import { isEnabled as isPluginEnabled } from './utils.ts';
 import { isValidPluginId } from './plugin_id.ts';
+import {
+	clearTemporarySwitchState,
+	getEffectivePluginEnabled,
+	getTemporarySwitchState,
+	runTemporarySwitch,
+	setTemporarySwitchState
+} from './temporary_switch.ts';
 
 export { isValidPluginId };
 
@@ -26,7 +33,9 @@ export const togglePlugin = async (
 	pluginItem: PluginInstalled
 ): Promise<void> => {
 	const { plugin } = modal;
-	const shouldBeEnabled = !pluginItem.enabled;
+	const shouldBeEnabled = !getEffectivePluginEnabled(plugin, pluginItem);
+	// A regular switch always replaces the temporary session state with a classic toggle.
+	clearTemporarySwitchState(plugin, pluginItem.id);
 	try {
 		if (shouldBeEnabled) await conditionalEnable(modal, pluginItem.id);
 		else await modal.app.plugins.disablePluginAndSave(pluginItem.id);
@@ -40,6 +49,86 @@ export const togglePlugin = async (
 	pluginItem.enabled = isPluginEnabled(modal, pluginItem.id);
 	plugin.getLength();
 	await reOpenModal(modal, false, true, true);
+};
+
+/** Applies a session-only state while saving the opposite state for the next startup. */
+export const temporarySwitchPlugin = async (
+	modal: QPSModal,
+	pluginItem: PluginInstalled,
+	desiredEnabled: boolean
+): Promise<void> => {
+	const { plugin } = modal;
+	const { id } = pluginItem;
+	plugin.cancelDelayedPluginEnable(id);
+	let startupStateSaved = false;
+	let failed = false;
+
+	try {
+		await runTemporarySwitch(desiredEnabled, {
+			disableAndSave: async () => {
+				await modal.app.plugins.disablePluginAndSave(id);
+				startupStateSaved = true;
+			},
+			enableAndSave: async () => {
+				await modal.app.plugins.enablePluginAndSave(id);
+				startupStateSaved = true;
+			},
+			enable: () => modal.app.plugins.enablePlugin(id),
+			disable: () => modal.app.plugins.disablePlugin(id)
+		});
+	} catch (error: unknown) {
+		failed = true;
+		const action = desiredEnabled ? 'enable' : 'disable';
+		console.warn(
+			`Quick Plugin Switcher could not temporarily ${action} ${id}:`,
+			error
+		);
+		new Notice(`Could not temporarily ${action} ${pluginItem.name}.`, 4000);
+	}
+
+	if (startupStateSaved) pluginItem.enabled = !desiredEnabled;
+	// Reconcile from Obsidian even after a partial failure. The red state exists exactly
+	// when the runtime state differs from the state saved for the next startup.
+	const runtimeEnabled = isPluginEnabled(modal, id);
+	if (runtimeEnabled === pluginItem.enabled) clearTemporarySwitchState(plugin, id);
+	else setTemporarySwitchState(plugin, id, runtimeEnabled);
+
+	plugin.getLength();
+	await reOpenModal(modal, false, true, true);
+	if (!failed && runtimeEnabled === desiredEnabled) {
+		new Notice(
+			`${pluginItem.name} temporarily ${desiredEnabled ? 'enabled' : 'disabled'}; ` +
+				`${desiredEnabled ? 'disabled' : 'enabled'} at next startup.`,
+			4000
+		);
+	}
+};
+
+/** Restores the saved next-startup state now and removes the temporary indicator. */
+export const clearTemporarySwitch = async (
+	modal: QPSModal,
+	pluginItem: PluginInstalled
+): Promise<void> => {
+	const { plugin } = modal;
+	const { id } = pluginItem;
+	if (getTemporarySwitchState(plugin, id) === undefined) return;
+
+	plugin.cancelDelayedPluginEnable(id);
+	try {
+		if (isPluginEnabled(modal, id) !== pluginItem.enabled) {
+			if (pluginItem.enabled) await modal.app.plugins.enablePlugin(id);
+			else await modal.app.plugins.disablePlugin(id);
+		}
+	} catch (error: unknown) {
+		console.warn(`Quick Plugin Switcher could not clear the temporary state of ${id}:`, error);
+		new Notice(`Could not restore the saved state of ${pluginItem.name}.`, 4000);
+	}
+
+	const runtimeEnabled = isPluginEnabled(modal, id);
+	if (runtimeEnabled === pluginItem.enabled) clearTemporarySwitchState(plugin, id);
+	else setTemporarySwitchState(plugin, id, runtimeEnabled);
+	plugin.getLength();
+	await reOpenModal(modal, false, false, true);
 };
 
 //desktop only
@@ -122,6 +211,7 @@ function pluginBatchOptions(
 		isEnabled: (id) => isPluginEnabled(modal, id),
 		getName: (id) => installed[id]?.name,
 		setEnabled: (id, enabled) => {
+			clearTemporarySwitchState(modal.plugin, id);
 			if (installed[id]) installed[id].enabled = enabled;
 		}
 	};
@@ -183,7 +273,7 @@ export const modeSort = (
 		[Filters.enabledFirst]: () => {
 			const [enabled, disabled] = listItems.reduce(
 				(acc, id) => {
-					acc[installed[id].enabled ? 0 : 1].push(id);
+					acc[getEffectivePluginEnabled(plugin, installed[id]) ? 0 : 1].push(id);
 					return acc;
 				},
 				[[], []] as [string[], string[]]
@@ -935,7 +1025,10 @@ export async function openPluginSettings(
 	modal: QPSModal | CPModal,
 	pluginItem: PluginInstalled | PluginCommInfo
 ): Promise<void> {
-	const enabled = modal.plugin.settings.installed[pluginItem.id]?.enabled;
+	const installedItem = modal.plugin.settings.installed[pluginItem.id];
+	const enabled = installedItem
+		? getEffectivePluginEnabled(modal.plugin, installedItem)
+		: false;
 
 	if (!enabled) {
 		new Notice('Plugin disabled, no Settings to show', 3500);
@@ -959,10 +1052,10 @@ export const showHotkeysFor = async function (
 	modal: QPSModal | CPModal,
 	pluginItem: PluginInstalled | PluginCommInfo
 ): Promise<void> {
-	const enabled =
-		modal.modalKind === 'community'
-			? modal.plugin.settings.installed[pluginItem.id].enabled
-			: (pluginItem as PluginInstalled).enabled;
+	const installedItem = modal.plugin.settings.installed[pluginItem.id];
+	const enabled = installedItem
+		? getEffectivePluginEnabled(modal.plugin, installedItem)
+		: false;
 
 	if (!enabled) {
 		new Notice('Plugin disabled, no HotKeys to show', 3500);

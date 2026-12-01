@@ -25,6 +25,7 @@ La fenêtre principale s’ouvre depuis l’icône de ruban ou la commande `Quic
 Le menu contextuel desktop ou le bouton d’actions sur mobile donne accès aux actions applicables :
 
 - activer ou désactiver le plugin ;
+- utiliser **Temporary Switch** : **Enable temporarily** active maintenant mais enregistre une désactivation au prochain démarrage ; **Disable temporarily** désactive maintenant mais enregistre une activation au prochain démarrage. Les deux commandes forcent leur cycle même si l’état courant correspond déjà à la demande. Le fond rouge du commutateur signale les deux états temporaires ; **Clear temporary state** restaure immédiatement l’état enregistré, et le commutateur ordinaire quitte aussi le mode temporaire par une bascule classique ;
 - ouvrir une fiche courte (nom, version, auteur, URL d’auteur et description), la page communautaire ou le dépôt GitHub connu ;
 - ouvrir les réglages ou raccourcis Obsidian du plugin, lorsqu’ils existent ;
 - ouvrir le dossier du plugin dans le gestionnaire de fichiers (desktop) ;
@@ -108,7 +109,7 @@ La page de réglages expose :
 - la conservation de la dernière valeur des menus déroulants ;
 - le dossier du fichier de notes communautaires, avec suggestion de dossiers du coffre.
 
-L’inventaire, les filtres, groupes, délais, cibles de plateforme, compteurs, commandes QPS, sources GitHub et cache communautaire sont conservés par `loadData()` / `saveData()` dans le coffre courant.
+L’inventaire, les filtres, groupes, délais, cibles de plateforme, compteurs, commandes QPS, sources GitHub et cache communautaire sont conservés par `loadData()` / `saveData()` dans le coffre courant. Le marqueur visuel d’un état temporaire reste strictement en mémoire ; seul l’état inverse à appliquer au prochain démarrage est enregistré.
 
 ## Différences desktop / mobile
 
@@ -131,6 +132,7 @@ L’inventaire, les filtres, groupes, délais, cibles de plateforme, compteurs, 
 | Catalogue, cartes, notes et import/export | [`src/community-plugins_modal.ts`](../src/community-plugins_modal.ts) |
 | Menus, recherche, actions et raccourcis | [`src/modal_components.ts`](../src/modal_components.ts) |
 | Règles transversales, installation et état de provenance | [`src/modal_utils.ts`](../src/modal_utils.ts) |
+| États temporaires de session | [`src/temporary_switch.ts`](../src/temporary_switch.ts) |
 | Groupes | [`src/groups.ts`](../src/groups.ts) |
 | Réglages et autocomplétion des dossiers | [`src/settings.ts`](../src/settings.ts), [`src/suggester.ts`](../src/suggester.ts) |
 | README, notes, installation GitHub | [`src/secondary_modals.ts`](../src/secondary_modals.ts) |
