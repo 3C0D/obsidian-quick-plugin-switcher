@@ -84,8 +84,10 @@ export const temporarySwitchPlugin = async (
 	await reOpenModal(modal, false, false, true);
 	if (!failed && runtimeEnabled === desiredEnabled) {
 		new Notice(
-			`${pluginItem.name} temporarily ${desiredEnabled ? 'enabled' : 'disabled'}; ` +
-				`${pluginItem.enabled ? 'enabled' : 'disabled'} at next startup.`,
+			runtimeEnabled === pluginItem.enabled
+				? `${pluginItem.name}: saved state restored (${runtimeEnabled ? 'enabled' : 'disabled'}).`
+				: `${pluginItem.name} temporarily ${desiredEnabled ? 'enabled' : 'disabled'}; ` +
+					`${pluginItem.enabled ? 'enabled' : 'disabled'} at next startup.`,
 			4000
 		);
 	}

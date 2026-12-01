@@ -46,7 +46,7 @@ Les [captures annotées du README](../README.md#temporary-switch-session-only) m
 
 Le rouge signale un écart avec l’état enregistré, pas une erreur : la position du commutateur indique toujours l’état courant. Le rouge s’applique aussi à une désactivation temporaire. Clear restaure l’état enregistré et retire le marqueur ; revenir à cet état avec la commande temporaire opposée retire également le marqueur. Dans l’exemple Smart Print, initialement désactivé, **Disable temporarily** et **Clear temporary state** ont donc le même résultat.
 
-Le commutateur ordinaire quitte le mode temporaire et effectue une bascule sauvegardée. Les actions de lot effacent les marqueurs des plugins concernés. Aucun raccourci Ctrl spécifique n’est ajouté. L’état effectif est utilisé pour l’affichage, les filtres et les compteurs ; le marqueur reste uniquement en mémoire.
+Le commutateur ordinaire quitte le mode temporaire et effectue une bascule sauvegardée. Les actions de lot effacent les marqueurs des plugins concernés. **Ctrl + clic sur le switch** bascule temporairement. **Suppr / Delete au survol du switch** restaure l’état enregistré, comme Clear ; au survol du nom, la touche garde son rôle de retrait des groupes. Échap garde son rôle de fermeture. L’état effectif est utilisé pour l’affichage, les filtres et les compteurs ; le marqueur reste uniquement en mémoire.
 
 La persistance après une sauvegarde ultérieure d’un autre plugin doit être contrôlée dans Obsidian selon la [procédure manuelle](TESTS.md#vérification-manuelle-dans-obsidian) : les tests simulés ne valident pas la sérialisation réelle d’Obsidian.
 
@@ -57,7 +57,7 @@ La persistance après une sauvegarde ultérieure d’un autre plugin doit être 
 - Sur desktop, les touches `1`–`6` ajoutent un plugin au groupe correspondant ; `0`, `Delete` ou `Backspace` retirent un ou plusieurs groupes. Les menus tactiles exposent les mêmes opérations sur mobile. Le raccourci `h` masque ou affiche le contenu du groupe ciblé.
 - Un double-clic (double-tap sur mobile) sur le nom d’un plugin ouvre l’éditeur de délai ; un double-clic sur la pastille d’un groupe ou l’action **Delay group** définit un délai commun à ses membres. Ce dernier écrase leur délai individuel. Le délai de QPS lui-même ne peut pas être modifié.
 - Le menu d’alimentation peut désactiver les plugins activés sauf QPS et mémoriser lesquels réactiver ensuite ; il peut aussi activer/désactiver les membres d’un groupe et annuler une mémorisation de réactivation.
-- Raccourcis sur une ligne installée : `1`–`6` ajouter au groupe, `0`/`Delete`/`Backspace` retirer un ou plusieurs groupes, `c` page communautaire, `f` dossier (desktop app), `g` dépôt GitHub, `s` réglages, `h` raccourcis Obsidian, `i` ou `Ctrl`/`Cmd` fiche courte.
+- Raccourcis sur une ligne installée : `1`–`6` ajouter au groupe, `0`/`Delete`/`Backspace` retirer un ou plusieurs groupes, `c` page communautaire, `f` dossier (desktop app), `g` dépôt GitHub, `s` réglages, `h` raccourcis Obsidian, `i` fiche courte sur toute la ligne ; Ctrl ne déclenche plus cette fiche.
 
 ### Cibles de plateforme et commandes
 
