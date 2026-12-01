@@ -25,7 +25,7 @@ La fenêtre principale s’ouvre depuis l’icône de ruban ou la commande `Quic
 Le menu contextuel desktop ou le bouton d’actions sur mobile donne accès aux actions applicables :
 
 - activer ou désactiver le plugin ;
-- utiliser **Temporary Switch** : **Enable temporarily** active maintenant mais enregistre une désactivation au prochain démarrage ; **Disable temporarily** désactive maintenant mais enregistre une activation au prochain démarrage. Les deux commandes forcent leur cycle même si l’état courant correspond déjà à la demande. Le fond rouge du commutateur signale les deux états temporaires ; **Clear temporary state** restaure immédiatement l’état enregistré, et le commutateur ordinaire quitte aussi le mode temporaire par une bascule classique ;
+- utiliser **Temporary Switch** : un plugin activé propose **Disable temporarily**, un plugin désactivé propose **Enable temporarily**. La commande utilise uniquement l’activation ou la désactivation sans sauvegarde d’Obsidian : l’état courant change, mais l’état enregistré pour le prochain démarrage reste inchangé. Le fond rouge du commutateur signale les deux états temporaires ; **Clear temporary state** restaure immédiatement l’état enregistré, et le commutateur ordinaire quitte aussi le mode temporaire par une bascule classique ;
 - ouvrir une fiche courte (nom, version, auteur, URL d’auteur et description), la page communautaire ou le dépôt GitHub connu ;
 - ouvrir les réglages ou raccourcis Obsidian du plugin, lorsqu’ils existent ;
 - ouvrir le dossier du plugin dans le gestionnaire de fichiers (desktop) ;
@@ -109,7 +109,7 @@ La page de réglages expose :
 - la conservation de la dernière valeur des menus déroulants ;
 - le dossier du fichier de notes communautaires, avec suggestion de dossiers du coffre.
 
-L’inventaire, les filtres, groupes, délais, cibles de plateforme, compteurs, commandes QPS, sources GitHub et cache communautaire sont conservés par `loadData()` / `saveData()` dans le coffre courant. Le marqueur visuel d’un état temporaire reste strictement en mémoire ; seul l’état inverse à appliquer au prochain démarrage est enregistré.
+L’inventaire, les filtres, groupes, délais, cibles de plateforme, compteurs, commandes QPS, sources GitHub et cache communautaire sont conservés par `loadData()` / `saveData()` dans le coffre courant. Une action temporaire ne modifie pas `installed[id].enabled` : cette valeur conserve l’état enregistré pour le prochain démarrage, tandis que le marqueur visuel temporaire reste strictement en mémoire.
 
 ## Différences desktop / mobile
 

@@ -15,7 +15,6 @@ import {
 	clearTemporarySwitchState,
 	getEffectivePluginEnabled,
 	getTemporarySwitchState,
-	runTemporarySwitch,
 	setTemporarySwitchState
 } from './temporary_switch.ts';
 
@@ -51,7 +50,7 @@ export const togglePlugin = async (
 	await reOpenModal(modal, false, true, true);
 };
 
-/** Applies a session-only state while saving the opposite state for the next startup. */
+/** Applies a runtime-only override without changing the saved next-startup state. */
 export const temporarySwitchPlugin = async (
 	modal: QPSModal,
 	pluginItem: PluginInstalled,
@@ -60,22 +59,11 @@ export const temporarySwitchPlugin = async (
 	const { plugin } = modal;
 	const { id } = pluginItem;
 	plugin.cancelDelayedPluginEnable(id);
-	let startupStateSaved = false;
 	let failed = false;
 
 	try {
-		await runTemporarySwitch(desiredEnabled, {
-			disableAndSave: async () => {
-				await modal.app.plugins.disablePluginAndSave(id);
-				startupStateSaved = true;
-			},
-			enableAndSave: async () => {
-				await modal.app.plugins.enablePluginAndSave(id);
-				startupStateSaved = true;
-			},
-			enable: () => modal.app.plugins.enablePlugin(id),
-			disable: () => modal.app.plugins.disablePlugin(id)
-		});
+		if (desiredEnabled) await modal.app.plugins.enablePlugin(id);
+		else await modal.app.plugins.disablePlugin(id);
 	} catch (error: unknown) {
 		failed = true;
 		const action = desiredEnabled ? 'enable' : 'disable';
@@ -86,7 +74,6 @@ export const temporarySwitchPlugin = async (
 		new Notice(`Could not temporarily ${action} ${pluginItem.name}.`, 4000);
 	}
 
-	if (startupStateSaved) pluginItem.enabled = !desiredEnabled;
 	// Reconcile from Obsidian even after a partial failure. The red state exists exactly
 	// when the runtime state differs from the state saved for the next startup.
 	const runtimeEnabled = isPluginEnabled(modal, id);
@@ -94,11 +81,11 @@ export const temporarySwitchPlugin = async (
 	else setTemporarySwitchState(plugin, id, runtimeEnabled);
 
 	plugin.getLength();
-	await reOpenModal(modal, false, true, true);
+	await reOpenModal(modal, false, false, true);
 	if (!failed && runtimeEnabled === desiredEnabled) {
 		new Notice(
 			`${pluginItem.name} temporarily ${desiredEnabled ? 'enabled' : 'disabled'}; ` +
-				`${desiredEnabled ? 'disabled' : 'enabled'} at next startup.`,
+				`${pluginItem.enabled ? 'enabled' : 'disabled'} at next startup.`,
 			4000
 		);
 	}

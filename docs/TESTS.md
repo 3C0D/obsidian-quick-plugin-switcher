@@ -48,10 +48,21 @@ La protection de vos plugins de développement (dossiers contenant `.git`, `pack
 - Un plugin de développement n'est jamais classé comme officiel.
 - Après une désinstallation, l'entrée QPS et les compteurs sont mis à jour même si l'ancien manifeste reste temporairement dans le registre Obsidian.
 - Activer/désactiver un plugin : l'état affiché est toujours celui d'Obsidian, même si l'opération échoue (un message le signale).
-- **Enable temporarily** active maintenant et enregistre une désactivation au prochain démarrage ; **Disable temporarily** fait l'inverse. Les quatre combinaisons état initial/demandé sont vérifiées, y compris les cycles forcés quand l'état est déjà celui demandé.
+- Les deux transitions proposées sont vérifiées : un plugin désactivé est activé temporairement avec `enablePlugin`, un plugin activé est désactivé temporairement avec `disablePlugin`. Aucune méthode `...AndSave` ni `saveSettings` n'est appelée ; l'état enregistré pour le prochain démarrage et `installed[id].enabled` restent inchangés.
 - **Clear temporary state** restaure l'état enregistré ; un commutateur ordinaire quitte lui aussi le mode temporaire et enregistre une bascule classique.
 
 Fin normale : `Development plugin protection tests passed.`
+
+#### Vérification manuelle dans Obsidian
+
+Le harnais simule séparément l'état chargé et l'état sauvegardé. Il ne peut donc pas prouver comment une version donnée d'Obsidian réécrit `.obsidian/community-plugins.json` lors d'une sauvegarde ultérieure. Pour vérifier ce comportement réel :
+
+1. Choisir un plugin A activé et le passer par **Disable temporarily**.
+2. Utiliser le commutateur ordinaire d'un autre plugin B pour provoquer un `...AndSave`.
+3. Vérifier que l'identifiant de A est toujours présent dans `.obsidian/community-plugins.json`, puis redémarrer Obsidian : A doit être activé.
+4. Refaire le contrôle symétrique avec A initialement désactivé et **Enable temporarily** : son identifiant doit rester absent du fichier après le switch de B, et A doit rester désactivé au redémarrage.
+
+Si l'état temporaire de A est écrit dans ce fichier à l'étape 2 ou persiste au redémarrage, le comportement doit être signalé ; le test simulé ne permet pas de le détecter.
 
 ### `test-community-catalog.ts` — `yarn test:catalog`
 

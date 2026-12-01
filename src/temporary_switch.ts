@@ -1,6 +1,6 @@
 /**
- * Session-only runtime states, keyed by the QPS instance so an app/plugin reload drops them.
- * A temporary state is always the opposite of the persisted next-startup state.
+ * Session-only runtime overrides, keyed by the QPS instance so a reload drops them.
+ * PluginInstalled.enabled remains untouched and keeps the saved next-startup state.
  */
 const temporaryStates = new WeakMap<object, Map<string, boolean>>();
 
@@ -37,28 +37,4 @@ export function getEffectivePluginEnabled(
 	pluginItem: PluginInstalled
 ): boolean {
 	return getTemporarySwitchState(owner, pluginItem.id) ?? pluginItem.enabled;
-}
-
-export interface TemporarySwitchOperations {
-	enableAndSave: () => Promise<void> | void;
-	disableAndSave: () => Promise<void> | void;
-	enable: () => Promise<void> | void;
-	disable: () => Promise<void> | void;
-}
-
-/**
- * Makes the requested runtime state temporary by saving the opposite startup state first.
- * There is deliberately no current-state shortcut: both commands force their full cycle.
- */
-export async function runTemporarySwitch(
-	desiredEnabled: boolean,
-	operations: TemporarySwitchOperations
-): Promise<void> {
-	if (desiredEnabled) {
-		await operations.disableAndSave();
-		await operations.enable();
-	} else {
-		await operations.enableAndSave();
-		await operations.disable();
-	}
 }
