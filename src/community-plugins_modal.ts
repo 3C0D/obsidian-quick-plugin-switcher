@@ -62,7 +62,7 @@ import { CommFilters, GroupsComm } from './types/variables.ts';
 import {
 	setGroupTitle,
 	byGroupDropdowns,
-	getCirclesItem,
+	createCircleItem,
 	installAllPluginsInGroup,
 	getIndexFromSelectedGroup,
 	rmvAllGroupsFromPlugin,
@@ -1592,23 +1592,17 @@ const addGroupCircles = (modal: CPModal, el: HTMLElement, item: string): void =>
 	if (!indices.length) return;
 
 	const insertElements = (parts: number[]): void => {
-		const div = document.createElement('div');
-		div.innerHTML = getCirclesItem(parts);
-		const indicator = div.firstElementChild as HTMLElement | null;
-		if (indicator) {
-			const groupNames = parts.map(
-				(index) =>
-					settings.groupsComm[index]?.name ||
-						GroupsComm[`Group${index}`] ||
-						`Group ${index}`
-			);
-			setTooltip(indicator, `Group: ${groupNames.join(', ')}.`, {
-				placement: 'top'
-			});
-		}
-		Array.from(div.children).forEach((child) =>
-			el.insertAdjacentElement('afterend', child)
+		const indicator = createCircleItem(parts);
+		const groupNames = parts.map(
+			(index) =>
+				settings.groupsComm[index]?.name ||
+					GroupsComm[`Group${index}`] ||
+					`Group ${index}`
 		);
+		setTooltip(indicator, `Group: ${groupNames.join(', ')}.`, {
+			placement: 'top'
+		});
+		el.insertAdjacentElement('afterend', indicator);
 	};
 
 	if (indices.length < 3) {

@@ -81,7 +81,7 @@ Chaque tâche est indépendante, ciblée et fera l'objet d'un commit distinct su
 
 ### Priorité haute
 
-- [ ] **Tâche 1 — Éliminer tous les usages de `innerHTML`**
+- [x] **Tâche 1 — Éliminer tous les usages de `innerHTML`**
   - Remplacer `getCirclesItem()` (`src/groups.ts`) par une fonction retournant un `HTMLDivElement` (`createCircleItem`) et mettre à jour `src/main_modal.ts` et `src/community-plugins_modal.ts`.
   - Remplacer `div.innerHTML` dans `src/settings.ts` par `DocumentFragment` / `appendText` / `createEl('br')`.
 

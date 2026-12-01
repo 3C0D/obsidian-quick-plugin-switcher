@@ -690,27 +690,21 @@ export const getEmojiForGroup = (
 	return { emoji: emojis[groupNumber - 1], color: colors[groupNumber - 1] };
 };
 
-export const getCirclesItem = (indices: number[]): string => {
+export const createCircleItem = (indices: number[]): HTMLDivElement => {
 	//move this to modal utilities
+	const el = document.createElement('div');
+	el.className = 'qps-item-line-group';
+	el.textContent = '\u00A0';
 	const len = indices.length;
-	let background = '';
 	if (len === 1) {
 		const { color } = getEmojiForGroup(indices[len - 1]);
-		background = `background: ${color};`;
+		el.style.background = color;
 	} else if (len === 2) {
 		const { color: color1 } = getEmojiForGroup(indices[len - 2]);
 		const { color: color2 } = getEmojiForGroup(indices[len - 1]);
-		background = `background: linear-gradient(270deg, ${color1} 50%, ${color2} 50%);`;
+		el.style.background = `linear-gradient(270deg, ${color1} 50%, ${color2} 50%)`;
 	}
-
-	const content = `<div
-            style="${background}"
-            class="qps-item-line-group"
-            >
-            &nbsp;
-            </div>
-            `;
-	return content;
+	return el;
 };
 
 export function groupIsEmpty(groupIndex: number, modal: QPSModal | CPModal): boolean {

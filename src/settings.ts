@@ -49,10 +49,13 @@ export class QPSSettingTab extends PluginSettingTab {
 
 		const fragment = new DocumentFragment();
 		fragment.createDiv({}, (div) => {
-			div.innerHTML = `
-						Enter a new folder path or search it. <br>
-						If you provide a non existing folder path, it will be created when adding a new note.<br> 
-						If you delete the file in, you lose your notes`;
+			div.appendText('Enter a new folder path or search it.');
+			div.createEl('br');
+			div.appendText(
+				'If you provide a non existing folder path, it will be created when adding a new note.'
+			);
+			div.createEl('br');
+			div.appendText('If you delete the file in, you lose your notes');
 		});
 
 		new Setting(containerEl)
