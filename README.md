@@ -164,7 +164,11 @@ Starting from a plugin with no temporary override:
 2. **Opposite action** — the menu updates after the change. In this example, Smart Print was disabled and is now temporarily enabled, so it offers **Disable temporarily**. Returning to the saved state removes the red marker.
 3. **Clear temporary state** — restore the saved state immediately and remove the marker. In this example, Smart Print becomes disabled again. Clear is available only while a temporary override exists.
 
-Using the **regular toggle** also exits temporary mode, but performs a normal saved toggle. Bulk actions clear temporary markers for the plugins they affect. **Ctrl+click directly on the switch** performs a temporary toggle. Hover the switch and press **Delete** (**Suppr** on a French keyboard) to restore the saved state, just like Clear. Over the plugin name, Delete keeps its group-removal action; double-click still edits the startup delay. **`i`** opens short information anywhere on the row; Ctrl no longer opens it. Escape keeps its normal modal-closing role.
+Using the **regular toggle** also exits temporary mode, but performs a normal saved toggle. Bulk actions clear temporary markers for the plugins they affect. **Ctrl+click directly on the switch** performs a temporary toggle. Hover the switch and press **Delete** (**Suppr** on a French keyboard) to restore the saved state, just like Clear. Without a temporary marker, Delete does nothing on the switch. Over the plugin name, Delete keeps its group-removal action; double-click still edits the startup delay. **`i`** opens short information anywhere on the row; Ctrl no longer opens it. Escape keeps its normal modal-closing role.
+
+The switch tooltip stays brief:
+- Normal: `Enable/disable. Ctrl+click: temporary.`
+- Temporary (example): `Temporary disabled. Saved: enabled. Del: restore.` Here, **Saved** is the startup preference and **Del** means Delete / Suppr.
 
 The temporary command uses Obsidian's runtime-only enable/disable methods: it does not save QPS settings or change the stored enabled preference. The marker lives only in memory.
 

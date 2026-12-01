@@ -525,8 +525,8 @@ const itemTogglePluginButton = (
 	const toggle = new ToggleComponent(itemContainer)
 		.setTooltip(
 			temporaryState === undefined
-				? 'Enable/disable. Ctrl+click: temporary. Delete over switch: restore saved state.'
-				: `Temporary: ${enabled ? 'enabled' : 'disabled'} now, ${pluginItem.enabled ? 'enabled' : 'disabled'} at next startup. Ctrl+click: temporary toggle. Delete over switch: restore saved state. Regular click: saved toggle.`
+				? 'Enable/disable. Ctrl+click: temporary.'
+				: `Temporary ${enabled ? 'enabled' : 'disabled'}. Saved: ${pluginItem.enabled ? 'enabled' : 'disabled'}. Del: restore.`
 		)
 		.setValue(enabled)
 		.setDisabled(disable)
