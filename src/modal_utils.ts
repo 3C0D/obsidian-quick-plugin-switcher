@@ -807,14 +807,19 @@ export async function uninstallPluginAndClearSource(
 			await context.plugin.installedUpdate();
 		} catch (error) {
 			console.error('Plugin uninstalled, but Quick Plugin Switcher could not refresh its plugin list:', error);
-			try {
-				await context.plugin.saveSettings();
-			} catch (saveError) {
-				console.error('Plugin uninstalled, but its saved repository could not be cleared:', saveError);
-				throw new Error(
-					'Plugin was uninstalled, but Quick Plugin Switcher could not save the cleared repository mapping.'
-				);
-			}
+		}
+
+		// Obsidian can briefly retain an uninstalled manifest. Never let reconciliation
+		// recreate the QPS entry after the uninstall itself has succeeded.
+		delete context.plugin.settings.installed[pluginId];
+		context.plugin.getLength();
+		try {
+			await context.plugin.saveSettings();
+		} catch (saveError) {
+			console.error('Plugin uninstalled, but its saved QPS state could not be cleared:', saveError);
+			throw new Error(
+				'Plugin was uninstalled, but Quick Plugin Switcher could not save the cleared plugin state.'
+			);
 		}
 		return true;
 	});

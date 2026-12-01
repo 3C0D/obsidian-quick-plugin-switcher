@@ -364,6 +364,7 @@ try {
 		}
 	};
 
+	let readdZipDuringRefresh = true;
 	const fakePlugin = {
 		settings: {
 			unofficialPluginRepos: {
@@ -374,13 +375,25 @@ try {
 				'zip-with-nm': true
 			} as Record<string, boolean>,
 			commPlugins: {} as Record<string, unknown>,
-			installed: {} as Record<string, unknown>
+			installed: {
+				'dev-git': { id: 'dev-git' },
+				'zip-with-nm': { id: 'zip-with-nm' }
+			} as Record<string, unknown>
+		},
+		lengthAll: 2,
+		getLength(): void {
+			this.lengthAll = Object.keys(this.settings.installed).length;
 		},
 		isUnloading(): boolean {
 			return false;
 		},
 		async saveSettings(): Promise<void> {},
-		async installedUpdate(): Promise<void> {}
+		async installedUpdate(): Promise<void> {
+			// Simulate Obsidian briefly retaining the manifest after uninstall.
+			if (readdZipDuringRefresh) {
+				this.settings.installed['zip-with-nm'] = { id: 'zip-with-nm' };
+			}
+		}
 	};
 
 	// ZIP-installed plugin with node_modules is NOT flagged as dev when settings are provided
@@ -412,6 +425,13 @@ try {
 		undefined,
 		'uninstallPluginAndClearSource must clear unofficialPluginZipMode flag'
 	);
+	assert.equal(
+		fakePlugin.settings.installed['zip-with-nm'],
+		undefined,
+		'a stale Obsidian manifest must not recreate the uninstalled QPS entry'
+	);
+	assert.equal(fakePlugin.lengthAll, 1, 'uninstall must refresh the installed-plugin count');
+	readdZipDuringRefresh = false;
 
 	// Explicit allowDevelopment proceeds for dev plugin
 	assert.equal(
@@ -423,6 +443,8 @@ try {
 		true
 	);
 	assert.deepEqual(uninstalledIds, ['zip-with-nm', 'dev-git']);
+	assert.equal(fakePlugin.settings.installed['dev-git'], undefined);
+	assert.equal(fakePlugin.lengthAll, 0);
 
 	// confirmDevelopmentPluginUninstall skips modal for normal plugin
 	testGlobals.__qpsTestModalState.openedCount = 0;
@@ -495,6 +517,7 @@ try {
 				isUnloading: () => false,
 				saveSettings: async () => {},
 				installedUpdate: async () => {},
+				getLength: () => {},
 				settings: {
 					unofficialPluginRepos: {} as Record<string, string>,
 					unofficialPluginZipMode: {} as Record<string, boolean>,
@@ -741,7 +764,8 @@ try {
 				installed: {} as Record<string, unknown>
 			},
 			saveSettings: async () => {},
-			installedUpdate: async () => {}
+			installedUpdate: async () => {},
+			getLength: () => {}
 		};
 		const addModal = new secondaryModals.AddGitHubPluginModal(modalApp, modalPlugin);
 		await addModal.installFromRepository('owner/zip-fail-after-load', '', '', true);

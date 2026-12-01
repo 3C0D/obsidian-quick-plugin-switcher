@@ -46,6 +46,7 @@ La protection de vos plugins de développement (dossiers contenant `.git`, `pack
 - Ils ne se désinstallent pas par accident : une confirmation est demandée.
 - Lors d'une désinstallation par groupe, ils sont ignorés si vous ne confirmez pas.
 - Un plugin de développement n'est jamais classé comme officiel.
+- Après une désinstallation, l'entrée QPS et les compteurs sont mis à jour même si l'ancien manifeste reste temporairement dans le registre Obsidian.
 - Activer/désactiver un plugin : l'état affiché est toujours celui d'Obsidian, même si l'opération échoue (un message le signale).
 
 Fin normale : `Development plugin protection tests passed.`
