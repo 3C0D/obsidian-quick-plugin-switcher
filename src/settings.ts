@@ -77,30 +77,50 @@ export class QPSSettingTab extends PluginSettingTab {
 			.setName('Community plugins notes folder')
 			.setDesc(fragment)
 			.addText((component) => {
+				const inputEl = component.inputEl;
+				let wasInvalid = false;
+
+				const clearInvalidState = (): void => {
+					wasInvalid = false;
+					inputEl.style.borderColor = '';
+					inputEl.removeAttribute('aria-invalid');
+				};
+
 				component
 					.setPlaceholder('search or type new folder')
 					.setValue(this.plugin.settings.commPluginsNotesFolder)
 					.onChange((value) => {
-						if (!isValidNotesFolderPath(value)) return;
+						if (!isValidNotesFolderPath(value)) {
+							if (!wasInvalid) {
+								new Notice(
+									'Invalid folder path: cannot contain * " \\ < > : | ? or "." / ".."',
+									4500
+								);
+							}
+							wasInvalid = true;
+							inputEl.style.borderColor = 'var(--text-error)';
+							inputEl.setAttribute('aria-invalid', 'true');
+							return;
+						}
+						clearInvalidState();
 						this.plugin.settings.commPluginsNotesFolder = value.trim();
 						this.debouncedPersistSettings();
 					});
-				const inputEl = component.inputEl;
+
 				const suggest = new FolderSuggest(this.app, inputEl);
 				suggest.onSelect((folder) => {
+					clearInvalidState();
 					this.plugin.settings.commPluginsNotesFolder = folder.path;
 					void this.persistSettings();
 				});
 				inputEl.addEventListener('blur', () => {
 					const value = component.getValue();
 					if (!isValidNotesFolderPath(value)) {
-						new Notice(
-							'Invalid folder path: cannot contain * " \\ < > : | ? or "." / ".."',
-							4500
-						);
 						component.setValue(this.plugin.settings.commPluginsNotesFolder);
+						clearInvalidState();
 						return;
 					}
+					clearInvalidState();
 					this.plugin.settings.commPluginsNotesFolder = value.trim();
 					void this.persistSettings();
 				});
