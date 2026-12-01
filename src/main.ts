@@ -17,7 +17,7 @@ import {
 	TargetPlatform
 } from './types/variables.ts';
 import { focusSearchInput, reOpenModal } from './modal_utils.ts';
-import { addCommandToPlugin, removeCommandFromPlugin } from './modal_components.ts';
+import { addCommandToPlugin, removeCommandFromPlugin } from './plugin_commands.ts';
 import {
 	CommunityCatalogManager,
 	normalizeOfficialPluginList,

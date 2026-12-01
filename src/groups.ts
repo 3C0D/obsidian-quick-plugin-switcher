@@ -17,7 +17,8 @@ import {
 import { confirmDevelopmentPluginUninstall } from './secondary_modals.ts';
 import { Filters, Groups, CommFilters, GroupsComm } from './types/variables.ts';
 import { isEnabled, removeItem, withHint } from './utils.ts';
-import { createClearGroupsMenuItem, hideOnCLick } from './modal_components.ts';
+import { createClearGroupsMenuItem } from './context_menus.ts';
+import { hideOnCLick } from './modal_components.ts';
 import { withPluginBatchLock } from './plugin_batch.ts';
 import type { PluginBatchResult } from './plugin_batch.ts';
 

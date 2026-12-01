@@ -26,6 +26,7 @@ import {
 	getHasNote,
 	getScrollContainer
 } from './modal_utils.ts';
+import { handleContextMenu } from './context_menus.ts';
 import {
 	addSearch,
 	checkbox,
@@ -33,7 +34,6 @@ import {
 	findMatchingItem,
 	getFilters,
 	handleClick,
-	handleContextMenu,
 	handleDblClick,
 	handleTouchStart,
 	notesButton,

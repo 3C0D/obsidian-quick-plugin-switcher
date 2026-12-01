@@ -9,13 +9,13 @@ import {
 } from 'obsidian';
 import { removeItem } from './utils.ts';
 import type QuickPluginSwitcher from './main.ts';
+import { handleContextMenu } from './context_menus.ts';
 import {
 	itemToggleClass,
 	itemTextComponent,
 	openCommunityPage,
 	openGitHubRepo,
 	searchDivButtons,
-	handleContextMenu,
 	addSearch,
 	handleDblClick,
 	findMatchingItem,

@@ -48,10 +48,12 @@ import {
 } from './plugin_zip.ts';
 import {
 	getCommandPaletteName,
+	setPluginCommandifiedState
+} from './plugin_commands.ts';
+import {
 	getHkeyCondition,
 	installCommunityPlugin,
-	openGitHubRepo,
-	setPluginCommandifiedState
+	openGitHubRepo
 } from './modal_components.ts';
 import { translation } from './translate.ts';
 import { TargetPlatform } from './types/variables.ts';

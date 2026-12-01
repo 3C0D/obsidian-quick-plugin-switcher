@@ -94,7 +94,7 @@ Chaque tâche est indépendante, ciblée et fera l'objet d'un commit distinct su
   - Extraire `installFromList`, `getPluginsList`, `installPluginFromOtherVault` dans `src/community_sync.ts`.
   - Ramener `src/community-plugins_modal.ts` à son rôle de modal UI (`CPModal` + tri/rendu).
 
-- [ ] **Tâche 4 — Découper `src/modal_components.ts` par domaine**
+- [x] **Tâche 4 — Découper `src/modal_components.ts` par domaine**
   - Extraire la gestion des mises à jour officielles et non officielles (`Check4UpdatesButton`, `searchUpdates`, `updateUnofficialPlugin`, `searchUnofficialPluginUpdates`, `applyOfficialPluginUpdates`, `applyUnofficialPluginUpdates`, `updatePlugin`, `finishSelfPluginUpdate`, `recoverSelfPluginAfterError`) dans `src/plugin_updates.ts`.
   - Extraire la gestion des commandes Command Palette (`getPluginCommandId`, `getPluginCommandName`, `getCommandPaletteName`, `addCommandToPlugin`, `removeCommandFromPlugin`, `setPluginCommandifiedState`) dans `src/plugin_commands.ts`.
   - Extraire les menus contextuels (`contextMenuQPS`, `contextMenuCPM`, `handleContextMenu`, `clearAllGroups`) dans `src/context_menus.ts`.
