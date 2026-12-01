@@ -48,7 +48,7 @@ import {
 	setGroupTitle,
 	byGroupDropdowns,
 	getEmojiForGroup,
-	getCirclesItem,
+	createCircleItem,
 	rmvAllGroupsFromPlugin,
 	groupIsEmpty,
 	groupNbFromEmoticon,
@@ -567,10 +567,7 @@ const addGroupCircles = (
 	label.appendChild(indicators);
 
 	const addIndicator = (parts: number[]): void => {
-		const container = document.createElement('div');
-		container.innerHTML = getCirclesItem(parts);
-		const indicator = container.firstElementChild as HTMLElement | null;
-		if (!indicator) return;
+		const indicator = createCircleItem(parts);
 
 		const groupNames = parts.map(
 			(index) =>
