@@ -652,7 +652,7 @@ export const toggleVisibility = async (
 
 /**
  * Handles keyboard shortcuts over a plugin item:
- * number keys add to group, 0/Delete/Backspace removes, c/f/g/s/h open community/folder/GitHub/settings/hotkeys,
+ * number keys add to group, Delete removes, c/f/g/s/h open community/folder/GitHub/settings/hotkeys,
  * i opens the description modal; Ctrl+click is handled by the switch itself.
  */
 const handleHotkeysQPS = async (
@@ -715,10 +715,7 @@ const handleHotkeysQPS = async (
 		return;
 	} else if (keyPressed in KeyToSettingsMap) {
 		KeyToSettingsMap[keyPressed]();
-	} else if (
-		(keyPressed === 'Delete' || keyPressed === 'Backspace' || keyPressed === '0') &&
-		!isSelfPlugin
-	) {
+	} else if (keyPressed === 'Delete' && !isSelfPlugin) {
 		if (!groupIndices.length) return;
 		if (groupIndices.length === 1) {
 			const groupIndex = groupIndices[0];

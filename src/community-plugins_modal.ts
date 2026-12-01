@@ -779,7 +779,7 @@ const handleKeyDown = async (event: KeyboardEvent, modal: CPModal): Promise<void
 
 /**
  * Handles keyboard shortcuts over a community plugin block:
- * number keys add to group, 0/Delete/Backspace removes, g/n/i/t open GitHub/note/community page/translate,
+ * number keys add to group, Delete removes, g/n/i/t open GitHub/note/community page/translate,
  * ctrl/meta opens the README modal.
  */
 const handleHotkeysCPM = async (
@@ -828,11 +828,7 @@ const handleHotkeysCPM = async (
 		KeyToSettingsMap[keyPressed]();
 	} else if (evt.metaKey || evt.ctrlKey) {
 		new ReadMeModal(plugin.app, modal, pluginItem).open();
-	} else if (
-		keyPressed === 'Delete' ||
-		keyPressed === 'Backspace' ||
-		keyPressed === '0'
-	) {
+	} else if (keyPressed === 'Delete') {
 		if (groupIndices.length === 1) {
 			pluginItem.groupCommInfo.groupIndices = [];
 			await reOpenModal(modal);

@@ -1,4 +1,4 @@
-import { type App, ButtonComponent, Menu, Notice } from 'obsidian';
+import { type App, ButtonComponent, Menu, Notice, Platform } from 'obsidian';
 import { compare, valid } from 'semver';
 import type QuickPluginSwitcher from './main.ts';
 import type { QPSModal } from './main_modal.ts';
@@ -32,6 +32,12 @@ import {
 	MAX_RELEASE_ZIP_SIZE,
 	preparePluginReleaseArchive
 } from './plugin_zip.ts';
+
+/** Returns a concise hint with the OS-appropriate shortcut to open Obsidian's DevTools console. */
+function getConsoleHint(): string {
+	const shortcut = Platform.isMacOS ? 'Cmd+Opt+I' : 'Ctrl+Shift+I';
+	return `Open console (${shortcut}) for details.`;
+}
 
 /** Returns null for non-semver plugin versions instead of comparing them lexicographically. */
 function comparePluginVersions(left: string, right: string): number | null {
@@ -302,12 +308,13 @@ async function searchUpdates(modal: QPSModal): Promise<void> {
 		);
 	} else if (open) {
 		const notice = failedChecks
-			? `${count} official plugins to update; could not check ${failedChecks} other official plugin${failedChecks === 1 ? '' : 's'}.`
+			? `${count} official plugins to update; could not check ${failedChecks} other official plugin${failedChecks === 1 ? '' : 's'}. ${getConsoleHint()}`
 			: `${count} official plugins to update`;
-		new Notice(notice, 3000);
+		new Notice(notice, failedChecks ? 5000 : 3000);
 	} else if (failedChecks > 0) {
 		new Notice(
-			`Could not check updates for ${failedChecks} official plugin${failedChecks === 1 ? '' : 's'}.`
+			`Could not check updates for ${failedChecks} official plugin${failedChecks === 1 ? '' : 's'}. ${getConsoleHint()}`,
+			5000
 		);
 	} else {
 		new Notice('All official plugins are up to date');
@@ -657,13 +664,13 @@ async function searchUnofficialPluginUpdates(modal: QPSModal): Promise<void> {
 			7000
 		);
 	} else if (updatesFound > 0) {
-		new Notice(
-			`${updatesFound} unofficial plugin update${updatesFound === 1 ? '' : 's'} found${failedChecks ? `; could not check ${failedChecks} other plugin${failedChecks === 1 ? '' : 's'}` : ''}.`,
-			4000
-		);
+		const notice = failedChecks
+			? `${updatesFound} unofficial plugin update${updatesFound === 1 ? '' : 's'} found; could not check ${failedChecks} other plugin${failedChecks === 1 ? '' : 's'}. ${getConsoleHint()}`
+			: `${updatesFound} unofficial plugin update${updatesFound === 1 ? '' : 's'} found.`;
+		new Notice(notice, failedChecks ? 5000 : 4000);
 	} else if (failedChecks > 0) {
 		new Notice(
-			`Could not check updates for ${failedChecks} unofficial plugin${failedChecks === 1 ? '' : 's'}.`,
+			`Could not check updates for ${failedChecks} unofficial plugin${failedChecks === 1 ? '' : 's'}. ${getConsoleHint()}`,
 			5000
 		);
 	} else {
