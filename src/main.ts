@@ -580,10 +580,10 @@ export default class QuickPluginSwitcher extends Plugin implements CommunityCata
 
 		// Repair invalid values from older settings files instead of leaving a filter
 		// selected that does not exist in the dropdown (older releases saved "All").
-		if (!Object.values(Filters).includes(this.settings.filters as string)) {
+		if (!(Object.values(Filters) as string[]).includes(this.settings.filters)) {
 			this.settings.filters = Filters.all;
 		}
-		if (!Object.values(CommFilters).includes(this.settings.filtersComm as string)) {
+		if (!(Object.values(CommFilters) as string[]).includes(this.settings.filtersComm)) {
 			this.settings.filtersComm = CommFilters.all;
 		}
 		if (!Object.hasOwn(SortBy, this.settings.sortBy)) {

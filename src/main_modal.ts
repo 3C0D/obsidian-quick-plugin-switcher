@@ -185,9 +185,9 @@ export class QPSModal extends Modal {
 				byGroup: `By Group`,
 				hidden: `Hidden(${getHidden(this, Object.keys(settings.installed)).length})`
 			})
-			.setValue(settings.filters as string)
+			.setValue(settings.filters)
 			.onChange(async (value) => {
-				settings.filters = value;
+				settings.filters = value as keyof typeof Filters;
 				await reOpenModal(this);
 			});
 

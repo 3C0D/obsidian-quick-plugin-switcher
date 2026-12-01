@@ -110,7 +110,7 @@ Chaque tâche est indépendante, ciblée et fera l'objet d'un commit distinct su
 
 ### Priorité secondaire
 
-- [ ] **Tâche 7 — Renforcer le typage des constantes de filtres et tris (`src/types/variables.ts`)**
+- [x] **Tâche 7 — Renforcer le typage des constantes de filtres et tris (`src/types/variables.ts`)**
   - Typage strict (`as const`) pour `Filters`, `CommFilters`, `SortBy` et mise à jour des signatures associées sans changer aucune valeur persistée.
 
 - [ ] **Tâche 8 — Nettoyage optionnel (soumis à validation préalable)**

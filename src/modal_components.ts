@@ -147,10 +147,10 @@ export const getFilters = (modal: CPModal, contentEl: HTMLElement): void => {
 		.buttonEl.addEventListener('click', async (evt: MouseEvent) => {
 			const menu = new Menu();
 			// Use Object.keys() instead of for...in to avoid iterating over inherited prototype properties
-			Object.keys(SortBy).forEach((key) => {
+			(Object.keys(SortBy) as Array<keyof typeof SortBy>).forEach((key) => {
 				menu.addItem((item) =>
 					item
-						.setTitle(SortBy[key as keyof typeof SortBy])
+						.setTitle(SortBy[key])
 						.onClick(async () => {
 							settings.sortBy = key;
 							await reOpenModal(modal);
