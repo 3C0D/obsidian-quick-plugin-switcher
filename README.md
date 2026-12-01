@@ -239,7 +239,7 @@ Right-click any group in the Community Plugins bar to run catalog batch operatio
 
   Notes are stored in a single Markdown file (`Community plugins notes.md`) in your vault root or the folder configured under **Community plugins notes folder** in settings. QPS uses `#` (`H1`) headings to separate plugin entries, so avoid `H1` headings inside note content. Delete all text in a note to remove it.
 
-- **Built-in GitHub README viewer**: **double-click** a card or press **`Ctrl`/`Cmd`** while hovering to read the plugin's GitHub README right inside Obsidian, with quick buttons for GitHub Repo, Install/Enable/Disable/Uninstall, Settings, Hotkeys, and Notes:
+- **Built-in GitHub README viewer**: **double-click** a card or press **`Ctrl`/`Cmd`** while hovering to read the plugin's GitHub README right inside Obsidian. For plugins that are not installed, **Install & enable** comes first, followed by **Install**; enabling or disabling an installed plugin is done in the main window. The README also provides GitHub Repo, Uninstall, Settings, Hotkeys, and Notes actions:
 
 ![Built-in GitHub README modal](img/readme.png)
 

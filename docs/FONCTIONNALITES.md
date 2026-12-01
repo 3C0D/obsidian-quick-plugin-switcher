@@ -70,11 +70,11 @@ La cible **Desktop**, **Mobile** ou **Both** est enregistrée dans les réglages
 
 ### Actions par plugin et par groupe
 
-Selon l’état du plugin, les menus permettent d’installer, activer/désactiver, désinstaller, ouvrir la page communautaire, le dépôt GitHub ou le README, modifier les groupes et gérer la note. Une sélection de texte dans le menu communautaire peut être copiée ou envoyée à la fonction de traduction.
+Selon l’état du plugin, les menus permettent de l’installer avec activation (**Install & enable plugin**, proposé en premier) ou sans activation (**Install plugin**), de le désinstaller, d’ouvrir la page communautaire, le dépôt GitHub ou le README, de modifier les groupes et de gérer la note. L’activation et la désactivation des plugins déjà installés se font dans la fenêtre principale. Une sélection de texte dans le menu communautaire peut être copiée ou envoyée à la fonction de traduction.
 
 Raccourcis sur une carte communautaire : `1`–`6` ajouter au groupe, `0`/`Delete`/`Backspace` retirer un ou plusieurs groupes, `g` dépôt GitHub, `n` note, `i` page communautaire, `t` traduction du texte sélectionné, `Ctrl`/`Cmd` ou double-clic pour le README. Sur mobile, le double-tap et les menus tactiles sont les parcours mis en avant.
 
-Les menus individuels empêchent l’installation, l’activation/désactivation et la désinstallation de QPS depuis sa propre fiche. Les actions groupées suivent un chemin distinct : le désinstallateur communautaire de groupe ne filtre pas explicitement l’ID de QPS. La protection individuelle ne s’applique donc pas à toutes les opérations en lot.
+Les menus individuels empêchent l’installation et la désinstallation de QPS depuis sa propre fiche. Les actions groupées suivent un chemin distinct : le désinstallateur communautaire de groupe ne filtre pas explicitement l’ID de QPS. La protection individuelle ne s’applique donc pas à toutes les opérations en lot.
 
 Les groupes communautaires proposent l’affectation et le retrait de groupes, le masquage, l’installation en lot, l’installation avec activation, la désinstallation des plugins installés du groupe et le nettoyage des associations.
 
@@ -89,7 +89,7 @@ Le menu d’options du catalogue (exposé par le chemin desktop) propose : insta
 
 ### README, notes et traduction
 
-- Le README est chargé depuis GitHub (QPS essaie `README.md`, `readme.md`, puis `README.org`/`readme.org`, via `raw.githubusercontent.com`), rendu dans une fenêtre Obsidian et ses liens relatifs sont adaptés à l’affichage hors de GitHub. La fenêtre donne également accès au dépôt et, selon l’état du plugin, à l’installation, l’activation, la désactivation, la désinstallation, aux réglages et raccourcis Obsidian. Une sélection de texte peut être copiée ou traduite.
+- Le README est chargé depuis GitHub (QPS essaie `README.md`, `readme.md`, puis `README.org`/`readme.org`, via `raw.githubusercontent.com`), rendu dans une fenêtre Obsidian et ses liens relatifs sont adaptés à l’affichage hors de GitHub. La fenêtre donne également accès au dépôt et, selon l’état du plugin, à **Install & enable**, **Install**, à la désinstallation, aux réglages et aux raccourcis Obsidian. Une sélection de texte peut être copiée ou traduite.
 - Les notes sont enregistrées dans un seul fichier Markdown `Community plugins notes.md`, à la racine du coffre ou dans le dossier configuré. Les titres H1, basés sur le nom affiché du plugin, servent de séparateurs ; le texte d’une note ne doit donc pas contenir de titre H1. Des plugins de même nom peuvent entrer en collision.
 - La traduction d’un texte sélectionné requiert le plugin externe `obsidian-translate` avec un traducteur valide ; QPS lui transmet une langue source anglaise et laisse le plugin externe déterminer la langue cible.
 

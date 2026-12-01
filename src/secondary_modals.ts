@@ -16,10 +16,8 @@ import {
 	fetchGitHubBinary,
 	fetchGitHubJson,
 	formatGitHubRequestFailure,
-	formatManifestFetchFailure,
 	formatPluginReleaseFailure,
 	getLatestPluginReleaseForRepository,
-	getManifestResult,
 	getPluginReleaseZipAsset,
 	getReadMe,
 	handleNote,
@@ -51,6 +49,7 @@ import {
 import {
 	getCommandPaletteName,
 	getHkeyCondition,
+	installCommunityPlugin,
 	openGitHubRepo,
 	setPluginCommandifiedState
 } from './modal_components.ts';
@@ -899,7 +898,7 @@ export async function confirmDevelopmentPluginUninstall(
 
 /**
  * Modal that fetches and renders the README of a community plugin from GitHub.
- * Also provides action buttons (install/enable/disable/uninstall) and keyboard shortcuts.
+ * Also provides installation, settings, hotkeys, notes, and uninstall actions.
  */
 export class ReadMeModal extends Modal {
 	comp: Component;
@@ -985,52 +984,29 @@ export class ReadMeModal extends Modal {
 
 		const isQPS = id === 'quick-plugin-switcher';
 
-		// not installed: show Install / installed: show enable, disable, uninstall...
+		// Community plugins are installed here; switching is handled in the installed-plugins window.
 		const divButtons = contentEl.createDiv({ cls: 'read-me-buttons' });
 		if (!isInstalled(this.app, id)) {
-			new ButtonComponent(divButtons)
-				.setButtonText('Install')
-				.setCta()
-				.onClick(async () => {
-					const manifestResult = await getManifestResult(this.modal, id);
-					if (manifestResult.kind !== 'success') {
-						new Notice(formatManifestFetchFailure(manifestResult, id), 4000);
-						return;
-					}
-					try {
-						const installed = await installPluginFromRepository(
-							this.modal,
-							pluginItem.repo,
-							manifestResult.data,
-							'community'
-						);
-						if (!installed) {
-							new Notice(`${pluginItem.name} is already installed.`, 2500);
-							return;
-						}
-						new Notice(`${pluginItem.name} installed`, 2500);
-						await this.onOpen();
-						// refresh the modal buttons to reflect the new state
-						await reOpenModal(this.modal);
-					} catch (error: unknown) {
-						const message = error instanceof Error ? error.message : String(error);
-						new Notice(`Failed to install ${pluginItem.name}: ${message}`, 5000);
-					}
+			for (const enable of [true, false]) {
+				const button = new ButtonComponent(divButtons).setButtonText(
+					enable ? 'Install & enable' : 'Install'
+				);
+				if (enable) button.setCta();
+				button.onClick(async () => {
+					const installed = await installCommunityPlugin(
+						this.modal,
+						pluginItem,
+						enable
+					);
+					if (!installed) return;
+					await this.onOpen();
+					// Refresh the modal buttons to reflect the new state.
+					await reOpenModal(this.modal);
 				});
+			}
 		} else {
-			// installed but disabled: only show Enable
-			if (!isEnabled(this.modal, pluginItem.id)) {
-				new ButtonComponent(divButtons)
-					.setButtonText('Enable')
-					.onClick(async () => {
-						await this.modal.app.plugins.enablePluginAndSave(pluginItem.id);
-						await this.onOpen();
-						this.modal.plugin.installedUpdate();
-						new Notice(`${pluginItem.name} enabled`, 2500);
-						await reOpenModal(this.modal);
-					});
-			} else {
-				// installed and enabled: show Options if it has a settings tab
+			if (isEnabled(this.modal, pluginItem.id)) {
+				// Installed and enabled: show Options if it has a settings tab.
 				const pluginSettings = this.modal.app.setting.openTabById(pluginItem.id);
 				if (pluginSettings) {
 					new ButtonComponent(divButtons)
@@ -1040,7 +1016,7 @@ export class ReadMeModal extends Modal {
 						});
 				}
 
-				// show Hotkeys button only if the plugin has registered commands
+				// Show Hotkeys only if the plugin has registered commands.
 				const condition = await getHkeyCondition(this.modal, pluginItem);
 				if (condition) {
 					new ButtonComponent(divButtons)
@@ -1049,15 +1025,6 @@ export class ReadMeModal extends Modal {
 							await showHotkeysFor(this.modal, pluginItem);
 						});
 				}
-				new ButtonComponent(divButtons)
-					.setButtonText('Disable')
-					.setDisabled(isQPS)
-					.onClick(async () => {
-						await this.modal.app.plugins.disablePluginAndSave(pluginItem.id);
-						await this.onOpen();
-						new Notice(`${pluginItem.name} disabled`, 2500);
-						await reOpenModal(this.modal);
-					});
 			}
 			// Uninstall always available for installed plugins (except QPS itself)
 			new ButtonComponent(divButtons)
