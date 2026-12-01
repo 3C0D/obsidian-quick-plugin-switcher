@@ -99,7 +99,7 @@ Chaque tâche est indépendante, ciblée et fera l'objet d'un commit distinct su
   - Extraire la gestion des commandes Command Palette (`getPluginCommandId`, `getPluginCommandName`, `getCommandPaletteName`, `addCommandToPlugin`, `removeCommandFromPlugin`, `setPluginCommandifiedState`) dans `src/plugin_commands.ts`.
   - Extraire les menus contextuels (`contextMenuQPS`, `contextMenuCPM`, `handleContextMenu`, `clearAllGroups`) dans `src/context_menus.ts`.
 
-- [ ] **Tâche 5 — Factoriser et alléger `src/main.ts`**
+- [x] **Tâche 5 — Factoriser et alléger `src/main.ts`**
   - Factoriser le nettoyage d'un plugin désinstallé (dupliqué entre `updateInstalledPlugins()` et `installedUpdate()`).
   - Remplacer `stillInstalled.find(...)` ($O(n^2)$) par un `Set` ($O(1)$) dans `installedUpdate()`.
   - Supprimer les logs `console.log`/`console.warn` bruyants lors du rafraîchissement normal du catalogue.
