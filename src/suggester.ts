@@ -20,8 +20,9 @@ export class FolderSuggest extends AbstractInputSuggest<TFolder> {
 		el.createEl('span', { text: value.path });
 	}
 
-	selectSuggestion(value: TFolder, _evt: MouseEvent | KeyboardEvent): void {
+	selectSuggestion(value: TFolder, evt: MouseEvent | KeyboardEvent): void {
 		this.setValue(value.path);
+		super.selectSuggestion(value, evt);
 		this.close();
 	}
 }

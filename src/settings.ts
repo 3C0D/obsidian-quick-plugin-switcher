@@ -69,7 +69,16 @@ export class QPSSettingTab extends PluginSettingTab {
 						this.plugin.settings.commPluginsNotesFolder = value;
 						this.debouncedPersistSettings();
 					});
-				new FolderSuggest(this.app, component.inputEl);
+				const inputEl = component.inputEl;
+				const suggest = new FolderSuggest(this.app, inputEl);
+				suggest.onSelect((folder) => {
+					this.plugin.settings.commPluginsNotesFolder = folder.path;
+					void this.persistSettings();
+				});
+				inputEl.addEventListener('blur', () => {
+					this.plugin.settings.commPluginsNotesFolder = component.getValue();
+					void this.persistSettings();
+				});
 			});
 	}
 
