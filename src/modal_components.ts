@@ -60,12 +60,12 @@ import {
 	preparePluginReleaseArchive
 } from './plugin_zip.ts';
 import type { CPModal } from './community-plugins_modal.ts';
+import { handleNote } from './community_notes.ts';
 import {
 	getPluginsList,
-	handleNote,
 	installFromList,
 	installPluginFromOtherVault
-} from './community-plugins_modal.ts';
+} from './community_sync.ts';
 import {
 	createUnofficialRepoDiscoveryCache,
 	discoverUnofficialPluginRepository,

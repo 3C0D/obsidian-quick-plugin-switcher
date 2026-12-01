@@ -89,7 +89,7 @@ Chaque tâche est indépendante, ciblée et fera l'objet d'un commit distinct su
   - Créer `src/github_api.ts` pour isoler les requêtes GitHub (`fetchGitHubJson`, `fetchGitHubBinary`, `fetchData`, `getReadMe`, `getManifestResult`, `getManifest`, `getReleaseVersion`, `getLatestPluginReleaseForRepository`, `getLatestPluginRelease`, `getPluginReleaseZipAsset`, `verifyGitHubRepositoryForPlugin`, `discoverUnofficialPluginRepository` et le formatage des erreurs).
   - Mettre à jour les imports dans `main.ts`, `community-plugins_modal.ts`, `modal_components.ts` et `secondary_modals.ts` pour supprimer les cycles d'imports liés au réseau.
 
-- [ ] **Tâche 3 — Extraire les notes communautaires et l'import/export hors de `src/community-plugins_modal.ts`**
+- [x] **Tâche 3 — Extraire les notes communautaires et l'import/export hors de `src/community-plugins_modal.ts`**
   - Extraire `updateNotes`, `handleNote` et leurs helpers dans `src/community_notes.ts`.
   - Extraire `installFromList`, `getPluginsList`, `installPluginFromOtherVault` dans `src/community_sync.ts`.
   - Ramener `src/community-plugins_modal.ts` à son rôle de modal UI (`CPModal` + tri/rendu).

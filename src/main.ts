@@ -3,7 +3,8 @@ import { around } from 'monkey-around';
 import { QPSModal } from './main_modal.ts';
 import { isEnabled } from './utils.ts';
 import { QPSSettingTab } from './settings.ts';
-import { CPModal, updateNotes } from './community-plugins_modal.ts';
+import { CPModal } from './community-plugins_modal.ts';
+import { updateNotes } from './community_notes.ts';
 import { fetchData } from './github_api.ts';
 import {
 	COMMPLUGINS,

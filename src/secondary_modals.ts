@@ -12,7 +12,7 @@ import {
 } from 'obsidian';
 import type QuickPluginSwitcher from './main.ts';
 import type { CPModal } from './community-plugins_modal.ts';
-import { handleNote } from './community-plugins_modal.ts';
+import { handleNote } from './community_notes.ts';
 import {
 	fetchGitHubBinary,
 	fetchGitHubJson,

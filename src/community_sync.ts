@@ -1,0 +1,170 @@
+import { Notice, Platform } from 'obsidian';
+import type { CPModal } from './community-plugins_modal.ts';
+import { installAllPluginsInGroup } from './groups.ts';
+import { getInstalled, isDevelopmentFolder } from './modal_utils.ts';
+
+export async function installFromList(modal: CPModal, enable = false): Promise<void> {
+	const pluginList = await getPluginListFromFile();
+
+	if (pluginList) {
+		const plugins = Object.keys(modal.plugin.settings.commPlugins).filter((id) =>
+			pluginList.includes(id)
+		);
+		await installAllPluginsInGroup(modal, plugins, enable);
+	}
+}
+
+async function getPluginListFromFile(): Promise<string[] | null> {
+	if (!Platform.isDesktop) {
+		new Notice('File import only available in desktop version', 3000);
+		return null;
+	}
+
+	const properties = ['openFile'];
+	const filePaths = (
+		window as unknown as WindowWithElectron
+	).electron!.remote.dialog.showOpenDialogSync({
+		title: 'Pick json list file of plugins to install',
+		properties,
+		filters: [{ name: 'JsonList', extensions: ['json'] }]
+	}) as string[] | undefined;
+
+	if (filePaths && filePaths.length) {
+		try {
+			// Use Node.js fs for reading files outside the vault
+			const fs = window.require('fs');
+			const contenu = fs.readFileSync(filePaths[0], 'utf-8');
+			const pluginList = JSON.parse(contenu);
+			if (Array.isArray(pluginList)) {
+				return pluginList;
+			} else {
+				console.error('this file is not a JSON list.');
+				new Notice('Error: The selected file is not a valid JSON list.', 3000);
+			}
+		} catch (erreur) {
+			const errorMsg = erreur instanceof Error ? erreur.message : String(erreur);
+			console.error('Error reading JSON file: ', errorMsg);
+			new Notice('Error: Could not read the selected JSON file.', 3000);
+		}
+	}
+	return null;
+}
+
+export async function getPluginsList(modal: CPModal, _save = false): Promise<void> {
+	const installed = getInstalled(modal.app);
+
+	if (Platform.isDesktop) {
+		// Desktop version: use file dialog
+		const filePath = (
+			window as unknown as WindowWithElectron
+		).electron!.remote.dialog.showSaveDialogSync({
+			title: 'Save installed plugins list as JSON',
+			filters: [{ name: 'JSON Files', extensions: ['json'] }]
+		}) as string | undefined;
+		if (filePath && filePath.length) {
+			try {
+				const jsonContent = JSON.stringify(installed, null, 2);
+				const fs = window.require('fs');
+				fs.writeFileSync(filePath, jsonContent);
+				new Notice(`${filePath} created`, 2500);
+			} catch (error) {
+				const errorMsg = error instanceof Error ? error.message : String(error);
+				console.error('Error saving JSON file:', errorMsg);
+			}
+		}
+	} else {
+		// Portable version: save to vault
+		try {
+			const jsonContent = JSON.stringify(installed, null, 2);
+			const fileName = `installed-plugins-${new Date().toISOString().split('T')[0]}.json`;
+			await modal.app.vault.create(fileName, jsonContent);
+			new Notice(`${fileName} created in vault root`, 2500);
+		} catch (error) {
+			const errorMsg = error instanceof Error ? error.message : String(error);
+			console.error('Error saving JSON file:', errorMsg);
+			new Notice('Error saving plugin list', 2500);
+		}
+	}
+}
+
+export async function installPluginFromOtherVault(
+	modal: CPModal,
+	enable = false
+): Promise<void> {
+	if (!Platform.isDesktop) {
+		new Notice('Import from other vault only available in desktop version', 3000);
+		return;
+	}
+
+	const dirPath = (
+		window as unknown as WindowWithElectron
+	).electron!.remote.dialog.showOpenDialogSync({
+		title: 'Select your vault directory, you want plugins list from',
+		properties: ['openDirectory']
+	}) as string[] | undefined;
+	if (dirPath && dirPath.length) {
+		const vaultPath = dirPath[0];
+		const fs = window.require('fs');
+		const path = window.require('path');
+
+		const obsidianPath = path.join(vaultPath, '.obsidian');
+		// isVault?
+		if (!fs.existsSync(obsidianPath)) {
+			new Notice('Select a vault folder!', 2500);
+			return;
+		}
+
+		// don't select actual vault!
+		const selectedVaultName = path.basename(vaultPath);
+		const currentVaultName = modal.app.vault.getName();
+
+		if (selectedVaultName === currentVaultName) {
+			new Notice('You have selected the current vault!', 2500);
+			return;
+		}
+
+		const pluginsPath = path.join(obsidianPath, 'plugins');
+		if (!fs.existsSync(pluginsPath)) {
+			new Notice("This vault doesn't contain any installed plugin!", 2500);
+			return;
+		}
+
+		const installedPlugins: string[] = [];
+		try {
+			const pluginFolders = fs.readdirSync(pluginsPath);
+
+			for (const pluginFolder of pluginFolders) {
+				const pluginFolderPath = path.join(pluginsPath, pluginFolder);
+				const manifestJsonPath = path.join(pluginFolderPath, 'manifest.json');
+				const mainJsPath = path.join(pluginFolderPath, 'main.js');
+
+				if (isDevelopmentFolder(pluginFolderPath)) {
+					// Skip local development plugins (.git, package.json, or node_modules)
+					continue;
+				}
+
+				if (fs.existsSync(manifestJsonPath) && fs.existsSync(mainJsPath)) {
+					const manifestContent = fs.readFileSync(manifestJsonPath, 'utf-8');
+					const manifestData = JSON.parse(manifestContent);
+					const pluginId = manifestData.id;
+					installedPlugins.push(pluginId);
+				}
+			}
+		} catch (error) {
+			const errorMsg = error instanceof Error ? error.message : String(error);
+			console.error('Error reading plugins directory:', errorMsg);
+			new Notice('Error reading plugins directory', 2500);
+			return;
+		}
+
+		if (!installedPlugins.length) {
+			new Notice('Found no plugin to install', 2500);
+			return;
+		}
+
+		const plugins = Object.keys(modal.plugin.settings.commPlugins).filter((id) => {
+			return installedPlugins.includes(id);
+		});
+		await installAllPluginsInGroup(modal, plugins, enable);
+	}
+}
