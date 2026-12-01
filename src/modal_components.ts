@@ -1770,7 +1770,10 @@ export async function installCommunityPlugin(
 			return false;
 		}
 		if (enable) await modal.app.plugins.enablePluginAndSave(id);
-		new Notice(`${name} installed${enable ? ' and enabled' : ''}`, 2500);
+		new Notice(
+			`${name} installed${enable ? ' and enabled' : ''}`,
+			enable ? 5000 : 4000
+		);
 		return true;
 	} catch (error: unknown) {
 		const message = error instanceof Error ? error.message : String(error);
