@@ -4,6 +4,21 @@ import type QuickPluginSwitcher from './main.ts';
 import { confirm } from './secondary_modals.ts';
 import { FolderSuggest } from './suggester.ts';
 
+const INVALID_FOLDER_CHARS = /[*"\\<>:|?]/;
+
+/** Validates a vault-relative folder path (empty string = vault root). */
+function isValidNotesFolderPath(value: string): boolean {
+	const trimmed = value.trim();
+	if (!trimmed) return true;
+	const segments = trimmed.split('/').filter((segment) => segment.length > 0);
+	return segments.every(
+		(segment) =>
+			segment !== '.' &&
+			segment !== '..' &&
+			!INVALID_FOLDER_CHARS.test(segment)
+	);
+}
+
 export class QPSSettingTab extends PluginSettingTab {
 	plugin: QuickPluginSwitcher;
 	private lastConfirmedValues: { [key: string]: number };
@@ -66,7 +81,8 @@ export class QPSSettingTab extends PluginSettingTab {
 					.setPlaceholder('search or type new folder')
 					.setValue(this.plugin.settings.commPluginsNotesFolder)
 					.onChange((value) => {
-						this.plugin.settings.commPluginsNotesFolder = value;
+						if (!isValidNotesFolderPath(value)) return;
+						this.plugin.settings.commPluginsNotesFolder = value.trim();
 						this.debouncedPersistSettings();
 					});
 				const inputEl = component.inputEl;
@@ -76,7 +92,16 @@ export class QPSSettingTab extends PluginSettingTab {
 					void this.persistSettings();
 				});
 				inputEl.addEventListener('blur', () => {
-					this.plugin.settings.commPluginsNotesFolder = component.getValue();
+					const value = component.getValue();
+					if (!isValidNotesFolderPath(value)) {
+						new Notice(
+							'Invalid folder path: cannot contain * " \\ < > : | ? or "." / ".."',
+							4500
+						);
+						component.setValue(this.plugin.settings.commPluginsNotesFolder);
+						return;
+					}
+					this.plugin.settings.commPluginsNotesFolder = value.trim();
 					void this.persistSettings();
 				});
 			});

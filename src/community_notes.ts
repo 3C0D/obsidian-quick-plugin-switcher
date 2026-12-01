@@ -1,4 +1,4 @@
-import { normalizePath, type TFile } from 'obsidian';
+import { normalizePath, Notice, type TFile } from 'obsidian';
 import type { CPModal } from './community-plugins_modal.ts';
 import type QuickPluginSwitcher from './main.ts';
 import { type ReadMeModal, SeeNoteModal } from './secondary_modals.ts';
@@ -43,17 +43,23 @@ export async function handleNote(
 	_this?: ReadMeModal
 ): Promise<void> {
 	const name = 'Community plugins notes';
-	const dir = modal.plugin.settings.commPluginsNotesFolder;
+	const dir = modal.plugin.settings.commPluginsNotesFolder.trim();
 	let note: TFile | null;
-	if (dir && !modal.app.vault.getAbstractFileByPath(dir)) {
-		await modal.app.vault.createFolder(dir);
-	}
-	const path = normalizePath(dir ? `${dir}/${name}.md` : `${name}.md`);
-	note = modal.app.vault.getFileByPath(path);
-
-	if (!note) {
-		await modal.app.vault.create(path, '');
+	try {
+		if (dir && !modal.app.vault.getAbstractFileByPath(dir)) {
+			await modal.app.vault.createFolder(dir);
+		}
+		const path = normalizePath(dir ? `${dir}/${name}.md` : `${name}.md`);
 		note = modal.app.vault.getFileByPath(path);
+
+		if (!note) {
+			await modal.app.vault.create(path, '');
+			note = modal.app.vault.getFileByPath(path);
+		}
+	} catch (error: unknown) {
+		const message = error instanceof Error ? error.message : String(error);
+		new Notice(`Could not open or create notes file: ${message}`, 5000);
+		return;
 	}
 	let content = note ? await modal.app.vault.read(note) : '';
 	const sectionHeader = '# ' + pluginItem.name;
