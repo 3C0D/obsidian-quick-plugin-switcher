@@ -48,7 +48,6 @@ import {
 	vertDotsButton
 } from './modal_components.ts';
 import { ReadMeModal, SeeNoteModal } from './secondary_modals.ts';
-import type { QPSModal } from './main_modal.ts';
 import { circleCSSModif, toggleVisibility } from './main_modal.ts';
 import { CommFilters, GroupsComm } from './types/variables.ts';
 import {

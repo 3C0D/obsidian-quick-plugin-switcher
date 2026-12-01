@@ -1,4 +1,4 @@
-import { type PluginManifest, requestUrl } from 'obsidian';
+import { type App, type PluginManifest, requestUrl } from 'obsidian';
 import type { CPModal } from './community-plugins_modal.ts';
 import type { QPSModal } from './main_modal.ts';
 import {
