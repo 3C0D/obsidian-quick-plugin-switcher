@@ -38,7 +38,6 @@ import {
 	handleTouchStart,
 	notesButton,
 	openGitHubRepo,
-	searchCommDivButton,
 	openCommunityPage,
 	vertDotsButton
 } from './modal_components.ts';
@@ -223,9 +222,6 @@ export class CPModal extends Modal {
 		setGroupTitle(this, GroupsComm, settings.numberOfGroupsComm);
 		this.addHeader(this.header);
 		await addSearch(this, this.search, 'Search community plugins');
-		if (Platform.isDesktopApp) {
-			searchCommDivButton(this, this.search);
-		}
 		this.addGroups(this, this.groups);
 		if (settings.showHotKeys && !this.app.isMobile) this.setHotKeysdesc();
 		await this.addItems(settings.search);

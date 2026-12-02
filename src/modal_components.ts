@@ -278,20 +278,6 @@ export const populatePluginListMenu = (
 	);
 };
 
-export const commOptionButton = (modal: CPModal, el: HTMLSpanElement): void => {
-	new ButtonComponent(el)
-		.setIcon('list-end')
-		.setCta()
-		.setTooltip(
-			'Install & enable plugins based on another Vault content or from a JSON list'
-		)
-		.buttonEl.addEventListener('click', (evt: MouseEvent) => {
-			const menu = new Menu();
-			populatePluginListMenu(modal, menu);
-			menu.showAtMouseEvent(evt);
-		});
-};
-
 /** Populates a Menu (or submenu) with Power actions: disable/re-enable all plugins or toggle plugins by group. */
 export const populatePowerMenu = (modal: QPSModal, menu: Menu): void => {
 	const { plugin } = modal;
@@ -704,19 +690,6 @@ export const pluginActionsButton = (modal: QPSModal, el: HTMLSpanElement): void 
 			});
 			menu.showAtMouseEvent(event);
 		});
-};
-
-export const searchCommDivButton = (modal: CPModal, contentEl: HTMLElement): void => {
-	// toggle plugin options
-	contentEl.createEl(
-		'span',
-		{
-			cls: 'qps-toggle-plugins'
-		},
-		(el) => {
-			commOptionButton(modal, el);
-		}
-	);
 };
 
 /**
