@@ -285,8 +285,8 @@ export const commOptionButton = (modal: CPModal, el: HTMLSpanElement): void => {
 		});
 };
 
-/** Opens the Power menu to disable/re-enable all plugins or toggle plugins by group. */
-export const openPowerMenu = (modal: QPSModal, evt: MouseEvent): void => {
+/** Populates a Menu (or submenu) with Power actions: disable/re-enable all plugins or toggle plugins by group. */
+export const populatePowerMenu = (modal: QPSModal, menu: Menu): void => {
 	const { plugin } = modal;
 	const { settings } = plugin;
 	const { installed } = settings;
@@ -368,7 +368,6 @@ export const openPowerMenu = (modal: QPSModal, evt: MouseEvent): void => {
 		);
 	};
 
-	const menu = new Menu();
 	const shouldRestore = settings.wasEnabled.length > 0;
 			if (plugin.lengthEnabled === 1 && !shouldRestore) {
 				menu.addItem((item) => item.setTitle('No enabled plugins'));
@@ -521,7 +520,6 @@ export const openPowerMenu = (modal: QPSModal, evt: MouseEvent): void => {
 					}
 				});
 			}
-			menu.showAtMouseEvent(evt);
 };
 
 /** Applies CSS classes to the plugin item row based on its state (platform, delayed, update, group...). */
@@ -670,14 +668,11 @@ export const pluginActionsButton = (modal: QPSModal, el: HTMLSpanElement): void 
 		.setTooltip('Power, switch commands & startup time')
 		.onClick((event: MouseEvent) => {
 			const menu = new Menu();
-			menu.addItem((item) =>
-				item
-					.setTitle('Power: toggle plugins')
-					.setIcon('power')
-					.onClick((clickEvt) => {
-						openPowerMenu(modal, clickEvt instanceof MouseEvent ? clickEvt : event);
-					})
-			);
+			menu.addItem((item) => {
+				item.setTitle('Power: toggle plugins').setIcon('power');
+				const submenu = item.setSubmenu();
+				populatePowerMenu(modal, submenu);
+			});
 			menu.addSeparator();
 			menu.addItem((item) =>
 				item
