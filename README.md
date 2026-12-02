@@ -45,7 +45,7 @@ QPS is built around two windows that share your current vault settings:
 
 ### Community Plugins Window
 
-![Community Plugins window overview](img/second_window.png)
+![Annotated Community Plugins window overview with numbered legend](img/second_window.png)
 
 ### At a glance
 
@@ -66,7 +66,7 @@ QPS combines installed-plugin controls with a searchable Community Plugins catal
 
 The **`⋮`** menu groups less-frequent actions into two submenus. It is the current home for batch power controls and Vault/JSON import-export; the dedicated buttons shown in older screenshots are no longer on this toolbar.
 
-![Installed Plugins tools menu](img/main_tools_menu.png)
+![Annotated Installed Plugins tools menu with numbered legend](img/main_tools_menu.png)
 
 - **Install unofficial plugin from GitHub** opens the GitHub installer.
 - **Save & install plugins** contains the Vault and JSON workflows described below.
@@ -74,15 +74,13 @@ The **`⋮`** menu groups less-frequent actions into two submenus. It is the cur
 - **Manage Command Palette switch commands** opens the command manager.
 - **Show startup time** opens Obsidian's startup breakdown; enable **Debug startup time** in **Settings → General → Advanced** first.
 
-![Toggle plugins menu while plugins are enabled](img/toggle_plugins_disable.png)
-
-![Toggle plugins menu while a restore is pending](img/toggle_plugins_restore.png)
+![Annotated comparison of Toggle plugins actions before and during a pending restore](img/toggle_plugins_states.png)
 
 ### Save and Install Plugin Lists
 
 Use **`⋮` → Save & install plugins** in the Installed Plugins window to move a plugin setup between vaults or save a portable list. These operations match IDs against the Community Plugins catalog; they do not copy plugin folders directly.
 
-![Save & install plugins submenu](img/save_install_menu.png)
+![Annotated Save & install plugins submenu with numbered legend](img/save_install_menu.png)
 
 - **From another vault:** choose **Install plugins based on another Vault** or **Install & enable plugins based on another Vault**, then select that vault. QPS skips development folders and installs catalog plugins it can match.
 - **JSON:** **Save installed plugins to JSON list** exports installed plugin IDs. Later, choose **Install plugins from JSON list** or **Install & enable plugins from JSON list** and select the exported file.
@@ -216,7 +214,7 @@ Right-click any plugin card on desktop (or tap its action button on mobile) to a
 
 ### Floating Groups Bar
 
-![Floating groups bar](img/groupbar.png)
+![Installed plugin group bar with actions explained](img/groupbar.png)
 
 - Configure **1 to 6 groups** in settings (4 by default). Installed plugins and Community Plugins have separate group sets.
 - **Double-click a group name** to rename it.
@@ -264,9 +262,9 @@ Click the **cloud button** in the main window to open the Community Plugins brow
 
 The Community Plugins window has its own groups, separate from the installed-plugin groups. Use the group bar to assign and filter catalog plugins; right-click a group for batch install, install & enable, uninstall, or clear-group actions.
 
-![Community Plugins group bar](img/community_groupbar.png)
+![Community Plugins group bar with actions explained](img/community_groupbar.png)
 
-![Community plugins group context menu](img/commgroupcontext.png)
+![Annotated Community Plugins group context menu](img/commgroupcontext.png)
 
 ### Plugin Cards, Menus, Notes & Built-in README
 
