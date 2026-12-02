@@ -1180,3 +1180,92 @@ export function focusSearchInput(time: number): void {
 		)?.focus();
 	}, time);
 }
+
+/** Known labels of the "Community plugins" row in the startup breakdown. */
+const COMMUNITY_PLUGINS_LABEL =
+	/community plugins|plugins? communautaires?|modules? compl[ée]mentaires?/i;
+
+/** Polls until the getter returns a truthy value or the timeout expires. */
+function waitForElement<T>(
+	getter: () => T | null | undefined,
+	timeoutMs = 2000
+): Promise<T | null> {
+	return new Promise((resolve) => {
+		const start = Date.now();
+		const tick = (): void => {
+			const value = getter();
+			if (value) {
+				resolve(value);
+				return;
+			}
+			if (Date.now() - start > timeoutMs) {
+				resolve(null);
+				return;
+			}
+			setTimeout(tick, 50);
+		};
+		tick();
+	});
+}
+
+/**
+ * Opens Settings > General, clicks the startup time button, and optionally
+ * expands the "Community plugins" row in the resulting breakdown modal.
+ */
+export async function openStartupBreakdown(
+	app: App,
+	expandCommunityPlugins = true
+): Promise<void> {
+	const setting = app.setting;
+	setting.open();
+	setting.openTabById('general');
+
+	// The settings window may have its own document, so we go through the tab container.
+	const button = await waitForElement<HTMLElement>(
+		() =>
+			setting.activeTab?.containerEl?.querySelector<HTMLElement>(
+				'.extra-setting-button:has(svg.lucide-timer)'
+			) ?? null
+	);
+	if (!button) {
+		new Notice(
+			'Startup time button not found. Enable "Debug startup time" in Settings → General → Advanced.',
+			4500
+		);
+		return;
+	}
+
+	const doc = button.ownerDocument;
+	button.click();
+
+	if (!expandCommunityPlugins) return;
+
+	// Rows that have their own label (excludes nested wrappers).
+	const getRows = (): HTMLElement[] =>
+		Array.from(doc.querySelectorAll<HTMLElement>('.tree-item')).filter((el) =>
+			el.querySelector(':scope > .tree-item-self .startup-label')
+		);
+
+	const row = await waitForElement<HTMLElement>(
+		() =>
+			getRows().find((el) =>
+				COMMUNITY_PLUGINS_LABEL.test(
+					el.querySelector('.startup-label')?.textContent ?? ''
+				)
+			) ?? null,
+		3000
+	);
+
+	if (!row) {
+		console.warn(
+			'Community plugins row not found. Labels seen:',
+			getRows().map((el) => el.querySelector('.startup-label')?.textContent)
+		);
+		return;
+	}
+
+	if (row.classList.contains('is-collapsed')) {
+		row.querySelector<HTMLElement>(':scope > .tree-item-self')?.click();
+	}
+	row.scrollIntoView({ block: 'center' });
+}

@@ -28,7 +28,8 @@ import {
 	getElementFromMousePosition,
 	createInput,
 	focusSearchInput,
-	installPluginFromRepository
+	installPluginFromRepository,
+	openStartupBreakdown
 } from './modal_utils.ts';
 import { withPluginBatchLock } from './plugin_batch.ts';
 import type { PluginBatchResult } from './plugin_batch.ts';
@@ -695,6 +696,14 @@ export const pluginActionsButton = (modal: QPSModal, el: HTMLSpanElement): void 
 							() => reOpenModal(modal, false, false)
 						).open()
 					)
+			);
+			menu.addItem((item) =>
+				item
+					.setTitle('Show startup time')
+					.setIcon('timer')
+					.onClick(async () => {
+						await openStartupBreakdown(modal.app);
+					})
 			);
 			menu.showAtMouseEvent(event);
 		});
