@@ -428,7 +428,7 @@ export class CPModal extends Modal {
 					})
 			);
 			el.createSpan(
-				{ text: '(i)🌐 ' },
+				{ text: '(c)🌐 ' },
 				(hint) =>
 					setTooltip(hint, 'Over a plugin: community page.', {
 						placement: 'top'
@@ -800,7 +800,7 @@ const handleHotkeysCPM = async (
 	const KeyToSettingsMap: KeyToSettingsMapType = {
 		g: async () => await openGitHubRepo(evt, modal, pluginItem),
 		n: async () => await handleNote(evt, modal, pluginItem),
-		i: () => openCommunityPage(pluginItem.id),
+		c: () => openCommunityPage(pluginItem.id),
 		t: async () => {
 			const selectedContent = getSelectedContent();
 			if (selectedContent) await translation(modal.app, selectedContent);

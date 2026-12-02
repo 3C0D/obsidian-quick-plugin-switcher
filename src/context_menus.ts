@@ -184,10 +184,10 @@ export function contextMenuCPM(
 		menu.addSeparator();
 	}
 
-	menu.addItem((item) =>
-		item
-			.setTitle(withHint('Community page', 'i'))
-			.setIcon('globe')
+		menu.addItem((item) =>
+			item
+				.setTitle(withHint('Community page', 'c'))
+				.setIcon('globe')
 			.onClick(() => openCommunityPage(id))
 	);
 	menu.addItem((item) =>

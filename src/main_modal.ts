@@ -605,7 +605,19 @@ async function handleKeyDown(event: KeyboardEvent, modal: QPSModal): Promise<voi
 		if (item && !event.repeat && !modal.isDblClick) await clearTemporarySwitch(modal, item);
 		return;
 	}
-	// Modifiers no longer open the info modal or trigger other hover hotkeys.
+	// Ctrl/Cmd over the plugin name input opens short info without conflicting with Ctrl+click on the switch.
+	if (
+		pluginItemBlock &&
+		elementFromPoint?.closest('.qps-plugin-name') &&
+		(event.key === 'Control' || event.key === 'Meta')
+	) {
+		const item = findMatchingItem(modal, pluginItemBlock) as PluginInstalled | undefined;
+		if (item && !event.repeat && !modal.isDblClick) {
+			new DescriptionModal(modal.plugin.app, modal.plugin, item).open();
+		}
+		return;
+	}
+	// Modifiers do not trigger other hover hotkeys.
 	if (event.ctrlKey || event.metaKey || event.key === 'Control' || event.key === 'Meta') return;
 
 	const targetGroupIcon = elementFromPoint?.closest(
