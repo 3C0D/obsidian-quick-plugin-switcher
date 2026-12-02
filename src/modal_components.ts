@@ -285,7 +285,8 @@ export const commOptionButton = (modal: CPModal, el: HTMLSpanElement): void => {
 		});
 };
 
-export const powerButton = (modal: QPSModal, el: HTMLSpanElement): void => {
+/** Opens the Power menu to disable/re-enable all plugins or toggle plugins by group. */
+export const openPowerMenu = (modal: QPSModal, evt: MouseEvent): void => {
 	const { plugin } = modal;
 	const { settings } = plugin;
 	const { installed } = settings;
@@ -367,13 +368,8 @@ export const powerButton = (modal: QPSModal, el: HTMLSpanElement): void => {
 		);
 	};
 
-	new ButtonComponent(el)
-		.setIcon('power')
-		.setCta()
-		.setTooltip('toggle plugins: you can disable some plugins and enable them later')
-		.buttonEl.addEventListener('click', (evt: MouseEvent) => {
-			const menu = new Menu();
-			const shouldRestore = settings.wasEnabled.length > 0;
+	const menu = new Menu();
+	const shouldRestore = settings.wasEnabled.length > 0;
 			if (plugin.lengthEnabled === 1 && !shouldRestore) {
 				menu.addItem((item) => item.setTitle('No enabled plugins'));
 			} else {
@@ -526,7 +522,6 @@ export const powerButton = (modal: QPSModal, el: HTMLSpanElement): void => {
 				});
 			}
 			menu.showAtMouseEvent(evt);
-		});
 };
 
 /** Applies CSS classes to the plugin item row based on its state (platform, delayed, update, group...). */
@@ -661,7 +656,6 @@ export const searchDivButtons = (modal: QPSModal, contentEl: HTMLElement): void 
 		},
 		(el) => {
 			pluginActionsButton(modal, el);
-			powerButton(modal, el);
 			commButton(modal, el);
 			Check4UpdatesButton(modal, el);
 		}
@@ -673,9 +667,18 @@ export const pluginActionsButton = (modal: QPSModal, el: HTMLSpanElement): void 
 	new ButtonComponent(el)
 		.setButtonText('⋮')
 		.setClass('qps-actions-menu-button')
-		.setTooltip('Switch commands & startup time')
+		.setTooltip('Power, switch commands & startup time')
 		.onClick((event: MouseEvent) => {
 			const menu = new Menu();
+			menu.addItem((item) =>
+				item
+					.setTitle('Power: toggle plugins')
+					.setIcon('power')
+					.onClick((clickEvt) => {
+						openPowerMenu(modal, clickEvt instanceof MouseEvent ? clickEvt : event);
+					})
+			);
+			menu.addSeparator();
 			menu.addItem((item) =>
 				item
 					.setTitle('Manage Command Palette switch commands')
