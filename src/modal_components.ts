@@ -254,7 +254,7 @@ export const populatePluginListMenu = (
 
 	menu.addItem((item) =>
 		item
-			.setTitle('Save installed plugins list (JSON)')
+			.setTitle('Save installed plugins to JSON list')
 			.setIcon('pen-square')
 			.onClick(async () => {
 				await getPluginsList(modal, true);
