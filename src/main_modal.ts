@@ -324,7 +324,7 @@ export class QPSModal extends Modal {
 					)
 			);
 			el.createSpan(
-				{ text: '(0/Del)❌ ' },
+				{ text: '(Del)❌ ' },
 				(hint) =>
 					setTooltip(
 						hint,
@@ -347,7 +347,7 @@ export class QPSModal extends Modal {
 				setIcon(gitHubIcon, 'github');
 			});
 			el.createSpan(
-				{ text: ' (i)ℹ️ ' },
+				{ text: ' (i/ctrl)ℹ️ ' },
 				(hint) =>
 					setTooltip(
 						hint,

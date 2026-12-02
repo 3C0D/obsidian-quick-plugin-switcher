@@ -396,7 +396,7 @@ export class CPModal extends Modal {
 					)
 			);
 			el.createSpan(
-				{ text: '(0/Del)❌ ' },
+				{ text: '(Del)❌ ' },
 				(hint) =>
 					setTooltip(
 						hint,
