@@ -67,7 +67,7 @@ QPS is built around two windows that share your current vault settings:
 ![Search bar and action toolbar](img/searchbar.png)
 
 - **Search plugins**: filters immediately by plugin name. Check **Author** to include author names in the search.
-- **More actions (`⋮`)**: open the Command Palette switch manager or install an unofficial plugin from GitHub.
+- **More actions (`⋮`)**: open the Command Palette switch manager, install an unofficial plugin from GitHub, or open Obsidian's **Startup time** breakdown.
 - **Power button**: disable all enabled plugins (except QPS itself) while remembering them for one-click restore, or enable/disable all plugins in a specific group.
 - **Community Plugins button** (cloud icon): switch to the Community Plugins catalog window.
 - **Updates button** (rocket icon): check, cancel, or apply official and unofficial plugin updates.
@@ -98,6 +98,10 @@ Install plugins from any public GitHub repository—even if they are not listed 
 
 - Paste a **Repository URL** (for example `https://github.com/owner/repo`) or enter the **Publisher / GitHub owner** and **Plugin name / repository** separately.
 - **Advanced mode: install the release ZIP** downloads the latest release ZIP archive, validates the plugin manifest, ID, paths, and size limits, and extracts the files into the plugin folder (remembering ZIP mode for future updates). Only use this mode with releases you trust.
+
+#### Show Startup Time
+
+Opens Obsidian's built-in **Startup time** breakdown modal and automatically expands the **Community plugins** section so you can inspect per-plugin load times. Requires **Debug startup time** to be enabled in **Obsidian Settings → General → Advanced**.
 
 ### Official & Unofficial Updates
 
