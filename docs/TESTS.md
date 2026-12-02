@@ -1,6 +1,6 @@
 # Tests — Quick Plugin Switcher
 
-Les cinq scripts de `scripts/` dont le nom commence par `test-` ou `check-` servent à vérifier le plugin sans ouvrir Obsidian. Chacun dure quelques secondes.
+Les six scripts de `scripts/` dont le nom commence par `test-` ou `check-` servent à vérifier le plugin sans ouvrir Obsidian. Chacun dure quelques secondes.
 
 ## Lancer les tests
 
@@ -11,10 +11,11 @@ yarn test:plugin-batch
 yarn test:plugin-zip
 yarn test:dev-plugin
 yarn test:catalog
+yarn test:readme
 yarn check:plugin-ids
 ```
 
-À chaque pull request, GitHub Actions exécute aussi `yarn build`, `yarn lint` et les quatre suites (`.github/workflows/ci.yml`). `yarn check:plugin-ids` en est exclu : il a besoin du réseau.
+À chaque pull request, GitHub Actions exécute aussi `yarn build`, `yarn lint` et les cinq suites (`.github/workflows/ci.yml`). `yarn check:plugin-ids` en est exclu : il a besoin du réseau.
 
 ## Ce que teste chaque script
 
@@ -77,9 +78,29 @@ Le cache du catalogue communautaire (`community-catalog.json`).
 - Un cache absent, corrompu ou d'une autre version est ignoré sans planter le plugin.
 - Les sauvegardes pendant le chargement ne perdent pas vos réglages.
 
-C'est le seul à afficher une ligne `✓` par test.
+Il affiche une ligne `✓` par test.
 
 Fin normale : `21 passed, 0 failed`
+
+### `test-readme.ts` — `yarn test:readme`
+
+La préparation des liens et images des README GitHub avant leur rendu dans Obsidian.
+
+- Les images relatives de Templater et de Git pointent vers `raw.githubusercontent.com`.
+- Les images HTML de Copilot restent dans leurs blocs HTML, avec leurs dimensions et liens : elles ne sont plus converties en Markdown brut.
+- Les liens vers les documents restent navigables sur GitHub ; les ancres, URL externes, exemples de code et commentaires sont préservés.
+- Les images liées, références Markdown, titres et URL contenant des parenthèses sont couverts.
+
+Fin normale : `14 README regression tests passed.`
+
+#### Vérification manuelle dans Obsidian
+
+Ces tests contrôlent le contenu transmis au moteur de rendu, pas l'affichage réel ni le chargement réseau. Dans la fenêtre communautaire, double-cliquer successivement sur **Templater**, **Copilot** et **Git** :
+
+1. Vérifier le logo de Templater et les captures de Git en faisant défiler le README.
+2. Vérifier que la bannière de Copilot apparaît comme une image cliquable, sans syntaxe `![...]` visible.
+3. Vérifier les liens, les proportions des images et l'absence de débordement sur une fenêtre étroite.
+4. Vérifier que les actions Installer, Notes, Options et Hotkeys restent disponibles selon l'état du plugin.
 
 ### `check-community-plugin-ids.ts` — `yarn check:plugin-ids`
 
