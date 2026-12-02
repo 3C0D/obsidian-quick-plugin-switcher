@@ -453,8 +453,8 @@ export class AddGitHubPluginModal extends Modal {
 			if (installedAuthor !== incomingAuthor) {
 				const replace = await confirm(
 					this.app,
-					`A plugin with ID "${branchManifest.id}" is already installed (by "${installedManifest.author || 'unknown'}"), whereas ${repository} is by "${branchManifest.author || 'unknown'}". Replace the installed plugin?`,
-					420,
+					`Already installed with a different author (${installedManifest.author || 'unknown'} → ${branchManifest.author || 'unknown'}). Overwrite it?`,
+					380,
 					undefined,
 					{ destructive: true }
 				);
