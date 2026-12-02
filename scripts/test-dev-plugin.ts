@@ -156,11 +156,14 @@ try {
 							export class ToggleComponent {}
 							export class Component {}
 							export class Scope {}
+							export class AbstractInputSuggest {}
+							export class TFolder {}
 							export const MarkdownRenderer = {};
 							export function setIcon() {}
 							export function setTooltip() {}
 							export function debounce(fn) { return fn; }
 							export function prepareSimpleSearch() { return () => null; }
+							export function prepareFuzzySearch() { return () => null; }
 							export async function requestUrl(opts) {
 								return globalThis.__qpsTestRequestUrl(typeof opts === 'string' ? { url: opts } : opts);
 							}
