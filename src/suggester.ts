@@ -1,6 +1,5 @@
 import type { App } from 'obsidian';
 import { AbstractInputSuggest, prepareFuzzySearch, TFolder } from 'obsidian';
-import type { PluginInstalled } from './types/global.ts';
 
 /** Autocomplete suggester for vault folder paths, used in the notes folder setting. */
 export class FolderSuggest extends AbstractInputSuggest<TFolder> {
