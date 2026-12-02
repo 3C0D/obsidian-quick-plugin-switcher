@@ -1,4 +1,4 @@
-import type { App, DropdownComponent } from 'obsidian';
+import type { App } from 'obsidian';
 import {
 	ButtonComponent,
 	Component,
@@ -11,6 +11,7 @@ import {
 	Setting
 } from 'obsidian';
 import type QuickPluginSwitcher from './main.ts';
+import { PluginSuggest } from './suggester.ts';
 import type { CPModal } from './community-plugins_modal.ts';
 import { handleNote } from './community_notes.ts';
 import {
@@ -208,48 +209,8 @@ export class PluginCommandsModal extends Modal {
 							: 'Add this plugin’s switch command to Obsidian’s Command Palette.'
 			);
 		};
-		let searchQuery = '';
-		let dropdownComponent: DropdownComponent | undefined;
-
-		const normalize = (value: string): string =>
-			value
-				.normalize('NFD')
-				.replace(/[\u0300-\u036f]/g, '')
-				.toLowerCase();
-
-		// Rebuilds the dropdown options from the current search query.
-		const refreshDropdown = (): void => {
-			if (!dropdownComponent) return;
-			const query = normalize(searchQuery.trim());
-			const filtered = query
-				? installedPlugins.filter((pluginItem) =>
-						normalize(`${pluginItem.name} ${pluginItem.id}`).includes(query)
-					)
-				: installedPlugins;
-
-			dropdownComponent.selectEl.empty();
-			if (filtered.length) {
-				dropdownComponent.addOptions(
-					Object.fromEntries(
-						filtered.map((pluginItem) => [
-							pluginItem.id,
-							`${pluginItem.name} (${pluginItem.id})`
-						])
-					)
-				);
-				if (!filtered.some((pluginItem) => pluginItem.id === this.selectedPluginId)) {
-					this.selectedPluginId = (
-						filtered.find((pluginItem) => !pluginItem.commandified) ?? filtered[0]
-					).id;
-				}
-				dropdownComponent.setValue(this.selectedPluginId).setDisabled(false);
-			} else {
-				dropdownComponent.addOption('', 'No matching plugin');
-				this.selectedPluginId = '';
-				dropdownComponent.setValue('').setDisabled(true);
-			}
-			updateAddButton();
-		};
+		const formatPluginLabel = (pluginItem: PluginInstalled): string =>
+			`${pluginItem.name} (${pluginItem.id})`;
 
 		const addSetting = new Setting(contentEl)
 			.setName('Add a switch command')
@@ -275,35 +236,37 @@ export class PluginCommandsModal extends Modal {
 					this.renderCommands();
 				});
 		});
-		addSetting.addDropdown((dropdown) => {
-			dropdownComponent = dropdown;
-			if (installedPlugins.length) {
-				dropdown.addOptions(
-					Object.fromEntries(
-						installedPlugins.map((pluginItem) => [
-							pluginItem.id,
-							`${pluginItem.name} (${pluginItem.id})`
-						])
-					)
-				);
-			} else {
-				dropdown.addOption('', 'No installed plugins');
-			}
-			dropdown
-				.setValue(this.selectedPluginId)
+		addSetting.addText((text) => {
+			const initialPlugin = selectedPlugin();
+			text
+				.setPlaceholder(
+					installedPlugins.length
+						? 'Search plugin by name or id...'
+						: 'No installed plugins'
+				)
+				.setValue(initialPlugin ? formatPluginLabel(initialPlugin) : '')
 				.setDisabled(installedPlugins.length === 0)
-				.onChange((pluginId) => {
-					this.selectedPluginId = pluginId;
+				.onChange((value) => {
+					const trimmed = value.trim();
+					const exactMatch = installedPlugins.find(
+						(pluginItem) =>
+							formatPluginLabel(pluginItem) === trimmed ||
+							pluginItem.id === trimmed ||
+							pluginItem.name === trimmed
+					);
+					this.selectedPluginId = exactMatch?.id ?? '';
 					updateAddButton();
 				});
-		});
-		new Setting(contentEl).setName('Search').addSearch((search) => {
-			search.setPlaceholder('Filter by plugin name or id').onChange((value) => {
-				searchQuery = value;
-				refreshDropdown();
-			});
+
+			if (installedPlugins.length) {
+				new PluginSuggest(this.app, text.inputEl, installedPlugins, (pluginItem) => {
+					this.selectedPluginId = pluginItem.id;
+					updateAddButton();
+				});
+			}
+
 			// Enter adds the currently selected plugin's switch command.
-			search.inputEl.addEventListener('keydown', (event: KeyboardEvent) => {
+			text.inputEl.addEventListener('keydown', (event: KeyboardEvent) => {
 				if (event.key === 'Enter' && canAddSelectedPlugin()) {
 					event.preventDefault();
 					addButton?.buttonEl.click();
