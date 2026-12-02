@@ -238,22 +238,27 @@ export class PluginCommandsModal extends Modal {
 				.setValue('')
 				.setDisabled(installedPlugins.length === 0)
 				.onChange((value) => {
-					const trimmed = value.trim();
+					const needle = value.trim().toLocaleLowerCase();
 					const exactMatch = installedPlugins.find(
 						(pluginItem) =>
-							formatPluginLabel(pluginItem) === trimmed ||
-							pluginItem.id === trimmed ||
-							pluginItem.name === trimmed
+							formatPluginLabel(pluginItem).toLocaleLowerCase() === needle ||
+							pluginItem.id.toLocaleLowerCase() === needle ||
+							pluginItem.name.toLocaleLowerCase() === needle
 					);
 					this.selectedPluginId = exactMatch?.id ?? '';
 					updateAddButton();
 				});
 
 			if (installedPlugins.length) {
-				new PluginSuggest(this.app, text.inputEl, installedPlugins, (pluginItem) => {
-					this.selectedPluginId = pluginItem.id;
-					updateAddButton();
-				});
+				new PluginSuggest(
+					this.app,
+					text.inputEl,
+					installedPlugins.filter((pluginItem) => !pluginItem.commandified),
+					(pluginItem) => {
+						this.selectedPluginId = pluginItem.id;
+						updateAddButton();
+					}
+				);
 			}
 
 			// Enter adds the currently selected plugin's switch command.

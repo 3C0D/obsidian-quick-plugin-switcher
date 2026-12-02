@@ -144,7 +144,7 @@ export const Check4UpdatesButton = (modal: QPSModal, el: HTMLSpanElement): void 
 		.setIcon('rocket')
 		.setCta()
 		.setClass('update-button')
-		.setTooltip('Manage official and unofficial plugin updates')
+		.setTooltip('Update plugins')
 		.buttonEl.addEventListener('click', (evt: MouseEvent) => {
 			const catalogLoaded = isCommunityPluginCatalogLoaded(modal.plugin.settings);
 			const pendingUpdates = getPendingPluginUpdates(modal);
@@ -169,7 +169,6 @@ export const Check4UpdatesButton = (modal: QPSModal, el: HTMLSpanElement): void 
 						await searchUpdates(modal);
 					})
 			);
-			menu.addSeparator();
 			menu.addItem((item) =>
 				item
 					.setTitle('Cancel pending official plugin updates')

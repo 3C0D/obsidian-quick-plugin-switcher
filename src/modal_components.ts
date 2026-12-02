@@ -219,9 +219,7 @@ export const commButton = (modal: QPSModal, el: HTMLSpanElement): void => {
 		.setIcon('download-cloud')
 		.setCta()
 		.setClass('comm-button')
-		.setTooltip(
-			'community plugins: you can tag plugins with groups, install by group...'
-		)
+		.setTooltip('Browse community plugins')
 		.buttonEl.addEventListener('click', async (_evt: MouseEvent) => {
 			await plugin.exeAfterDelay(plugin.pluginsCommInfo.bind(plugin));
 			modal.close();
@@ -230,63 +228,57 @@ export const commButton = (modal: QPSModal, el: HTMLSpanElement): void => {
 		});
 };
 
-export const commOptionButton = (modal: CPModal, el: HTMLSpanElement): void => {
-	new ButtonComponent(el)
-		.setIcon('list-end')
-		.setCta()
-		.setTooltip(
-			'Install & enable plugins based on another Vault content or from a JSON list'
-		)
-		.buttonEl.addEventListener('click', (evt: MouseEvent) => {
-			const menu = new Menu();
-			menu.addItem((item) =>
-				item
-					.setTitle('Install plugins based on another Vault')
-					.setIcon('book-copy')
-					.onClick(async () => {
-						await installPluginFromOtherVault(modal);
-					})
-			);
-			menu.addItem((item) =>
-				item
-					.setTitle('Install & enable plugins based on another Vault')
-					.setIcon('book-copy')
-					.onClick(async () => {
-						await installPluginFromOtherVault(modal, true);
-					})
-			);
-			menu.addSeparator();
+/** Populates a Menu (or submenu) with Vault and JSON plugin list import/export actions. */
+export const populatePluginListMenu = (
+	modal: QPSModal | CPModal,
+	menu: Menu
+): void => {
+	menu.addItem((item) =>
+		item
+			.setTitle('Install plugins based on another Vault')
+			.setIcon('book-copy')
+			.onClick(async () => {
+				await installPluginFromOtherVault(modal);
+			})
+	);
+	menu.addItem((item) =>
+		item
+			.setTitle('Install & enable plugins based on another Vault')
+			.setIcon('book-copy')
+			.onClick(async () => {
+				await installPluginFromOtherVault(modal, true);
+			})
+	);
+	menu.addSeparator();
 
-			menu.addItem((item) =>
-				item
-					.setTitle('Save installed plugins list')
-					.setIcon('pen-square')
-					.onClick(async () => {
-						await getPluginsList(modal, true);
-					})
-			);
-			menu.addItem((item) =>
-				item
-					.setTitle('Install plugins from json list')
-					.setIcon('list')
-					.onClick(async () => {
-						await installFromList(modal);
-					})
-			);
-			menu.addItem((item) =>
-				item
-					.setTitle('Install & enable plugins from json list')
-					.setIcon('list')
-					.onClick(async () => {
-						await installFromList(modal, true);
-					})
-			);
-
-			menu.showAtMouseEvent(evt);
-		});
+	menu.addItem((item) =>
+		item
+			.setTitle('Save installed plugins to JSON list')
+			.setIcon('pen-square')
+			.onClick(async () => {
+				await getPluginsList(modal, true);
+			})
+	);
+	menu.addItem((item) =>
+		item
+			.setTitle('Install plugins from JSON list')
+			.setIcon('list')
+			.onClick(async () => {
+				await installFromList(modal);
+			})
+	);
+	menu.addItem((item) =>
+		item
+			.setTitle('Install & enable plugins from JSON list')
+			.setIcon('list')
+			.onClick(async () => {
+				await installFromList(modal, true);
+			})
+	);
 };
 
-export const powerButton = (modal: QPSModal, el: HTMLSpanElement): void => {
+/** Populates a Menu (or submenu) with Power actions: disable/re-enable all plugins or toggle plugins by group. */
+export const populatePowerMenu = (modal: QPSModal, menu: Menu): void => {
 	const { plugin } = modal;
 	const { settings } = plugin;
 	const { installed } = settings;
@@ -368,13 +360,7 @@ export const powerButton = (modal: QPSModal, el: HTMLSpanElement): void => {
 		);
 	};
 
-	new ButtonComponent(el)
-		.setIcon('power')
-		.setCta()
-		.setTooltip('toggle plugins: you can disable some plugins and enable them later')
-		.buttonEl.addEventListener('click', (evt: MouseEvent) => {
-			const menu = new Menu();
-			const shouldRestore = settings.wasEnabled.length > 0;
+	const shouldRestore = settings.wasEnabled.length > 0;
 			if (plugin.lengthEnabled === 1 && !shouldRestore) {
 				menu.addItem((item) => item.setTitle('No enabled plugins'));
 			} else {
@@ -526,8 +512,6 @@ export const powerButton = (modal: QPSModal, el: HTMLSpanElement): void => {
 					}
 				});
 			}
-			menu.showAtMouseEvent(evt);
-		});
 };
 
 /** Applies CSS classes to the plugin item row based on its state (platform, delayed, update, group...). */
@@ -662,7 +646,6 @@ export const searchDivButtons = (modal: QPSModal, contentEl: HTMLElement): void 
 		},
 		(el) => {
 			pluginActionsButton(modal, el);
-			powerButton(modal, el);
 			commButton(modal, el);
 			Check4UpdatesButton(modal, el);
 		}
@@ -674,17 +657,9 @@ export const pluginActionsButton = (modal: QPSModal, el: HTMLSpanElement): void 
 	new ButtonComponent(el)
 		.setButtonText('⋮')
 		.setClass('qps-actions-menu-button')
-		.setTooltip('Switch commands & GitHub install')
+		.setTooltip('Plugin tools')
 		.onClick((event: MouseEvent) => {
 			const menu = new Menu();
-			menu.addItem((item) =>
-				item
-					.setTitle('Manage Command Palette switch commands')
-					.setIcon('list')
-					.onClick(() =>
-						new PluginCommandsModal(modal.app, modal.plugin).open()
-					)
-			);
 			menu.addItem((item) =>
 				item
 					.setTitle('Install unofficial plugin from GitHub')
@@ -697,6 +672,25 @@ export const pluginActionsButton = (modal: QPSModal, el: HTMLSpanElement): void 
 						).open()
 					)
 			);
+			menu.addItem((item) => {
+				item.setTitle('Save & install plugins').setIcon('files');
+				const submenu = item.setSubmenu();
+				populatePluginListMenu(modal, submenu);
+			});
+			menu.addItem((item) => {
+				item.setTitle('Toggle plugins').setIcon('toggle-right');
+				const submenu = item.setSubmenu();
+				populatePowerMenu(modal, submenu);
+			});
+			menu.addSeparator();
+			menu.addItem((item) =>
+				item
+					.setTitle('Manage Command Palette switch commands')
+					.setIcon('list')
+					.onClick(() =>
+						new PluginCommandsModal(modal.app, modal.plugin).open()
+					)
+			);
 			menu.addItem((item) =>
 				item
 					.setTitle('Show startup time')
@@ -707,19 +701,6 @@ export const pluginActionsButton = (modal: QPSModal, el: HTMLSpanElement): void 
 			);
 			menu.showAtMouseEvent(event);
 		});
-};
-
-export const searchCommDivButton = (modal: CPModal, contentEl: HTMLElement): void => {
-	// toggle plugin options
-	contentEl.createEl(
-		'span',
-		{
-			cls: 'qps-toggle-plugins'
-		},
-		(el) => {
-			commOptionButton(modal, el);
-		}
-	);
 };
 
 /**
