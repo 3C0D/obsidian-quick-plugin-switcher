@@ -665,11 +665,11 @@ export const pluginActionsButton = (modal: QPSModal, el: HTMLSpanElement): void 
 	new ButtonComponent(el)
 		.setButtonText('⋮')
 		.setClass('qps-actions-menu-button')
-		.setTooltip('Power, switch commands & startup time')
+		.setTooltip('Toggle plugins, switch commands & startup time')
 		.onClick((event: MouseEvent) => {
 			const menu = new Menu();
 			menu.addItem((item) => {
-				item.setTitle('Power: toggle plugins').setIcon('power');
+				item.setTitle('Toggle plugins').setIcon('toggle-right');
 				const submenu = item.setSubmenu();
 				populatePowerMenu(modal, submenu);
 			});
