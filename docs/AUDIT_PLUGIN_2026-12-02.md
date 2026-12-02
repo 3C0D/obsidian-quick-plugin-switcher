@@ -2,8 +2,10 @@
 
 ## Suivi des corrections
 
+- **Étape 2 — A1 corrigé** : recherche du titre H1 exact et remplacement/suppression par positions dans sa seule section. Les fiches peuvent avoir des corps identiques. Une section vide est remplie sur place ; les noms contenant des caractères de regex sont traités littéralement. Les titres dans les blocs de code clôturés ne délimitent pas les sections. Dix scénarios supplémentaires passent dans `yarn test:notes` (21 au total). Le script d'audit ne conserve que huit scénarios non corrigés. **A2 reste inchangé, volontairement hors périmètre de cette étape après discussion avec l'utilisateur.**
+
 - **Étape 1 — A3 corrigé** : une annulation ne modifie plus le fichier ; une saisie contenant un H1 est refusée sans sauvegarde et reste dans l'éditeur. Les sous-titres H2/H3 sont acceptés. Onze scénarios de régression : `yarn test:notes`. Le scénario A3 a été retiré du script de confirmation des bugs, qui reproduit désormais onze scénarios non corrigés. Aucun essai graphique Obsidian effectué. La détection des titres reste volontairement conservative dans les blocs de code ; leur analyse relève du prochain travail sur le format des sections.
-- Le reste du rapport ci-dessous décrit l'état constaté au moment de l'audit initial ; A1 et A2 restent notamment à corriger.
+- Le reste du rapport ci-dessous décrit l'état constaté au moment de l'audit initial ; A2 reste notamment non corrigé ; A1 a été traité à l’étape 2.
 
 ## Conclusion
 

@@ -100,28 +100,7 @@ function noteHarness(initial: string): {
     }
   };
 }
-await proof('A1a: Git note overwrites GitHub section (prefix matching)', async () => {
-  const h = noteHarness('# GitHub\n\nOriginal\n\n# Other\n\nKeep\n');
-  await h.open('Git');
-  await h.save('Git note\n');
-  assert.ok(!h.read().includes('# GitHub'));
-});
-await proof('A1b: editing B replaces identical text in A', async () => {
-  const h = noteHarness('# A\n\nsame\n\n# B\n\nsame\n');
-  await h.open('B');
-  await h.save('changed\n');
-  assert.ok(h.read().startsWith('# A\n\nchanged\n'));
-  assert.ok(h.read().includes('# B\n\nsame\n'));
-});
-await proof(
-  'A1c: filling an empty middle section appends to the last plugin',
-  async () => {
-    const h = noteHarness('# A\n\n\n# B\n\nB note\n');
-    await h.open('A');
-    await h.save('A note\n');
-    assert.ok(h.read().endsWith('B note\nA note\n'));
-  }
-);
+// A1 section targeting is now covered by test-notes.ts.
 await proof('A2: saving a note discards a concurrent external edit', async () => {
   const h = noteHarness('# A\n\nold\n');
   await h.open('A');

@@ -122,3 +122,7 @@ Fin normale : `Validated <nombre> official community plugin IDs.`
 `yarn test:notes` : onze scénarios sur la classe réelle de l’éditeur et le callback de stockage, avec dépendances Obsidian simulées. Vérifie le refus sans écriture des H1 (y compris indentation, tabulation et CRLF), la correction du même brouillon, les H2/H3, les tags, la suppression volontaire par texte vide et l’annulation sans écriture.
 
 À vérifier dans Obsidian : saisir un H1 dans une note existante puis quitter le champ ; vérifier que le texte reste corrigeable et que le fichier n’a pas changé. Remplacer par un H2 puis sauvegarder. Les autres défauts de découpage des sections et de modifications concurrentes ne sont pas corrigés par cette étape.
+
+## Notes personnelles — étape 2
+
+`yarn test:notes` comprend aussi dix scénarios sur le stockage : titres préfixes (Git/GitHub), corps identiques, section vide intermédiaire, suppression ciblée, noms contenant des caractères regex, CRLF, absence de ligne vide après le titre, absence de saut final et exemples avec clôtures backticks/tildes. Le total est de 21 scénarios. Aucun changement de format ni migration ; les sauvegardes concurrentes restent hors périmètre.

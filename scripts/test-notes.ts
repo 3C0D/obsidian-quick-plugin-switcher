@@ -143,3 +143,59 @@ await callback!(null);
 assert.equal(content, '# A\n\nOriginal\n');
 assert.equal(writes, 0);
 console.log(`${passed + 1} note regression scenarios passed.`);
+
+const noop = async (): Promise<void> => {};
+async function saveSection(initial: string, name: string, body: string): Promise<string> {
+  content = initial;
+  await notes.handleNote(
+    {},
+    {
+      app: { vault },
+      onOpen: noop,
+      plugin: { settings: { commPluginsNotesFolder: '' }, saveSettings: noop }
+    },
+    { name }
+  );
+  await callback!(body);
+  return content;
+}
+assert.equal(
+  await saveSection('# GitHub\n\nOriginal\n', 'Git', 'New'),
+  '# GitHub\n\nOriginal\n\n# Git\n\nNew\n'
+);
+assert.equal(
+  await saveSection('# A\n\nsame\n\n# B\n\nsame\n', 'B', 'changed'),
+  '# A\n\nsame\n\n# B\n\nchanged\n'
+);
+assert.equal(
+  await saveSection('# A\n\n\n# B\n\nKeep\n', 'A', 'New'),
+  '# A\n\nNew\n\n# B\n\nKeep\n'
+);
+assert.equal(
+  await saveSection('# A\n\nsame\n\n# B\n\nsame\n', 'B', ''),
+  '# A\n\nsame\n\n'
+);
+assert.equal(
+  await saveSection('# A (test)+\n\nOld\n\n# B\n\nKeep\n', 'A (test)+', ''),
+  '# B\n\nKeep\n'
+);
+assert.equal(
+  await saveSection('# A\r\n\r\nOld\r\n\r\n# B\r\n\r\nKeep\r\n', 'A', 'New\nLine'),
+  '# A\r\n\r\nNew\r\nLine\r\n\r\n# B\r\n\r\nKeep\r\n'
+);
+assert.equal(
+  await saveSection('# A\nOld\n# B\nKeep\n', 'A', 'New'),
+  '# A\nNew\n\n# B\nKeep\n'
+);
+assert.equal(await saveSection('# A\n\nOld', 'A', 'New'), '# A\n\nNew\n');
+const fenced = '# A\n\nExample\n```md\n# B\n```\n\n# B\n\nReal\n';
+assert.equal(
+  await saveSection(fenced, 'B', 'Changed'),
+  fenced.replace('Real\n', 'Changed\n')
+);
+const tilde = '# A\n\n~~~md\n# B\n~~~\n\n# B\n\nReal\n';
+assert.equal(
+  await saveSection(tilde, 'B', 'Changed'),
+  tilde.replace('Real\n', 'Changed\n')
+);
+console.log('10 exact-section storage regression scenarios passed.');
