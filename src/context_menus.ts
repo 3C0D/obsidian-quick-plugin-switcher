@@ -71,7 +71,7 @@ const pluginFeatureSubmenu = async (
 	const id = pluginItem.id;
 	submenu.addItem((item) =>
 		item
-			.setTitle(withHint('Short info', 'ctrl/i'))
+			.setTitle(withHint('Short info', 'ctrl'))
 			.setIcon('text')
 			.onClick(() => {
 				new DescriptionModal(
@@ -84,7 +84,7 @@ const pluginFeatureSubmenu = async (
 
 	submenu.addItem((item) =>
 		item
-			.setTitle(withHint('Community page', 'c'))
+			.setTitle(withHint('Community page', 'i'))
 			.setIcon('globe')
 			.setDisabled(!Object.hasOwn(settings.commPlugins, id))
 			.onClick(() => openCommunityPage(id))
@@ -186,7 +186,7 @@ export function contextMenuCPM(
 
 		menu.addItem((item) =>
 			item
-				.setTitle(withHint('Community page', 'c'))
+				.setTitle(withHint('Community page', 'i'))
 				.setIcon('globe')
 			.onClick(() => openCommunityPage(id))
 	);
