@@ -1,5 +1,6 @@
 import type { QPSModal } from './main_modal.ts';
 import {
+	AddGitHubPluginModal,
 	PluginCommandsModal,
 	ReadMeModal,
 	confirm
@@ -661,6 +662,18 @@ export const pluginActionsButton = (modal: QPSModal, el: HTMLSpanElement): void 
 		.setTooltip('Toggle plugins, switch commands & startup time')
 		.onClick((event: MouseEvent) => {
 			const menu = new Menu();
+			menu.addItem((item) =>
+				item
+					.setTitle('Install unofficial plugin from GitHub')
+					.setIcon('github')
+					.onClick(() =>
+						new AddGitHubPluginModal(
+							modal.app,
+							modal.plugin,
+							() => reOpenModal(modal, false, false)
+						).open()
+					)
+			);
 			menu.addItem((item) => {
 				item.setTitle('Toggle plugins').setIcon('toggle-right');
 				const submenu = item.setSubmenu();
