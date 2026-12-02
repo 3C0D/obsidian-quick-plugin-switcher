@@ -424,6 +424,7 @@ export class AddGitHubPluginModal extends Modal {
 		}
 
 		// If the plugin is already installed, link its unofficial GitHub repository for updates.
+		let replacingInstalled = false;
 		const installedManifest = this.app.plugins.manifests[branchManifest.id];
 		if (installedManifest) {
 			if (
@@ -465,6 +466,7 @@ export class AddGitHubPluginModal extends Modal {
 					return;
 				}
 				// User confirmed replacement: fall through to download and install the new repository.
+				replacingInstalled = true;
 			} else {
 				this.plugin.settings.unofficialPluginRepos[branchManifest.id] = repository;
 				this.plugin.settings.unofficialPluginZipMode ??= {};
@@ -584,7 +586,7 @@ export class AddGitHubPluginModal extends Modal {
 				repository,
 				manifest,
 				'unofficial',
-				{ releaseTag, useReleaseZip, installer }
+				{ releaseTag, useReleaseZip, installer, allowReplace: replacingInstalled }
 			);
 			if (!installed) {
 				new Notice(`${manifest.name} is already installed.`, 3500);

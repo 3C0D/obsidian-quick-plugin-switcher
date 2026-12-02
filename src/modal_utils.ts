@@ -777,6 +777,7 @@ interface PluginInstallOptions {
 	releaseTag?: string;
 	useReleaseZip?: boolean;
 	installer?: () => Promise<void>;
+	allowReplace?: boolean;
 }
 
 /** Installs a plugin while persisting its repository and optional ZIP-install mode. */
@@ -795,7 +796,7 @@ export async function installPluginFromRepository(
 	}
 
 	return withPluginOperation(manifest.id, async () => {
-		if (context.app.plugins.manifests[manifest.id]) return false;
+		if (!options.allowReplace && context.app.plugins.manifests[manifest.id]) return false;
 		if (isDevelopmentPluginFolderOnDisk(context.app, manifest.id)) {
 			throw new Error(
 				`A local development folder already exists on disk for ${manifest.id}.`
