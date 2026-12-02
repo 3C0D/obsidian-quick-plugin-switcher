@@ -160,15 +160,7 @@ export class PluginCommandsModal extends Modal {
 		const installedPlugins = Object.values(this.plugin.settings.installed).sort(
 			(a, b) => a.name.localeCompare(b.name)
 		);
-		const selectedPluginIsInstalled = installedPlugins.some(
-			(pluginItem) => pluginItem.id === this.selectedPluginId
-		);
-		if (!selectedPluginIsInstalled) {
-			this.selectedPluginId =
-				installedPlugins.find((pluginItem) => !pluginItem.commandified)?.id ??
-					installedPlugins[0]?.id ??
-					'';
-		}
+		this.selectedPluginId = '';
 
 		contentEl.createEl('p', {
 			text: 'A switch command lets you enable or disable an installed plugin directly from Obsidian’s Command Palette.'
