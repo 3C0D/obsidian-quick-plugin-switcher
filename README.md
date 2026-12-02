@@ -68,7 +68,7 @@ QPS is built around two windows that share your current vault settings:
 
 - **Search plugins**: filters immediately by plugin name. Check **Author** to include author names in the search.
 - **Plugin tools (`⋮`)**: install an unofficial plugin from GitHub, save or install plugin lists, toggle plugins in bulk, manage Command Palette switch commands, or open Obsidian's **Startup time** breakdown.
-- **Toggle plugins** (inside `⋮`): disable all enabled plugins (except QPS itself) while remembering them for one-click restore, or enable/disable all plugins in a specific group.
+- **Toggle plugins** (inside `⋮`): disable all enabled plugins (except QPS itself) while remembering them for one-click restore, or disable enabled plugins in a specific group and restore them later.
 - **Community Plugins button** (cloud icon): switch to the Community Plugins catalog window.
 - **Updates button** (rocket icon): check, cancel, or apply official and unofficial plugin updates.
 
@@ -76,7 +76,7 @@ QPS is built around two windows that share your current vault settings:
 
 Clicking **`⋮`** (**Plugin tools**) in the top-right toolbar opens additional plugin management tools, including **Toggle plugins** and **Save & install plugins**:
 
-![More plugin actions menu](img/more_actions_menu.png)
+![Plugin tools menu with global and per-group toggle actions](img/new/more_actions_menu.png)
 
 #### Command Palette Switch Commands
 
