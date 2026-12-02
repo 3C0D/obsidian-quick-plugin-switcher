@@ -351,7 +351,7 @@ export class QPSModal extends Modal {
 				(hint) =>
 					setTooltip(
 						hint,
-						'Over a plugin name: short info.',
+						'Over a plugin name: quick info.',
 						{ placement: 'top' }
 					)
 			);

@@ -71,7 +71,7 @@ const pluginFeatureSubmenu = async (
 	const id = pluginItem.id;
 	submenu.addItem((item) =>
 		item
-			.setTitle(withHint('Short info', 'ctrl'))
+			.setTitle(withHint('Quick info', 'ctrl'))
 			.setIcon('text')
 			.onClick(() => {
 				new DescriptionModal(
