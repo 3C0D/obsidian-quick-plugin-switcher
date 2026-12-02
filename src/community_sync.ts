@@ -1,9 +1,13 @@
 import { Notice, Platform } from 'obsidian';
 import type { CPModal } from './community-plugins_modal.ts';
+import type { QPSModal } from './main_modal.ts';
 import { installAllPluginsInGroup } from './groups.ts';
 import { getInstalled, isDevelopmentFolder } from './modal_utils.ts';
 
-export async function installFromList(modal: CPModal, enable = false): Promise<void> {
+export async function installFromList(
+	modal: QPSModal | CPModal,
+	enable = false
+): Promise<void> {
 	const pluginList = await getPluginListFromFile();
 
 	if (pluginList) {
@@ -50,7 +54,10 @@ async function getPluginListFromFile(): Promise<string[] | null> {
 	return null;
 }
 
-export async function getPluginsList(modal: CPModal, _save = false): Promise<void> {
+export async function getPluginsList(
+	modal: QPSModal | CPModal,
+	_save = false
+): Promise<void> {
 	const installed = getInstalled(modal.app);
 
 	if (Platform.isDesktop) {
@@ -88,7 +95,7 @@ export async function getPluginsList(modal: CPModal, _save = false): Promise<voi
 }
 
 export async function installPluginFromOtherVault(
-	modal: CPModal,
+	modal: QPSModal | CPModal,
 	enable = false
 ): Promise<void> {
 	if (!Platform.isDesktop) {

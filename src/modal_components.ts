@@ -229,6 +229,55 @@ export const commButton = (modal: QPSModal, el: HTMLSpanElement): void => {
 		});
 };
 
+/** Populates a Menu (or submenu) with Vault and JSON plugin list import/export actions. */
+export const populatePluginListMenu = (
+	modal: QPSModal | CPModal,
+	menu: Menu
+): void => {
+	menu.addItem((item) =>
+		item
+			.setTitle('Install plugins based on another Vault')
+			.setIcon('book-copy')
+			.onClick(async () => {
+				await installPluginFromOtherVault(modal);
+			})
+	);
+	menu.addItem((item) =>
+		item
+			.setTitle('Install & enable plugins based on another Vault')
+			.setIcon('book-copy')
+			.onClick(async () => {
+				await installPluginFromOtherVault(modal, true);
+			})
+	);
+	menu.addSeparator();
+
+	menu.addItem((item) =>
+		item
+			.setTitle('Save installed plugins list (JSON)')
+			.setIcon('pen-square')
+			.onClick(async () => {
+				await getPluginsList(modal, true);
+			})
+	);
+	menu.addItem((item) =>
+		item
+			.setTitle('Install plugins from json list')
+			.setIcon('list')
+			.onClick(async () => {
+				await installFromList(modal);
+			})
+	);
+	menu.addItem((item) =>
+		item
+			.setTitle('Install & enable plugins from json list')
+			.setIcon('list')
+			.onClick(async () => {
+				await installFromList(modal, true);
+			})
+	);
+};
+
 export const commOptionButton = (modal: CPModal, el: HTMLSpanElement): void => {
 	new ButtonComponent(el)
 		.setIcon('list-end')
@@ -238,49 +287,7 @@ export const commOptionButton = (modal: CPModal, el: HTMLSpanElement): void => {
 		)
 		.buttonEl.addEventListener('click', (evt: MouseEvent) => {
 			const menu = new Menu();
-			menu.addItem((item) =>
-				item
-					.setTitle('Install plugins based on another Vault')
-					.setIcon('book-copy')
-					.onClick(async () => {
-						await installPluginFromOtherVault(modal);
-					})
-			);
-			menu.addItem((item) =>
-				item
-					.setTitle('Install & enable plugins based on another Vault')
-					.setIcon('book-copy')
-					.onClick(async () => {
-						await installPluginFromOtherVault(modal, true);
-					})
-			);
-			menu.addSeparator();
-
-			menu.addItem((item) =>
-				item
-					.setTitle('Save installed plugins list')
-					.setIcon('pen-square')
-					.onClick(async () => {
-						await getPluginsList(modal, true);
-					})
-			);
-			menu.addItem((item) =>
-				item
-					.setTitle('Install plugins from json list')
-					.setIcon('list')
-					.onClick(async () => {
-						await installFromList(modal);
-					})
-			);
-			menu.addItem((item) =>
-				item
-					.setTitle('Install & enable plugins from json list')
-					.setIcon('list')
-					.onClick(async () => {
-						await installFromList(modal, true);
-					})
-			);
-
+			populatePluginListMenu(modal, menu);
 			menu.showAtMouseEvent(evt);
 		});
 };
@@ -689,6 +696,11 @@ export const pluginActionsButton = (modal: QPSModal, el: HTMLSpanElement): void 
 						await openStartupBreakdown(modal.app);
 					})
 			);
+			menu.addItem((item) => {
+				item.setTitle('Plugin list').setIcon('files');
+				const submenu = item.setSubmenu();
+				populatePluginListMenu(modal, submenu);
+			});
 			menu.showAtMouseEvent(event);
 		});
 };

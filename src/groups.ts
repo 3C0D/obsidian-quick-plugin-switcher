@@ -358,7 +358,7 @@ export async function uninstallAllPluginsInGroup(
 }
 
 export async function installAllPluginsInGroup(
-	modal: CPModal,
+	modal: QPSModal | CPModal,
 	inGroup: string[],
 	enable = false
 ): Promise<void> {
