@@ -1181,10 +1181,6 @@ export function focusSearchInput(time: number): void {
 	}, time);
 }
 
-/** Known labels of the "Community plugins" row in the startup breakdown. */
-const COMMUNITY_PLUGINS_LABEL =
-	/community plugins|plugins? communautaires?|modules? compl[ée]mentaires?/i;
-
 /** Polls until the getter returns a truthy value or the timeout expires. */
 function waitForElement<T>(
 	getter: () => T | null | undefined,
@@ -1210,7 +1206,7 @@ function waitForElement<T>(
 
 /**
  * Opens Settings > General, clicks the startup time button, and optionally
- * expands the "Community plugins" row in the resulting breakdown modal.
+ * expands the last top-level collapsible row (Community plugins) in the breakdown modal.
  */
 export async function openStartupBreakdown(
 	app: App,
@@ -1240,27 +1236,22 @@ export async function openStartupBreakdown(
 
 	if (!expandCommunityPlugins) return;
 
-	// Rows that have their own label (excludes nested wrappers).
-	const getRows = (): HTMLElement[] =>
-		Array.from(doc.querySelectorAll<HTMLElement>('.tree-item')).filter((el) =>
-			el.querySelector(':scope > .tree-item-self .startup-label')
+	// Top-level collapsible rows only (nested rows like "Boot" are excluded).
+	const getTopRows = (): HTMLElement[] =>
+		Array.from(doc.querySelectorAll<HTMLElement>('.tree-item')).filter(
+			(el) =>
+				!el.parentElement?.closest('.tree-item') &&
+				el.querySelector(':scope > .tree-item-self.mod-collapsible')
 		);
 
+	// Community plugins is assumed to be the last collapsible top-level row (language-independent).
 	const row = await waitForElement<HTMLElement>(
-		() =>
-			getRows().find((el) =>
-				COMMUNITY_PLUGINS_LABEL.test(
-					el.querySelector('.startup-label')?.textContent ?? ''
-				)
-			) ?? null,
+		() => getTopRows().at(-1) ?? null,
 		3000
 	);
 
 	if (!row) {
-		console.warn(
-			'Community plugins row not found. Labels seen:',
-			getRows().map((el) => el.querySelector('.startup-label')?.textContent)
-		);
+		console.warn('No collapsible row found in the startup breakdown.');
 		return;
 	}
 
