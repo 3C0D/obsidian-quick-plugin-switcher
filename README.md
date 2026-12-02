@@ -76,7 +76,9 @@ QPS is built around two windows that share your current vault settings:
 
 Clicking **`⋮`** (**Plugin tools**) in the top-right toolbar opens additional plugin management tools, including **Toggle plugins** and **Save & install plugins**:
 
-![Plugin tools menu with global and per-group toggle actions](img/new/more_actions_menu.png)
+![Plugin tools menu](img/new/more_actions_menu.png)
+
+![Toggle plugins submenu with global and per-group actions](img/new/toggle_plugins_menu.png)
 
 #### Command Palette Switch Commands
 
@@ -254,7 +256,7 @@ Click the **cloud button** in the main window to open the Community Plugins brow
 
 Open **`⋮` → Save & install plugins** in the Installed Plugins window to migrate or replicate plugin setups across vaults (desktop for imports):
 
-![Community plugins import and export menu](img/comotherbutton.png)
+![Save and install plugins submenu for vault imports and JSON lists](img/new/save_install_menu.png)
 
 - **Install (or Install & enable) plugins based on another Vault**: scans `.obsidian/plugins` in another vault (skipping dev folders) and installs matching community plugins into the current vault.
 - **Save installed plugins to JSON list**: exports a JSON array of installed plugin IDs.
