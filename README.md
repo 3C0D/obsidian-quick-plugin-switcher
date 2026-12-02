@@ -86,7 +86,7 @@ Create dedicated Obsidian commands to enable or disable any installed plugin str
 
 ![Plugin switch commands modal](img/plugin_commands_modal.png)
 
-Select any installed plugin from the dropdown and click **`+`**, or use **`Add switch command to Command Palette`** in any plugin's right-click context menu. Added commands appear in the Command Palette as `Quick Plugin Switcher: ⇔ switch [plugin name]`:
+Search for an installed plugin by name or ID, select it, and click **`+`**, or use **`Add switch command to Command Palette`** in any plugin's right-click context menu. Added commands appear in the Command Palette as `Quick Plugin Switcher: ⇔ switch [plugin name]`:
 
 ![Switch command in Obsidian Command Palette](img/command_in_palette.png)
 
@@ -109,7 +109,7 @@ Opens Obsidian's built-in **Startup time** breakdown modal and automatically exp
 
 Click the **rocket icon** to manage updates separately for official community catalog plugins and unofficial/GitHub plugins:
 
-![Updates menu for official and unofficial plugins](img/updates_menu.png)
+![Updates menu for official and unofficial plugins](img/new/updates_menu.png)
 
 - **Search** checks for newer releases and marks plugins with pending updates (gold double border for official plugins, orange double border for unofficial plugins).
 - **Cancel pending** clears all pending update markers for that category (or right-click an individual marked plugin and choose **`Cancel pending update`** to exclude it from bulk apply).
@@ -127,7 +127,7 @@ Pending updates use distinct border colors depending on plugin provenance—a **
 
 Use the top-left dropdown to narrow the installed plugin list. Enable **Keep dropdowns last value** in QPS settings (on by default) to preserve your selected filter when reopening the window.
 
-![Installed plugins filter dropdown](img/filters.png)
+![Installed plugins filter dropdown](img/new/filters.png)
 
 Available filters:
 - **All**, **Enabled**, **Disabled**, **Enabled First**
@@ -196,13 +196,16 @@ Delay specific plugins after Obsidian starts—either per plugin or for an entir
 
 Right-click any plugin card on desktop (or tap its action button on mobile) to access per-plugin actions:
 
-![Installed plugin right-click context menu](img/contextmenu.png)
+![Installed plugin right-click context menu](img/new/contextmenu.png)
 
 - **Plugin features**: open quick info, official community page, GitHub repo, plugin settings, or Obsidian hotkeys.
+
+![Quick plugin info with version, author and description](img/new/quick_info.png)
+
 - **Plugin folder (`f`)**: reveal the plugin's folder in your OS file manager (desktop).
 - **Run on Desktop / Mobile / Both**: store a platform target in QPS settings without modifying the plugin's manifest. Useful when syncing a vault across desktop and mobile devices—at startup, QPS disables plugins that don't match the current device for the session and enables matching ones (immediately or after their delay).
 - **[Temporary Switch](#temporary-switch-session-only)**: an enabled plugin offers **Disable temporarily**, while a disabled plugin offers **Enable temporarily**. The command changes only the current runtime state, without modifying the saved startup state. While the override is active, **Clear temporary state** restores that saved state immediately; using the regular switch also exits temporary mode with a classic saved toggle.
-- **Set delay (dbl-click)**, **Update plugin**, **Cancel pending update** (when marked for update), **Set / Edit GitHub repository** (for unofficial plugins), **Add switch command to Command Palette**.
+- **Set / Edit delay (dbl-click)**, **Remove delay** (when configured), **Update plugin**, **Cancel pending update** (when marked for update), **Set / Edit GitHub repository** (for unofficial plugins), **Add switch command to Command Palette**.
 - **Add to group (`1`–`6`)** / **Remove from group (`0`)**.
 - **Uninstall plugin** (QPS protects itself from individual disable/uninstall actions).
 
@@ -212,11 +215,17 @@ Right-click any plugin card on desktop (or tap its action button on mobile) to a
 
 - Configure **1 to 6 groups** in settings (4 by default). Installed plugins and Community Plugins have separate group sets.
 - **Double-click a group name** to rename it.
+
+![Renaming a group inline](img/new/group_rename.png)
+
 - **Double-click a group's colored circle** to set a shared startup delay for all plugins in that group.
 - Hover a group and press **`h`** (or use its context menu) to **hide or show** its plugins.
+
+![Hidden group name and group tooltip](img/new/group_hidden.png)
+
 - **Right-click a group** to open batch group actions:
 
-![Installed plugins group context menu](img/groupcontext.png)
+![Installed plugins group context menu](img/new/groupcontext.png)
 
 ### Keyboard Shortcuts (Installed Plugins)
 
@@ -284,7 +293,7 @@ Right-click any group in the Community Plugins bar to run catalog batch operatio
 
 - **Built-in GitHub README viewer**: **double-click** a card or press **`Ctrl`/`Cmd`** while hovering to read the plugin's GitHub README right inside Obsidian. For plugins that are not installed, **Install & enable** comes first, followed by **Install**; enabling or disabling an installed plugin is done in the main window. The README also provides GitHub Repo, Uninstall, Settings, Hotkeys, and Notes actions:
 
-![Built-in GitHub README modal](img/readme.png)
+![Built-in GitHub README modal](img/new/readme.png)
 
 - **Translation**: select text on a card or inside the README modal and press **`t`** (or use the context menu) to translate it via the external `obsidian-translate` plugin (with a translator configured).
 
