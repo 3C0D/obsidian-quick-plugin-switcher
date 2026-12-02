@@ -45,7 +45,7 @@ QPS is built around two windows that share your current vault settings:
 
 ### Community Plugins Window
 
-> **Image to add — Community Plugins overview:** capture the current catalog window with its filters, search, group bar and cards visible. The old screenshot includes a Vault/JSON toolbar button that has since moved to the Installed Plugins window.
+![Community Plugins window overview](img/second_window.png)
 
 ### At a glance
 
@@ -64,23 +64,25 @@ QPS combines installed-plugin controls with a searchable Community Plugins catal
 
 ### Plugin Tools Menu: Installs, Batch Toggles and Utilities
 
-The **`⋮`** menu groups less-frequent actions into two submenus. It is the current home for batch power controls and Vault/JSON import-export (the old dedicated buttons shown in earlier screenshots are no longer part of the toolbar).
+The **`⋮`** menu groups less-frequent actions into two submenus. It is the current home for batch power controls and Vault/JSON import-export; the dedicated buttons shown in older screenshots are no longer on this toolbar.
 
-> **Image to add — Installed Plugins:** capture the current `⋮` menu. If the submenus do not fit legibly, add close-ups of **Save & install plugins** and **Toggle plugins** as separate images.
+![Installed Plugins tools menu](img/main_tools_menu.png)
 
 - **Install unofficial plugin from GitHub** opens the GitHub installer.
 - **Save & install plugins** contains the Vault and JSON workflows described below.
-- **Toggle plugins** can disable all plugins (except QPS), restore the previously enabled set, or disable/re-enable plugins by group. A **Skip re-enable** action is available while a restore is pending.
+- **Toggle plugins** can disable all plugins (except QPS), restore the previously enabled set, or disable/re-enable plugins by group. The available all-plugin action changes with state: **Disable all plugins** when no restore is pending; **Re-enable previously enabled plugins** and **Skip re-enable** while a restore is pending.
 - **Manage Command Palette switch commands** opens the command manager.
 - **Show startup time** opens Obsidian's startup breakdown; enable **Debug startup time** in **Settings → General → Advanced** first.
 
-> **Image to add — “Save & install plugins” submenu:** show the Vault import and JSON save/import choices.
->
-> **Image to add — “Toggle plugins” submenu:** show the all-plugin and group actions; include **Skip re-enable** if it is visible.
+![Toggle plugins menu while plugins are enabled](img/toggle_plugins_disable.png)
+
+![Toggle plugins menu while a restore is pending](img/toggle_plugins_restore.png)
 
 ### Save and Install Plugin Lists
 
 Use **`⋮` → Save & install plugins** in the Installed Plugins window to move a plugin setup between vaults or save a portable list. These operations match IDs against the Community Plugins catalog; they do not copy plugin folders directly.
+
+![Save & install plugins submenu](img/save_install_menu.png)
 
 - **From another vault:** choose **Install plugins based on another Vault** or **Install & enable plugins based on another Vault**, then select that vault. QPS skips development folders and installs catalog plugins it can match.
 - **JSON:** **Save installed plugins to JSON list** exports installed plugin IDs. Later, choose **Install plugins from JSON list** or **Install & enable plugins from JSON list** and select the exported file.
@@ -260,7 +262,9 @@ Click the **cloud button** in the main window to open the Community Plugins brow
 
 ### Community Groups
 
-Right-click any group in the Community Plugins bar to run catalog batch operations (install, install & enable, uninstall, or clear group):
+The Community Plugins window has its own groups, separate from the installed-plugin groups. Use the group bar to assign and filter catalog plugins; right-click a group for batch install, install & enable, uninstall, or clear-group actions.
+
+![Community Plugins group bar](img/community_groupbar.png)
 
 ![Community plugins group context menu](img/commgroupcontext.png)
 
