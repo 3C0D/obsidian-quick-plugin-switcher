@@ -1,7 +1,7 @@
 name: CI
 
 # Runs on every pull request and on pushes to master: type-check + bundle, lint, and the
-# four test suites. The release workflow (release.yml) only builds on tags.
+# regression test suites. The release workflow (release.yml) only builds on tags.
 on:
   pull_request:
   push:
@@ -52,3 +52,6 @@ jobs:
 
       - name: Test - community catalog
         run: yarn test:catalog
+
+      - name: Test - GitHub README rendering
+        run: yarn test:readme

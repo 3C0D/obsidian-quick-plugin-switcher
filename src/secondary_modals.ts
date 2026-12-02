@@ -1,3 +1,4 @@
+import { readmeFailureMessage } from './readme_loader.ts';
 import type { App } from 'obsidian';
 import {
 	ButtonComponent,
@@ -961,6 +962,9 @@ export async function confirmDevelopmentPluginUninstall(
  * Also provides installation, settings, hotkeys, notes, and uninstall actions.
  */
 export class ReadMeModal extends Modal {
+	private readmeGeneration = 0;
+	private readmeIsOpen = false;
+	private readmeRenderer?: Component;
 	comp: Component;
 	mousePosition: { x: number; y: number };
 	// custom scope to register shortcuts without conflicting with Obsidian's global ones
@@ -977,30 +981,32 @@ export class ReadMeModal extends Modal {
 		this.mousePosition = { x: 0, y: 0 };
 		// Component needed to properly manage the lifecycle of MarkdownRenderer
 		this.comp = new Component();
-		this.comp.load();
-		// Register once: onOpen can be called multiple times after install/enable/disable actions.
-		this.comp.registerDomEvent(this.modalEl, 'mousemove', (event) => {
-			this.mousePosition = { x: event.clientX, y: event.clientY };
-		});
-		this.comp.registerDomEvent(this.modalEl, 'contextmenu', (event) => {
-			event.preventDefault();
-			const selectedContent = getSelectedContent();
-			if (selectedContent) {
-				const menu = new Menu();
-				menu.addItem((item) =>
-					item.setTitle('Copy (Ctrl+C)').onClick(async () => {
-						await navigator.clipboard.writeText(selectedContent);
-					})
-				);
-				menu.addItem((item) =>
-					item.setTitle('translate (t)').onClick(async () => {
-						await translation(this.app, selectedContent);
-					})
-				);
+		this.comp.onload = () => {
+			// Register once: onOpen can be called multiple times after install/enable/disable actions.
+			this.comp.registerDomEvent(this.modalEl, 'mousemove', (event) => {
+				this.mousePosition = { x: event.clientX, y: event.clientY };
+			});
+			this.comp.registerDomEvent(this.modalEl, 'contextmenu', (event) => {
+				event.preventDefault();
+				const selectedContent = getSelectedContent();
+				if (selectedContent) {
+					const menu = new Menu();
+					menu.addItem((item) =>
+						item.setTitle('Copy (Ctrl+C)').onClick(async () => {
+							await navigator.clipboard.writeText(selectedContent);
+						})
+					);
+					menu.addItem((item) =>
+						item.setTitle('translate (t)').onClick(async () => {
+							await translation(this.app, selectedContent);
+						})
+					);
 
-				menu.showAtPosition(this.mousePosition);
-			}
-		});
+					menu.showAtPosition(this.mousePosition);
+				}
+			});
+		};
+		this.comp.load();
 		// Register once per modal instance to avoid duplicate handlers after onOpen refreshes.
 		this.scope.register([], 't', async () => {
 			const selectedContent = getSelectedContent();
@@ -1023,8 +1029,21 @@ export class ReadMeModal extends Modal {
 		this.scope.register([], 'escape', async () => this.close());
 	}
 
+	/** Refresh actions must not revive a README that the user has already closed. */
+	async refresh(): Promise<void> {
+		if (this.readmeIsOpen) await this.onOpen();
+	}
+
 	async onOpen(): Promise<void> {
 		const { contentEl, pluginItem } = this;
+		this.readmeIsOpen = true;
+		this.comp.load();
+		const generation = ++this.readmeGeneration;
+		const isCurrent = (): boolean => this.readmeIsOpen && generation === this.readmeGeneration;
+		if (this.readmeRenderer) {
+			this.comp.removeChild(this.readmeRenderer);
+			this.readmeRenderer = undefined;
+		}
 		contentEl.empty();
 		const id = pluginItem.id;
 
@@ -1059,7 +1078,7 @@ export class ReadMeModal extends Modal {
 						enable
 					);
 					if (!installed) return;
-					await this.onOpen();
+					await this.refresh();
 					// Refresh the modal buttons to reflect the new state.
 					await reOpenModal(this.modal);
 				});
@@ -1078,6 +1097,7 @@ export class ReadMeModal extends Modal {
 
 				// Show Hotkeys only if the plugin has registered commands.
 				const condition = await getHkeyCondition(this.modal, pluginItem);
+				if (!isCurrent()) return;
 				if (condition) {
 					new ButtonComponent(divButtons)
 						.setButtonText('Hotkeys')
@@ -1104,7 +1124,7 @@ export class ReadMeModal extends Modal {
 							{ allowDevelopment: true }
 						);
 						if (!uninstalled) return;
-						await this.onOpen();
+						await this.refresh();
 						new Notice(`${pluginItem.name} uninstalled`, 2500);
 						await reOpenModal(this.modal);
 					} catch (error: unknown) {
@@ -1145,17 +1165,51 @@ export class ReadMeModal extends Modal {
 
 		const div = contentEl.createDiv({ cls: 'qps-read-me' });
 
-		const content = await getReadMe(pluginItem);
-
-		if (!content) {
-			return;
+		div.setText('Loading README…');
+		try {
+			const result = await getReadMe(pluginItem, isCurrent);
+			if (!isCurrent() || result.kind === 'cancelled') return;
+			if (result.kind !== 'success') {
+				div.empty();
+				div.createEl('p', { text: readmeFailureMessage(result) });
+				new ButtonComponent(div).setButtonText('Retry').onClick(() => {
+					if (isCurrent()) void this.refresh();
+				});
+				return;
+			}
+			if (result.format === 'text') {
+				div.empty();
+				div.createEl('p', { text: 'This README format is shown as plain text.' });
+				div.createEl('pre').createEl('code', { text: result.content });
+				return;
+			}
+			const updatedContent = modifyGitHubLinks(result.content, pluginItem, result.path);
+			const renderer = this.comp.addChild(new Component());
+			this.readmeRenderer = renderer;
+			// Render off-DOM: an obsolete render cannot overwrite the current view.
+			const rendered = document.createElement('div');
+			await MarkdownRenderer.render(this.app, updatedContent, rendered, '/', renderer);
+			if (!isCurrent()) return;
+			div.empty();
+			div.appendChild(rendered);
+		} catch (error: unknown) {
+			if (!isCurrent()) return;
+			if (this.readmeRenderer) {
+				this.comp.removeChild(this.readmeRenderer);
+				this.readmeRenderer = undefined;
+			}
+			console.warn('Quick Plugin Switcher could not render the README:', error);
+			div.setText('Could not display the README. You can open the GitHub repository above.');
 		}
-		const updatedContent = modifyGitHubLinks(content, pluginItem);
-
-		await MarkdownRenderer.render(this.app, updatedContent, div, '/', this.comp);
 	}
 
 	onClose(): void {
+		this.readmeIsOpen = false;
+		++this.readmeGeneration;
+		if (this.readmeRenderer) {
+			this.comp.removeChild(this.readmeRenderer);
+			this.readmeRenderer = undefined;
+		}
 		const { contentEl } = this;
 		contentEl.empty();
 		// Release renderer-owned resources to avoid leaks between modal instances.

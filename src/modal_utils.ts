@@ -1,3 +1,4 @@
+import { prepareGitHubReadme } from './readme.ts';
 import type Plugin from './main.ts';
 import type { QPSModal } from './main_modal.ts';
 import type { App, PluginManifest } from 'obsidian';
@@ -1071,93 +1072,9 @@ export const showHotkeysFor = async function (
 	tab.searchComponent.inputEl.blur();
 };
 
-/**
- * Rewrites relative URLs in a README's markdown/HTML content to absolute GitHub URLs,
- * so that images and links render correctly when displayed outside of GitHub.
- */
-export function modifyGitHubLinks(content: string, pluginItem: PluginCommInfo): string {
-	const baseUrl = `https://githubusercontent.com/${pluginItem.repo}/raw/HEAD/`;
-
-	// absolute URLs need a space before closing quote to prevent Obsidian from swallowing the quote
-	content = content.replace(
-		/(?!href=\s*)(["'])(https?:\/\/[^"'\s]+)(["'])/g,
-		(_, openChar, url, closeChar): string => {
-			return `${openChar}${url} ${closeChar}`;
-		}
-	);
-
-	// relative URLs need to be resolved against the raw GitHub base URL
-	const normalizeUrl = (url: string): string => {
-		if (url.startsWith('http')) return url;
-		return url.startsWith('.')
-			? `https://github.com/${pluginItem.repo}/raw/HEAD${url.substring(1)}`
-			: `https://github.com/${pluginItem.repo}/raw/HEAD/${url}`;
-	};
-
-	const extractDimensions = (
-		match: string
-	): { width: number | null; height: number | null } => {
-		const getDimension = (type: string): number | null => {
-			const patterns = [
-				// style="width: 100px" or style="width: 100"
-				new RegExp(
-					`style=["'][^"']*${type}\\s*:\\s*(\\d+)(?:px|em|rem|%)?\\s*(!important)?["']`,
-					'i'
-				),
-				// width="100px", width='100' or width=100
-				new RegExp(
-					`${type}\\s*=\\s*["']?(\\d+)(?:px|em|rem|%)?["']?(?:\\s|>)`,
-					'i'
-				)
-			];
-
-			for (const pattern of patterns) {
-				// pattern.exec is RegExp.exec, not a shell command — false positive for OS injection
-				const newMatch = pattern.exec(match); // nosemgrep
-				if (newMatch && newMatch[1]) {
-					return parseInt(newMatch[1], 10);
-				}
-			}
-			return null;
-		};
-
-		return {
-			width: getDimension('width'),
-			height: getDimension('height')
-		};
-	};
-
-	// convert <img> tags to markdown syntax, preserving dimensions for Obsidian's image resizing
-	content = content.replace(
-		/<img[^>]*src=["']?(\.?\/?[^"'\s]+)["']?[^>]*>/gi,
-		(match, url) => {
-			const normalizedUrl = normalizeUrl(url.trim());
-			const { width, height } = extractDimensions(match);
-
-			const altMatch = match.match(/alt=["']([^"']*)["']/i);
-			const alt = altMatch ? altMatch[1] : 'Image';
-
-			if (width && height) return `![${alt}|${width}x${height}](${normalizedUrl})`;
-			if (width) return `![${alt}|${width}](${normalizedUrl})`;
-			if (height) return `![${alt}|${height}](${normalizedUrl})`;
-			return `![${alt}](${normalizedUrl})`;
-		}
-	);
-
-	// resolve relative markdown links (but not anchors # or absolute /)
-	content = content.replace(
-		/(!?)\[(.*?)\]\(((?!http)(?!#)(?!\/).*?)\)/g,
-		(_, isImage, text, link) => `${isImage}[${text}](${baseUrl}${link})`
-	);
-
-	// rewrite github.com blob URLs to raw.githubusercontent.com so images actually load
-	content = content.replace(
-		/https:\/\/github\.com\/([^/]+)\/([^/]+)\/blob\/([^/]+)\/(.+?)\.(png|jpe?g|gif|svg|webp)/gi,
-		(_, user, repo, branch, path, ext) =>
-			`https://raw.githubusercontent.com/${user}/${repo}/${branch}/${path}.${ext}`
-	);
-
-	return content;
+/** Resolve README resources while retaining HTML blocks for Obsidian's renderer. */
+export function modifyGitHubLinks(content: string, pluginItem: PluginCommInfo, readmePath = 'README.md'): string {
+	return prepareGitHubReadme(content, pluginItem.repo, readmePath);
 }
 
 /** Returns the element currently under the stored mouse position in the modal. */

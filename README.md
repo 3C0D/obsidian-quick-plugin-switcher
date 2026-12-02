@@ -39,11 +39,11 @@ QPS is built around two windows that share your current vault settings:
 
 ### Installed Plugins Window
 
-![Installed Plugins main window overview](img/main_window.png)
+![Installed Plugins main window overview](img/new/main_window.png)
 
 ### Community Plugins Window
 
-![Community Plugins window overview](img/second_window.png)
+![Community Plugins window overview](img/new/second_window.png)
 
 ### Highlights
 
@@ -64,19 +64,21 @@ QPS is built around two windows that share your current vault settings:
 
 ### Search Bar & Action Toolbar
 
-![Search bar and action toolbar](img/searchbar.png)
+![Search bar and action toolbar](img/new/searchbar.png)
 
 - **Search plugins**: filters immediately by plugin name. Check **Author** to include author names in the search.
-- **More actions (`⋮`)**: open the Command Palette switch manager, install an unofficial plugin from GitHub, or open Obsidian's **Startup time** breakdown.
-- **Power button**: disable all enabled plugins (except QPS itself) while remembering them for one-click restore, or enable/disable all plugins in a specific group.
+- **Plugin tools (`⋮`)**: install an unofficial plugin from GitHub, save or install plugin lists, toggle plugins in bulk, manage Command Palette switch commands, or open Obsidian's **Startup time** breakdown.
+- **Toggle plugins** (inside `⋮`): disable all enabled plugins (except QPS itself) while remembering them for one-click restore, or disable enabled plugins in a specific group and restore them later.
 - **Community Plugins button** (cloud icon): switch to the Community Plugins catalog window.
 - **Updates button** (rocket icon): check, cancel, or apply official and unofficial plugin updates.
 
 ### More Actions: Command Palette Switches & GitHub Install
 
-Clicking **`⋮`** in the top-right toolbar opens additional plugin management tools:
+Clicking **`⋮`** (**Plugin tools**) in the top-right toolbar opens additional plugin management tools, including **Toggle plugins** and **Save & install plugins**:
 
-![More plugin actions menu](img/more_actions_menu.png)
+![Plugin tools menu](img/new/more_actions_menu.png)
+
+![Toggle plugins submenu with global and per-group actions](img/new/toggle_plugins_menu.png)
 
 #### Command Palette Switch Commands
 
@@ -84,7 +86,7 @@ Create dedicated Obsidian commands to enable or disable any installed plugin str
 
 ![Plugin switch commands modal](img/plugin_commands_modal.png)
 
-Select any installed plugin from the dropdown and click **`+`**, or use **`Add switch command to Command Palette`** in any plugin's right-click context menu. Added commands appear in the Command Palette as `Quick Plugin Switcher: ⇔ switch [plugin name]`:
+Search for an installed plugin by name or ID, select it, and click **`+`**, or use **`Add switch command to Command Palette`** in any plugin's right-click context menu. Added commands appear in the Command Palette as `Quick Plugin Switcher: ⇔ switch [plugin name]`:
 
 ![Switch command in Obsidian Command Palette](img/command_in_palette.png)
 
@@ -107,7 +109,7 @@ Opens Obsidian's built-in **Startup time** breakdown modal and automatically exp
 
 Click the **rocket icon** to manage updates separately for official community catalog plugins and unofficial/GitHub plugins:
 
-![Updates menu for official and unofficial plugins](img/updates_menu.png)
+![Updates menu for official and unofficial plugins](img/new/updates_menu.png)
 
 - **Search** checks for newer releases and marks plugins with pending updates (gold double border for official plugins, orange double border for unofficial plugins).
 - **Cancel pending** clears all pending update markers for that category (or right-click an individual marked plugin and choose **`Cancel pending update`** to exclude it from bulk apply).
@@ -125,7 +127,7 @@ Pending updates use distinct border colors depending on plugin provenance—a **
 
 Use the top-left dropdown to narrow the installed plugin list. Enable **Keep dropdowns last value** in QPS settings (on by default) to preserve your selected filter when reopening the window.
 
-![Installed plugins filter dropdown](img/filters.png)
+![Installed plugins filter dropdown](img/new/filters.png)
 
 Available filters:
 - **All**, **Enabled**, **Disabled**, **Enabled First**
@@ -194,33 +196,42 @@ Delay specific plugins after Obsidian starts—either per plugin or for an entir
 
 Right-click any plugin card on desktop (or tap its action button on mobile) to access per-plugin actions:
 
-![Installed plugin right-click context menu](img/contextmenu.png)
+![Installed plugin right-click context menu](img/new/contextmenu.png)
 
 - **Plugin features**: open quick info, official community page, GitHub repo, plugin settings, or Obsidian hotkeys.
+
+![Quick plugin info with version, author and description](img/new/quick_info.png)
+
 - **Plugin folder (`f`)**: reveal the plugin's folder in your OS file manager (desktop).
 - **Run on Desktop / Mobile / Both**: store a platform target in QPS settings without modifying the plugin's manifest. Useful when syncing a vault across desktop and mobile devices—at startup, QPS disables plugins that don't match the current device for the session and enables matching ones (immediately or after their delay).
 - **[Temporary Switch](#temporary-switch-session-only)**: an enabled plugin offers **Disable temporarily**, while a disabled plugin offers **Enable temporarily**. The command changes only the current runtime state, without modifying the saved startup state. While the override is active, **Clear temporary state** restores that saved state immediately; using the regular switch also exits temporary mode with a classic saved toggle.
-- **Set delay (dbl-click)**, **Update plugin**, **Cancel pending update** (when marked for update), **Set / Edit GitHub repository** (for unofficial plugins), **Add switch command to Command Palette**.
+- **Set / Edit delay (dbl-click)**, **Remove delay** (when configured), **Update plugin**, **Cancel pending update** (when marked for update), **Set / Edit GitHub repository** (for unofficial plugins), **Add switch command to Command Palette**.
 - **Add to group (`1`–`6`)** / **Remove from group (`0`)**.
 - **Uninstall plugin** (QPS protects itself from individual disable/uninstall actions).
 
 ### Floating Groups Bar
 
-![Floating groups bar](img/groupbar.png)
+![Floating groups bar](img/new/groupbar.png)
 
 - Configure **1 to 6 groups** in settings (4 by default). Installed plugins and Community Plugins have separate group sets.
 - **Double-click a group name** to rename it.
+
+![Renaming a group inline](img/new/group_rename.png)
+
 - **Double-click a group's colored circle** to set a shared startup delay for all plugins in that group.
 - Hover a group and press **`h`** (or use its context menu) to **hide or show** its plugins.
+
+![Hidden group name and group tooltip](img/new/group_hidden.png)
+
 - **Right-click a group** to open batch group actions:
 
-![Installed plugins group context menu](img/groupcontext.png)
+![Installed plugins group context menu](img/new/groupcontext.png)
 
 ### Keyboard Shortcuts (Installed Plugins)
 
 Hover over a plugin card and press a key (you can toggle the on-screen helper bar in settings under **Show hotkeys line reminder**):
 
-![Installed plugins shortcuts bar](img/shortcuts.png)
+![Installed plugins shortcuts bar](img/new/shortcuts.png)
 
 | Key / Gesture | Action |
 | --- | --- |
@@ -244,31 +255,33 @@ Click the **cloud button** in the main window to open the Community Plugins brow
 
 ### Filters & Sorting
 
-![Community plugins filters and sort dropdowns](img/comfilters.jpg)
+![Community plugins filter dropdown, sort button, invert checkbox and search](img/new/comfilters.png)
 
 - **Filters**: `All`, `Enabled`, `Installed`, `Not Installed`, `By Group`, `Hidden`, and `With Note`.
-- **Sort**: downloads, alphabetical, recently updated, or catalog order—plus **`Inv`** to invert the sort direction.
+- **Sort**: click the sort button for downloads, alphabetical, recently updated, or recently released—plus **`Inv`** to invert the sort direction.
 - **Search**: matches plugin **name**, **author**, and **description** with highlighted matches.
 
 ### Vault & JSON Sync
 
-Click the **purple toolbar button** on the right (desktop) to migrate or replicate plugin setups across vaults:
+Open **`⋮` → Save & install plugins** in the Installed Plugins window to migrate or replicate plugin setups across vaults (desktop for imports):
 
-![Community plugins import and export menu](img/comotherbutton.png)
+![Save and install plugins submenu for vault imports and JSON lists](img/new/save_install_menu.png)
 
 - **Install (or Install & enable) plugins based on another Vault**: scans `.obsidian/plugins` in another vault (skipping dev folders) and installs matching community plugins into the current vault.
-- **Save installed plugins list**: exports a JSON array of installed plugin IDs.
+- **Save installed plugins to JSON list**: exports a JSON array of installed plugin IDs.
 - **Install (or Install & enable) plugins from a JSON list**: installs catalog plugins from an exported JSON ID list.
 
 ### Community Groups
 
-Right-click any group in the Community Plugins bar to run catalog batch operations (install, install & enable, uninstall, or clear group):
+Right-click any group in the Community Plugins bar to run catalog batch operations (install, install & enable, uninstall, or clear group memberships without uninstalling plugins):
 
-![Community plugins group context menu](img/commgroupcontext.png)
+![Community plugins group context menu](img/new/commgroupcontext.png)
 
 ### Plugin Cards, Notes & Built-in README
 
-![Community plugin cards with notes and enabled status](img/compluginitems.png)
+![Community plugin cards with notes and enabled status](img/new/compluginitems.png)
+
+- **Status indicators**: the purple **Installed** badge marks installed plugins; the green power icon marks enabled plugins.
 
 - **Personal plugin notes**: click the **note button** (or hover a card and press **`n`**) to write notes about any community plugin. Cards with an existing note display a highlighted green note icon:
 
@@ -280,7 +293,9 @@ Right-click any group in the Community Plugins bar to run catalog batch operatio
 
 - **Built-in GitHub README viewer**: **double-click** a card or press **`Ctrl`/`Cmd`** while hovering to read the plugin's GitHub README right inside Obsidian. For plugins that are not installed, **Install & enable** comes first, followed by **Install**; enabling or disabling an installed plugin is done in the main window. The README also provides GitHub Repo, Uninstall, Settings, Hotkeys, and Notes actions:
 
-![Built-in GitHub README modal](img/readme.png)
+![Built-in GitHub README modal](img/new/readme.png)
+
+  Loading failures show an explanation and a **Retry** button. QPS also discovers alternate README names and locations via GitHub when needed; non-Markdown formats are shown as plain text.
 
 - **Translation**: select text on a card or inside the README modal and press **`t`** (or use the context menu) to translate it via the external `obsidian-translate` plugin (with a translator configured).
 
@@ -288,7 +303,7 @@ Right-click any group in the Community Plugins bar to run catalog batch operatio
 
 Hover over a community plugin card and press:
 
-![Community plugins shortcuts bar](img/comshortcuts.png)
+![Community plugins shortcuts bar](img/new/comshortcuts.png)
 
 | Key / Gesture | Action |
 | --- | --- |
@@ -344,37 +359,23 @@ QPS runs on both **Desktop** and **Mobile** (`isDesktopOnly: false`):
 
 ## Development
 
-### Optional (SASS)
-If you add a `styles.scss` file to the `src` folder, it will automatically be converted to CSS when you run commands such as `npm run dev`.
-
 ### Environment Setup
 
-- **Development in the plugins folder of your vault:**
-  - Set the `REAL` variable to `-1` in the `.env` file. This indicates that you are developing your plugin directly in the plugins folder of your vault.
-
-- **Development outside the vault:**
-  - If your plugin's source code is outside the vault, set the `REAL` variable to `0` in the `.env` file. In this case, the necessary files, including `main.js`, will be automatically copied to the vault during development. During the build process, the JS and CSS files will be generated in the folder containing your source code. You can then push to GitHub and create a release directly from this folder using the commands listed below.
+- Run **`yarn install`** to install dependencies.
+- For development outside a vault, copy **`.env.example`** to **`.env`** and set **`TEST_VAULT`** to your development vault path.
+- If the repository is already inside the vault's plugins folder, builds stay in that folder.
 
 ### Managing Vaults (IMPORTANT)
 
-- Two vault paths are defined in the `.env` file:
-  1. One for your **development vault** to protect your main vault.
-  2. One for your **main vault**, where you can perform a real installation.
-
-- Depending on the command executed, the `REAL` variable will take a different value and adapt to the corresponding path.
+- Use a separate **development vault** to test QPS safely.
+- **`TEST_VAULT`** is used by `yarn dev`; **`REAL_VAULT`** is used by `yarn real`.
+- Keep local vault paths and API keys in `.env`, which is excluded from Git.
 
 ### Available Commands
 
-- **`npm run dev` and `npm start`**: Used for development in your development vault. `npm start` opens Visual Studio Code, runs `npm install`, and then `npm run dev`, allowing for a quick start from the folder containing the source code.
+- **`yarn dev`**: watch the source and rebuild QPS in the development vault's plugins folder.
+- **`yarn build`**: type-check and build the plugin in the repository folder.
+- **`yarn real`**: build and install QPS in the main vault configured with `REAL_VAULT`.
+- **`yarn lint`**: check TypeScript code with ESLint.
 
-- **`npm run build`**: Builds the project in the folder containing the source code.
-
-- **`npm run real`**: Equivalent to a traditional installation of the plugin in your main vault. Note: `main.js` is generated via a build.
-
-- **`npm run bacp`**: After development and before creating a release. `b` stands for build, and `acp` stands for add, commit, push. You will be prompted for the commit message.
-
-- **`npm run acp`**: Performs add, commit, push without going through the build step.
-
-- **`npm run version`**: Asks for the type of version update, modifies the relevant files, and then performs an add, commit, push. It makes sense to run this after `bacp`.
-
-- **`npm run release`**: Asks for the release title and creates the release. This command works with the configurations in the `.github` folder. The title can be multiline by using `\n`.
+See [Testing](docs/TESTS.md) for automated checks and manual verification in Obsidian.
