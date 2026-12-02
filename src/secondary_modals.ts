@@ -496,9 +496,13 @@ export class AddGitHubPluginModal extends Modal {
 				other.name.trim().toLowerCase() === incomingName
 		);
 		if (nameCollision) {
+			const otherAuthor = nameCollision.author || 'unknown';
+			console.warn(
+				`Quick Plugin Switcher: existing plugin with same name "${nameCollision.name}" (id: "${nameCollision.id}", author: "${otherAuthor}"). Change the unofficial plugin's name in manifest.json.`
+			);
 			new Notice(
-				`Cannot install "${branchManifest.name}": another installed plugin ("${nameCollision.id}" by "${nameCollision.author || 'unknown'}") already uses this name. Change the unofficial plugin's name in manifest.json.`,
-				6000
+				`Name already used by another plugin (${otherAuthor}). Change the plugin name in manifest.json (see console).`,
+				5000
 			);
 			return;
 		}
