@@ -219,9 +219,7 @@ export const commButton = (modal: QPSModal, el: HTMLSpanElement): void => {
 		.setIcon('download-cloud')
 		.setCta()
 		.setClass('comm-button')
-		.setTooltip(
-			'community plugins: you can tag plugins with groups, install by group...'
-		)
+		.setTooltip('Browse community plugins')
 		.buttonEl.addEventListener('click', async (_evt: MouseEvent) => {
 			await plugin.exeAfterDelay(plugin.pluginsCommInfo.bind(plugin));
 			modal.close();
@@ -659,7 +657,7 @@ export const pluginActionsButton = (modal: QPSModal, el: HTMLSpanElement): void 
 	new ButtonComponent(el)
 		.setButtonText('⋮')
 		.setClass('qps-actions-menu-button')
-		.setTooltip('Toggle plugins, switch commands & startup time')
+		.setTooltip('Plugin tools')
 		.onClick((event: MouseEvent) => {
 			const menu = new Menu();
 			menu.addItem((item) => {
