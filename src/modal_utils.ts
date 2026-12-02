@@ -347,11 +347,12 @@ export function isPluginManifest(value: unknown): value is PluginManifest {
 		isValidPluginId(manifest.id) &&
 		typeof manifest.name === 'string' &&
 		manifest.name.trim().length > 0 &&
-		typeof manifest.author === 'string' &&
 		typeof manifest.version === 'string' &&
 		manifest.version.trim().length > 0 &&
-		typeof manifest.minAppVersion === 'string' &&
-		typeof manifest.description === 'string'
+		(manifest.author === undefined || typeof manifest.author === 'string') &&
+		(manifest.minAppVersion === undefined ||
+			typeof manifest.minAppVersion === 'string') &&
+		(manifest.description === undefined || typeof manifest.description === 'string')
 	);
 }
 
