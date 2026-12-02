@@ -1,4 +1,4 @@
-import type { App } from 'obsidian';
+import type { App, DropdownComponent } from 'obsidian';
 import {
 	ButtonComponent,
 	Component,
@@ -208,6 +208,49 @@ export class PluginCommandsModal extends Modal {
 							: 'Add this plugin’s switch command to Obsidian’s Command Palette.'
 			);
 		};
+		let searchQuery = '';
+		let dropdownComponent: DropdownComponent | undefined;
+
+		const normalize = (value: string): string =>
+			value
+				.normalize('NFD')
+				.replace(/[\u0300-\u036f]/g, '')
+				.toLowerCase();
+
+		// Rebuilds the dropdown options from the current search query.
+		const refreshDropdown = (): void => {
+			if (!dropdownComponent) return;
+			const query = normalize(searchQuery.trim());
+			const filtered = query
+				? installedPlugins.filter((pluginItem) =>
+						normalize(`${pluginItem.name} ${pluginItem.id}`).includes(query)
+					)
+				: installedPlugins;
+
+			dropdownComponent.selectEl.empty();
+			if (filtered.length) {
+				dropdownComponent.addOptions(
+					Object.fromEntries(
+						filtered.map((pluginItem) => [
+							pluginItem.id,
+							`${pluginItem.name} (${pluginItem.id})`
+						])
+					)
+				);
+				if (!filtered.some((pluginItem) => pluginItem.id === this.selectedPluginId)) {
+					this.selectedPluginId = (
+						filtered.find((pluginItem) => !pluginItem.commandified) ?? filtered[0]
+					).id;
+				}
+				dropdownComponent.setValue(this.selectedPluginId).setDisabled(false);
+			} else {
+				dropdownComponent.addOption('', 'No matching plugin');
+				this.selectedPluginId = '';
+				dropdownComponent.setValue('').setDisabled(true);
+			}
+			updateAddButton();
+		};
+
 		const addSetting = new Setting(contentEl)
 			.setName('Add a switch command')
 			.setDesc('The command appears in the palette as “Quick Plugin Switcher: ⇔ switch [plugin name]”.');
@@ -233,6 +276,7 @@ export class PluginCommandsModal extends Modal {
 				});
 		});
 		addSetting.addDropdown((dropdown) => {
+			dropdownComponent = dropdown;
 			if (installedPlugins.length) {
 				dropdown.addOptions(
 					Object.fromEntries(
@@ -252,6 +296,19 @@ export class PluginCommandsModal extends Modal {
 					this.selectedPluginId = pluginId;
 					updateAddButton();
 				});
+		});
+		new Setting(contentEl).setName('Search').addSearch((search) => {
+			search.setPlaceholder('Filter by plugin name or id').onChange((value) => {
+				searchQuery = value;
+				refreshDropdown();
+			});
+			// Enter adds the currently selected plugin's switch command.
+			search.inputEl.addEventListener('keydown', (event: KeyboardEvent) => {
+				if (event.key === 'Enter' && canAddSelectedPlugin()) {
+					event.preventDefault();
+					addButton?.buttonEl.click();
+				}
+			});
 		});
 		updateAddButton();
 
