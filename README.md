@@ -39,7 +39,7 @@ QPS is built around two windows that share your current vault settings:
 
 ### Installed Plugins Window
 
-![Installed Plugins main window overview](img/main_window.png)
+![Installed Plugins main window overview](img/new/main_window.png)
 
 ### Community Plugins Window
 
@@ -64,17 +64,17 @@ QPS is built around two windows that share your current vault settings:
 
 ### Search Bar & Action Toolbar
 
-![Search bar and action toolbar](img/searchbar.png)
+![Search bar and action toolbar](img/new/searchbar.png)
 
 - **Search plugins**: filters immediately by plugin name. Check **Author** to include author names in the search.
-- **More actions (`⋮`)**: open the Command Palette switch manager, install an unofficial plugin from GitHub, or open Obsidian's **Startup time** breakdown.
-- **Power button**: disable all enabled plugins (except QPS itself) while remembering them for one-click restore, or enable/disable all plugins in a specific group.
+- **Plugin tools (`⋮`)**: install an unofficial plugin from GitHub, save or install plugin lists, toggle plugins in bulk, manage Command Palette switch commands, or open Obsidian's **Startup time** breakdown.
+- **Toggle plugins** (inside `⋮`): disable all enabled plugins (except QPS itself) while remembering them for one-click restore, or enable/disable all plugins in a specific group.
 - **Community Plugins button** (cloud icon): switch to the Community Plugins catalog window.
 - **Updates button** (rocket icon): check, cancel, or apply official and unofficial plugin updates.
 
 ### More Actions: Command Palette Switches & GitHub Install
 
-Clicking **`⋮`** in the top-right toolbar opens additional plugin management tools:
+Clicking **`⋮`** (**Plugin tools**) in the top-right toolbar opens additional plugin management tools, including **Toggle plugins** and **Save & install plugins**:
 
 ![More plugin actions menu](img/more_actions_menu.png)
 
@@ -206,7 +206,7 @@ Right-click any plugin card on desktop (or tap its action button on mobile) to a
 
 ### Floating Groups Bar
 
-![Floating groups bar](img/groupbar.png)
+![Floating groups bar](img/new/groupbar.png)
 
 - Configure **1 to 6 groups** in settings (4 by default). Installed plugins and Community Plugins have separate group sets.
 - **Double-click a group name** to rename it.
@@ -220,7 +220,7 @@ Right-click any plugin card on desktop (or tap its action button on mobile) to a
 
 Hover over a plugin card and press a key (you can toggle the on-screen helper bar in settings under **Show hotkeys line reminder**):
 
-![Installed plugins shortcuts bar](img/shortcuts.png)
+![Installed plugins shortcuts bar](img/new/shortcuts.png)
 
 | Key / Gesture | Action |
 | --- | --- |
@@ -252,12 +252,12 @@ Click the **cloud button** in the main window to open the Community Plugins brow
 
 ### Vault & JSON Sync
 
-Click the **purple toolbar button** on the right (desktop) to migrate or replicate plugin setups across vaults:
+Open **`⋮` → Save & install plugins** in the Installed Plugins window to migrate or replicate plugin setups across vaults (desktop for imports):
 
 ![Community plugins import and export menu](img/comotherbutton.png)
 
 - **Install (or Install & enable) plugins based on another Vault**: scans `.obsidian/plugins` in another vault (skipping dev folders) and installs matching community plugins into the current vault.
-- **Save installed plugins list**: exports a JSON array of installed plugin IDs.
+- **Save installed plugins to JSON list**: exports a JSON array of installed plugin IDs.
 - **Install (or Install & enable) plugins from a JSON list**: installs catalog plugins from an exported JSON ID list.
 
 ### Community Groups
