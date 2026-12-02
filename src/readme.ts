@@ -2,9 +2,15 @@
  * HTML must stay HTML: Markdown images inside <p>/<a> blocks render as literal text.
  * Obsidian's MarkdownRenderer remains responsible for sanitizing the resulting content.
  */
-export function prepareGitHubReadme(content: string, repo: string): string {
-  const rawBase = `https://raw.githubusercontent.com/${repo}/HEAD/`;
-  const pageBase = `https://github.com/${repo}/blob/HEAD/`;
+export function prepareGitHubReadme(
+  content: string,
+  repo: string,
+  readmePath = 'README.md'
+): string {
+  const directory = readmePath.split('/').slice(0, -1).map(encodeURIComponent).join('/');
+  const suffix = directory ? `${directory}/` : '';
+  const rawBase = `https://raw.githubusercontent.com/${repo}/HEAD/${suffix}`;
+  const pageBase = `https://github.com/${repo}/blob/HEAD/${suffix}`;
 
   const resolveUrl = (value: string, image: boolean): string => {
     // Leave anchors, protocol-relative URLs and all explicit schemes alone.

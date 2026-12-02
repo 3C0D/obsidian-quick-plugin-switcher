@@ -1073,8 +1073,8 @@ export const showHotkeysFor = async function (
 };
 
 /** Resolve README resources while retaining HTML blocks for Obsidian's renderer. */
-export function modifyGitHubLinks(content: string, pluginItem: PluginCommInfo): string {
-	return prepareGitHubReadme(content, pluginItem.repo);
+export function modifyGitHubLinks(content: string, pluginItem: PluginCommInfo, readmePath = 'README.md'): string {
+	return prepareGitHubReadme(content, pluginItem.repo, readmePath);
 }
 
 /** Returns the element currently under the stored mouse position in the modal. */

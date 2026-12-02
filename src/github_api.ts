@@ -1,3 +1,4 @@
+import { loadGitHubReadme, type ReadmeResult } from './readme_loader.ts';
 import { type App, type PluginManifest, requestUrl } from 'obsidian';
 import type { CPModal } from './community-plugins_modal.ts';
 import type { QPSModal } from './main_modal.ts';
@@ -232,30 +233,16 @@ export function formatPluginReleaseFailure(
 	}
 }
 
-/**
- * Tries README.md, readme.md, README.org then readme.org from raw.githubusercontent.com — the same host as the
- * update checks, which has no GitHub API hourly quota (60 requests/hour without a token).
- * Returns the markdown text or null.
- */
-export async function getReadMe(item: PluginCommInfo): Promise<string | null> {
-	const repo = item.repo;
-	// raw.githubusercontent.com is case-sensitive, hence the lowercase fallbacks.
-	const readmeFormats = ['README.md', 'readme.md', 'README.org', 'readme.org'];
-
-	for (const format of readmeFormats) {
-		const result = await requestGitHubResponse(
-			`https://raw.githubusercontent.com/${repo}/HEAD/${format}`
-		);
-		if (result.kind === 'response') {
-			const { status, text } = result.response;
-			if (status === 200 && text.trim().length > 0) {
-				return text;
-			}
-		}
-	}
-
-	console.warn(`No README found for ${repo}`);
-	return null;
+/** Load a README with explicit failure states and bounded GitHub discovery. */
+export async function getReadMe(
+	item: PluginCommInfo,
+	isCurrent?: () => boolean
+): Promise<ReadmeResult> {
+	return loadGitHubReadme(item.repo, async (url) => {
+		const result = await requestGitHubResponse(url);
+		if (result.kind === 'network-error') throw result.error;
+		return { status: result.response.status, text: result.response.text };
+	}, isCurrent);
 }
 
 function getPluginRepositoryForModal(

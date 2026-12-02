@@ -90,8 +90,12 @@ La préparation des liens et images des README GitHub avant leur rendu dans Obsi
 - Les images HTML de Copilot restent dans leurs blocs HTML, avec leurs dimensions et liens : elles ne sont plus converties en Markdown brut.
 - Les liens vers les documents restent navigables sur GitHub ; les ancres, URL externes, exemples de code et commentaires sont préservés.
 - Les images liées, références Markdown, titres et URL contenant des parenthèses sont couverts.
+- Le chargeur distingue absence de README, erreur réseau et erreur HTTP. Le cas habituel ne dépend pas du quota de l'API GitHub ; la découverte de noms et emplacements alternatifs conserve des essais directs de secours.
+- Les chemins découverts sont validés et les liens relatifs tiennent compte du dossier du README.
+- Les formats Org et les autres formats non Markdown sont identifiés pour un affichage en texte brut.
+- Une fermeture ou un nouveau chargement invalide les réponses de chargement précédentes et arrête les essais suivants.
 
-Fin normale : `14 README regression tests passed.`
+Fin normale : `30 README regression tests passed.`
 
 #### Vérification manuelle dans Obsidian
 
@@ -101,6 +105,11 @@ Ces tests contrôlent le contenu transmis au moteur de rendu, pas l'affichage r�
 2. Vérifier que la bannière de Copilot apparaît comme une image cliquable, sans syntaxe `![...]` visible.
 3. Vérifier les liens, les proportions des images et l'absence de débordement sur une fenêtre étroite.
 4. Vérifier que les actions Installer, Notes, Options et Hotkeys restent disponibles selon l'état du plugin.
+5. Couper le réseau : vérifier le message d'erreur et le bouton **Retry**, puis rétablir le réseau et réessayer.
+6. Fermer la fenêtre pendant le chargement, puis ouvrir un autre README ; vérifier qu'aucun contenu ancien ne réapparaît. Répéter pendant une modification de note ou une installation.
+7. Vérifier un README découvert dans un sous-dossier et un README `.org` : le premier doit conserver ses images relatives, le second doit apparaître comme du texte brut, pas du faux Markdown.
+
+Les tests simulent les requêtes et leur invalidation ; le cycle de vie du moteur de rendu, les messages et les boutons dans le DOM réel restent à vérifier dans Obsidian.
 
 ### `check-community-plugin-ids.ts` — `yarn check:plugin-ids`
 

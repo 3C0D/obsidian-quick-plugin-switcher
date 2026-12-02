@@ -295,6 +295,8 @@ Right-click any group in the Community Plugins bar to run catalog batch operatio
 
 ![Built-in GitHub README modal](img/new/readme.png)
 
+  Loading failures show an explanation and a **Retry** button. QPS also discovers alternate README names and locations via GitHub when needed; non-Markdown formats are shown as plain text.
+
 - **Translation**: select text on a card or inside the README modal and press **`t`** (or use the context menu) to translate it via the external `obsidian-translate` plugin (with a translator configured).
 
 ### Keyboard Shortcuts (Community Plugins)

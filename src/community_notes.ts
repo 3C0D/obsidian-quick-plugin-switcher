@@ -168,7 +168,7 @@ async function updatePluginSettings(
 /** Refreshes both the ReadMeModal (if open) and the CPModal after a note change. */
 function reopenModals(modal: CPModal, _this?: ReadMeModal): void {
 	if (_this) {
-		_this.onOpen();
+		void _this.refresh();
 	}
 	modal.searchInit = false;
 	modal.onOpen();
