@@ -1,1 +1,1 @@
-new feature: Temporary Plugin Switching & Quick Controls
+new features
