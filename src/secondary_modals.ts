@@ -447,25 +447,45 @@ export class AddGitHubPluginModal extends Modal {
 				new Notice(`${branchManifest.name} is already installed.`, 3500);
 				return;
 			}
-			this.plugin.settings.unofficialPluginRepos[branchManifest.id] = repository;
-			this.plugin.settings.unofficialPluginZipMode ??= {};
-			if (useReleaseZip) {
-				this.plugin.settings.unofficialPluginZipMode[branchManifest.id] = true;
+			const installedAuthor = (installedManifest.author ?? '').trim().toLowerCase();
+			const incomingAuthor = (branchManifest.author ?? '').trim().toLowerCase();
+			if (installedAuthor !== incomingAuthor) {
+				const replace = await confirm(
+					this.app,
+					`A plugin with ID "${branchManifest.id}" is already installed (by "${installedManifest.author || 'unknown'}"), whereas ${repository} is by "${branchManifest.author || 'unknown'}". Replace the installed plugin?`,
+					420,
+					undefined,
+					{ destructive: true }
+				);
+				if (!replace) {
+					new Notice(
+						`Installation cancelled. Change the plugin ID in manifest.json since "${branchManifest.id}" is already used by another author.`,
+						5500
+					);
+					return;
+				}
+				// User confirmed replacement: fall through to download and install the new repository.
 			} else {
-				delete this.plugin.settings.unofficialPluginZipMode[branchManifest.id];
+				this.plugin.settings.unofficialPluginRepos[branchManifest.id] = repository;
+				this.plugin.settings.unofficialPluginZipMode ??= {};
+				if (useReleaseZip) {
+					this.plugin.settings.unofficialPluginZipMode[branchManifest.id] = true;
+				} else {
+					delete this.plugin.settings.unofficialPluginZipMode[branchManifest.id];
+				}
+				await this.plugin.saveSettings();
+				this.close();
+				try {
+					await this.onInstalled?.();
+				} catch (error: unknown) {
+					console.error('Failed to refresh the installed-plugins window:', error);
+				}
+				new Notice(
+					`${branchManifest.name} is already installed. Linked GitHub repository ${repository} for updates.`,
+					4500
+				);
+				return;
 			}
-			await this.plugin.saveSettings();
-			this.close();
-			try {
-				await this.onInstalled?.();
-			} catch (error: unknown) {
-				console.error('Failed to refresh the installed-plugins window:', error);
-			}
-			new Notice(
-				`${branchManifest.name} is already installed. Linked GitHub repository ${repository} for updates.`,
-				4500
-			);
-			return;
 		}
 
 		if (isDevelopmentPluginFolderOnDisk(this.app, branchManifest.id)) {
