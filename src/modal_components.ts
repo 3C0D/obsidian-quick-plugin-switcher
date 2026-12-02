@@ -688,6 +688,7 @@ export const pluginActionsButton = (modal: QPSModal, el: HTMLSpanElement): void 
 						new PluginCommandsModal(modal.app, modal.plugin).open()
 					)
 			);
+			menu.addSeparator();
 			menu.addItem((item) =>
 				item
 					.setTitle('Show startup time')
