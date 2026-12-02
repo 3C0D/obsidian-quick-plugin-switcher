@@ -9,13 +9,13 @@ import {
 } from 'obsidian';
 import { removeItem } from './utils.ts';
 import type QuickPluginSwitcher from './main.ts';
+import { handleContextMenu } from './context_menus.ts';
 import {
 	itemToggleClass,
 	itemTextComponent,
 	openCommunityPage,
 	openGitHubRepo,
 	searchDivButtons,
-	handleContextMenu,
 	addSearch,
 	handleDblClick,
 	findMatchingItem,
@@ -185,9 +185,9 @@ export class QPSModal extends Modal {
 				byGroup: `By Group`,
 				hidden: `Hidden(${getHidden(this, Object.keys(settings.installed)).length})`
 			})
-			.setValue(settings.filters as string)
+			.setValue(settings.filters)
 			.onChange(async (value) => {
-				settings.filters = value;
+				settings.filters = value as keyof typeof Filters;
 				await reOpenModal(this);
 			});
 
@@ -324,7 +324,7 @@ export class QPSModal extends Modal {
 					)
 			);
 			el.createSpan(
-				{ text: '(0/Del)❌ ' },
+				{ text: '(Del)❌ ' },
 				(hint) =>
 					setTooltip(
 						hint,
@@ -347,16 +347,16 @@ export class QPSModal extends Modal {
 				setIcon(gitHubIcon, 'github');
 			});
 			el.createSpan(
-				{ text: ' (i)ℹ️ ' },
+				{ text: ' (ctrl)🚩 ' },
 				(hint) =>
 					setTooltip(
 						hint,
-						'Over a plugin: short info.',
+						'Over a plugin name: quick info.',
 						{ placement: 'top' }
 					)
 			);
 			el.createSpan(
-				{ text: '(c)🌐 ' },
+				{ text: '(i)🌐 ' },
 				(hint) =>
 					setTooltip(hint, 'Over a plugin: community page.', {
 						placement: 'top'
@@ -605,7 +605,19 @@ async function handleKeyDown(event: KeyboardEvent, modal: QPSModal): Promise<voi
 		if (item && !event.repeat && !modal.isDblClick) await clearTemporarySwitch(modal, item);
 		return;
 	}
-	// Modifiers no longer open the info modal or trigger other hover hotkeys.
+	// Ctrl/Cmd over the plugin name input opens short info without conflicting with Ctrl+click on the switch.
+	if (
+		pluginItemBlock &&
+		elementFromPoint?.closest('.qps-plugin-name') &&
+		(event.key === 'Control' || event.key === 'Meta')
+	) {
+		const item = findMatchingItem(modal, pluginItemBlock) as PluginInstalled | undefined;
+		if (item && !event.repeat && !modal.isDblClick) {
+			new DescriptionModal(modal.plugin.app, modal.plugin, item).open();
+		}
+		return;
+	}
+	// Modifiers do not trigger other hover hotkeys.
 	if (event.ctrlKey || event.metaKey || event.key === 'Control' || event.key === 'Meta') return;
 
 	const targetGroupIcon = elementFromPoint?.closest(
@@ -652,7 +664,7 @@ export const toggleVisibility = async (
 
 /**
  * Handles keyboard shortcuts over a plugin item:
- * number keys add to group, 0/Delete/Backspace removes, c/f/g/s/h open community/folder/GitHub/settings/hotkeys,
+ * number keys add to group, Delete removes, c/f/g/s/h open community/folder/GitHub/settings/hotkeys,
  * i opens the description modal; Ctrl+click is handled by the switch itself.
  */
 const handleHotkeysQPS = async (
@@ -666,8 +678,7 @@ const handleHotkeysQPS = async (
 	const numberOfGroups = settings.numberOfGroups;
 
 	const KeyToSettingsMap: KeyToSettingsMapType = {
-		i: () => new DescriptionModal(plugin.app, plugin, pluginItem).open(),
-		c: async () => {
+		i: async () => {
 			await plugin.ensureCatalog();
 			if (Object.hasOwn(settings.commPlugins, pluginItem.id)) {
 				openCommunityPage(pluginItem.id);
@@ -715,10 +726,7 @@ const handleHotkeysQPS = async (
 		return;
 	} else if (keyPressed in KeyToSettingsMap) {
 		KeyToSettingsMap[keyPressed]();
-	} else if (
-		(keyPressed === 'Delete' || keyPressed === 'Backspace' || keyPressed === '0') &&
-		!isSelfPlugin
-	) {
+	} else if (keyPressed === 'Delete' && !isSelfPlugin) {
 		if (!groupIndices.length) return;
 		if (groupIndices.length === 1) {
 			const groupIndex = groupIndices[0];

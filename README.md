@@ -67,7 +67,7 @@ QPS is built around two windows that share your current vault settings:
 ![Search bar and action toolbar](img/searchbar.png)
 
 - **Search plugins**: filters immediately by plugin name. Check **Author** to include author names in the search.
-- **More actions (`⋮`)**: open the Command Palette switch manager or install an unofficial plugin from GitHub.
+- **More actions (`⋮`)**: open the Command Palette switch manager, install an unofficial plugin from GitHub, or open Obsidian's **Startup time** breakdown.
 - **Power button**: disable all enabled plugins (except QPS itself) while remembering them for one-click restore, or enable/disable all plugins in a specific group.
 - **Community Plugins button** (cloud icon): switch to the Community Plugins catalog window.
 - **Updates button** (rocket icon): check, cancel, or apply official and unofficial plugin updates.
@@ -98,6 +98,10 @@ Install plugins from any public GitHub repository—even if they are not listed 
 
 - Paste a **Repository URL** (for example `https://github.com/owner/repo`) or enter the **Publisher / GitHub owner** and **Plugin name / repository** separately.
 - **Advanced mode: install the release ZIP** downloads the latest release ZIP archive, validates the plugin manifest, ID, paths, and size limits, and extracts the files into the plugin folder (remembering ZIP mode for future updates). Only use this mode with releases you trust.
+
+#### Show Startup Time
+
+Opens Obsidian's built-in **Startup time** breakdown modal and automatically expands the **Community plugins** section so you can inspect per-plugin load times. Requires **Debug startup time** to be enabled in **Obsidian Settings → General → Advanced**.
 
 ### Official & Unofficial Updates
 
@@ -164,7 +168,7 @@ Starting from a plugin with no temporary override:
 2. **Opposite action** — the menu updates after the change. In this example, Smart Print was disabled and is now temporarily enabled, so it offers **Disable temporarily**. Returning to the saved state removes the red marker.
 3. **Clear temporary state** — restore the saved state immediately and remove the marker. In this example, Smart Print becomes disabled again. Clear is available only while a temporary override exists.
 
-Using the **regular toggle** also exits temporary mode, but performs a normal saved toggle. Bulk actions clear temporary markers for the plugins they affect. **Ctrl+click directly on the switch** performs a temporary toggle. Hover the switch and press **Delete** (**Suppr** on a French keyboard) to restore the saved state, just like Clear. Without a temporary marker, Delete does nothing on the switch. Over the plugin name, Delete keeps its group-removal action; double-click still edits the startup delay. **`i`** opens short information anywhere on the row; Ctrl no longer opens it. Escape keeps its normal modal-closing role.
+Using the **regular toggle** also exits temporary mode, but performs a normal saved toggle. Bulk actions clear temporary markers for the plugins they affect. **Ctrl+click directly on the switch** performs a temporary toggle. Hover the switch and press **Delete** (**Suppr** on a French keyboard) to restore the saved state, just like Clear. Without a temporary marker, Delete does nothing on the switch. Over the plugin name, Delete keeps its group-removal action; double-click still edits the startup delay; **`Ctrl` / `Cmd`** opens quick info (scoped to the name input so it never conflicts with Ctrl+click on the switch). Escape keeps its normal modal-closing role.
 
 The switch tooltip stays brief:
 - Normal: `Enable/disable. Ctrl+click: temporary.`
@@ -192,7 +196,7 @@ Right-click any plugin card on desktop (or tap its action button on mobile) to a
 
 ![Installed plugin right-click context menu](img/contextmenu.png)
 
-- **Plugin features**: open short info, official community page, GitHub repo, plugin settings, or Obsidian hotkeys.
+- **Plugin features**: open quick info, official community page, GitHub repo, plugin settings, or Obsidian hotkeys.
 - **Plugin folder (`f`)**: reveal the plugin's folder in your OS file manager (desktop).
 - **Run on Desktop / Mobile / Both**: store a platform target in QPS settings without modifying the plugin's manifest. Useful when syncing a vault across desktop and mobile devices—at startup, QPS disables plugins that don't match the current device for the session and enables matching ones (immediately or after their delay).
 - **[Temporary Switch](#temporary-switch-session-only)**: an enabled plugin offers **Disable temporarily**, while a disabled plugin offers **Enable temporarily**. The command changes only the current runtime state, without modifying the saved startup state. While the override is active, **Clear temporary state** restores that saved state immediately; using the regular switch also exits temporary mode with a classic saved toggle.
@@ -221,13 +225,13 @@ Hover over a plugin card and press a key (you can toggle the on-screen helper ba
 | Key / Gesture | Action |
 | --- | --- |
 | `1`–`6` | Add plugin to group `1`–`6` (up to your configured group count) |
-| `0`, `Delete`, or `Backspace` | Remove plugin from group(s) |
+| `Delete` | Remove plugin from group(s) |
 | `f` | Open plugin folder (desktop) |
 | `g` | Open GitHub repository |
-| `i` | Open short plugin information anywhere on the row |
+| `Ctrl` / `Cmd` over name | Open quick plugin info |
 | `Ctrl` + click on switch | Toggle temporarily |
 | `Delete` / `Suppr` over switch | Clear temporary state (restore saved state) |
-| `c` | Open official Obsidian community page |
+| `i` | Open official Obsidian community page |
 | `s` | Open plugin settings |
 | `h` | Open plugin hotkeys in Obsidian |
 | Double-click name | Set or clear startup delay |
@@ -289,7 +293,7 @@ Hover over a community plugin card and press:
 | Key / Gesture | Action |
 | --- | --- |
 | `1`–`6` | Add plugin to community group `1`–`6` |
-| `0`, `Delete`, or `Backspace` | Remove plugin from group(s) |
+| `Delete` | Remove plugin from group(s) |
 | `g` | Open GitHub repository |
 | Double-click or `Ctrl` / `Cmd` | Open built-in GitHub README viewer |
 | `n` | Open or create plugin note |

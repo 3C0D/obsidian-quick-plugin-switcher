@@ -4,6 +4,21 @@ import type QuickPluginSwitcher from './main.ts';
 import { confirm } from './secondary_modals.ts';
 import { FolderSuggest } from './suggester.ts';
 
+const INVALID_FOLDER_CHARS = /[*"\\<>:|?]/;
+
+/** Validates a vault-relative folder path (empty string = vault root). */
+function isValidNotesFolderPath(value: string): boolean {
+	const trimmed = value.trim();
+	if (!trimmed) return true;
+	const segments = trimmed.split('/').filter((segment) => segment.length > 0);
+	return segments.every(
+		(segment) =>
+			segment !== '.' &&
+			segment !== '..' &&
+			!INVALID_FOLDER_CHARS.test(segment)
+	);
+}
+
 export class QPSSettingTab extends PluginSettingTab {
 	plugin: QuickPluginSwitcher;
 	private lastConfirmedValues: { [key: string]: number };
@@ -62,16 +77,63 @@ export class QPSSettingTab extends PluginSettingTab {
 			.setName('Community plugins notes folder')
 			.setDesc(fragment)
 			.addText((component) => {
-				component.setPlaceholder('search or type new folder');
 				const inputEl = component.inputEl;
-				new FolderSuggest(this.app, inputEl);
-				component.setValue(this.plugin.settings.commPluginsNotesFolder);
-				inputEl.onblur = async () => {
-					this.plugin.settings.commPluginsNotesFolder = component.getValue();
-					await this.persistSettings();
+				let wasInvalid = false;
+
+				const clearInvalidState = (): void => {
+					wasInvalid = false;
+					inputEl.style.borderColor = '';
+					inputEl.removeAttribute('aria-invalid');
 				};
+
+				component
+					.setPlaceholder('search or type new folder')
+					.setValue(this.plugin.settings.commPluginsNotesFolder)
+					.onChange((value) => {
+						if (!isValidNotesFolderPath(value)) {
+							if (!wasInvalid) {
+								new Notice(
+									'Invalid folder path: cannot contain * " \\ < > : | ? or "." / ".."',
+									4500
+								);
+							}
+							wasInvalid = true;
+							inputEl.style.borderColor = 'var(--text-error)';
+							inputEl.setAttribute('aria-invalid', 'true');
+							return;
+						}
+						clearInvalidState();
+						this.plugin.settings.commPluginsNotesFolder = value.trim();
+						this.debouncedPersistSettings();
+					});
+
+				const suggest = new FolderSuggest(this.app, inputEl);
+				suggest.onSelect((folder) => {
+					clearInvalidState();
+					this.plugin.settings.commPluginsNotesFolder = folder.path;
+					void this.persistSettings();
+				});
+				inputEl.addEventListener('blur', () => {
+					const value = component.getValue();
+					if (!isValidNotesFolderPath(value)) {
+						component.setValue(this.plugin.settings.commPluginsNotesFolder);
+						clearInvalidState();
+						return;
+					}
+					clearInvalidState();
+					this.plugin.settings.commPluginsNotesFolder = value.trim();
+					void this.persistSettings();
+				});
 			});
 	}
+
+	private debouncedPersistSettings = debounce(
+		() => {
+			void this.persistSettings();
+		},
+		400,
+		true
+	);
 
 	/**
 	 * Saves the settings and reports a failure instead of leaving an unhandled rejection

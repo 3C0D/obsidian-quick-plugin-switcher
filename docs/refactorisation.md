@@ -89,30 +89,30 @@ Chaque tâche est indépendante, ciblée et fera l'objet d'un commit distinct su
   - Créer `src/github_api.ts` pour isoler les requêtes GitHub (`fetchGitHubJson`, `fetchGitHubBinary`, `fetchData`, `getReadMe`, `getManifestResult`, `getManifest`, `getReleaseVersion`, `getLatestPluginReleaseForRepository`, `getLatestPluginRelease`, `getPluginReleaseZipAsset`, `verifyGitHubRepositoryForPlugin`, `discoverUnofficialPluginRepository` et le formatage des erreurs).
   - Mettre à jour les imports dans `main.ts`, `community-plugins_modal.ts`, `modal_components.ts` et `secondary_modals.ts` pour supprimer les cycles d'imports liés au réseau.
 
-- [ ] **Tâche 3 — Extraire les notes communautaires et l'import/export hors de `src/community-plugins_modal.ts`**
+- [x] **Tâche 3 — Extraire les notes communautaires et l'import/export hors de `src/community-plugins_modal.ts`**
   - Extraire `updateNotes`, `handleNote` et leurs helpers dans `src/community_notes.ts`.
   - Extraire `installFromList`, `getPluginsList`, `installPluginFromOtherVault` dans `src/community_sync.ts`.
   - Ramener `src/community-plugins_modal.ts` à son rôle de modal UI (`CPModal` + tri/rendu).
 
-- [ ] **Tâche 4 — Découper `src/modal_components.ts` par domaine**
+- [x] **Tâche 4 — Découper `src/modal_components.ts` par domaine**
   - Extraire la gestion des mises à jour officielles et non officielles (`Check4UpdatesButton`, `searchUpdates`, `updateUnofficialPlugin`, `searchUnofficialPluginUpdates`, `applyOfficialPluginUpdates`, `applyUnofficialPluginUpdates`, `updatePlugin`, `finishSelfPluginUpdate`, `recoverSelfPluginAfterError`) dans `src/plugin_updates.ts`.
   - Extraire la gestion des commandes Command Palette (`getPluginCommandId`, `getPluginCommandName`, `getCommandPaletteName`, `addCommandToPlugin`, `removeCommandFromPlugin`, `setPluginCommandifiedState`) dans `src/plugin_commands.ts`.
   - Extraire les menus contextuels (`contextMenuQPS`, `contextMenuCPM`, `handleContextMenu`, `clearAllGroups`) dans `src/context_menus.ts`.
 
-- [ ] **Tâche 5 — Factoriser et alléger `src/main.ts`**
+- [x] **Tâche 5 — Factoriser et alléger `src/main.ts`**
   - Factoriser le nettoyage d'un plugin désinstallé (dupliqué entre `updateInstalledPlugins()` et `installedUpdate()`).
   - Remplacer `stillInstalled.find(...)` ($O(n^2)$) par un `Set` ($O(1)$) dans `installedUpdate()`.
   - Supprimer les logs `console.log`/`console.warn` bruyants lors du rafraîchissement normal du catalogue.
 
-- [ ] **Tâche 6 — Sécuriser les événements DOM dans `src/settings.ts` et `src/secondary_modals.ts`**
+- [x] **Tâche 6 — Sécuriser les événements DOM dans `src/settings.ts` et `src/secondary_modals.ts`**
   - Sécuriser la sauvegarde du dossier de notes dans `src/settings.ts` (éviter la perte de valeur sur sélection `FolderSuggest` vs `onblur`).
   - Utiliser `this.comp.registerDomEvent` dans `ReadMeModal` (`src/secondary_modals.ts`) et réutiliser `SELF_PLUGIN_ID`.
 
 ### Priorité secondaire
 
-- [ ] **Tâche 7 — Renforcer le typage des constantes de filtres et tris (`src/types/variables.ts`)**
+- [x] **Tâche 7 — Renforcer le typage des constantes de filtres et tris (`src/types/variables.ts`)**
   - Typage strict (`as const`) pour `Filters`, `CommFilters`, `SortBy` et mise à jour des signatures associées sans changer aucune valeur persistée.
 
-- [ ] **Tâche 8 — Nettoyage optionnel (soumis à validation préalable)**
-  - Retirer les `devDependencies` inutilisées (`@popperjs/core`, `@types/markdown-it`, `json-stringify-pretty-compact`) si validé.
-  - Mettre à jour `docs/GUIDE_AGENT_IA.md` (suppression de l'ancienne exception `path` dans `modal_components.ts`, précision sur `src/styles.css` → `styles.css`).
+- [x] **Tâche 8 — Nettoyage optionnel (soumis à validation préalable)**
+  - `docs/GUIDE_AGENT_IA.md` mis à jour (carte des modules, suppression de l'ancienne exception `path`, précision sur `src/styles.css` → `styles.css`).
+  - `package.json` laissé intact (`@popperjs/core`, `@types/markdown-it`, `json-stringify-pretty-compact` non retirés sans validation explicite).

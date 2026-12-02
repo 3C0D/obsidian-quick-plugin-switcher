@@ -2,10 +2,7 @@ import {
 	type App,
 	DropdownComponent,
 	Modal,
-	Notice,
 	Platform,
-	type TFile,
-	normalizePath,
 	prepareSimpleSearch,
 	setIcon,
 	setTooltip
@@ -19,10 +16,8 @@ import {
 } from './utils.ts';
 import {
 	pressDelay,
-	getInstalled,
 	getOfficialCommunityPluginIds,
 	isCommunityPluginCatalogLoaded,
-	isDevelopmentFolder,
 	isOfficialCommunityPlugin,
 	reOpenModal,
 	getElementFromMousePosition,
@@ -31,6 +26,7 @@ import {
 	getHasNote,
 	getScrollContainer
 } from './modal_utils.ts';
+import { handleContextMenu } from './context_menus.ts';
 import {
 	addSearch,
 	checkbox,
@@ -38,7 +34,6 @@ import {
 	findMatchingItem,
 	getFilters,
 	handleClick,
-	handleContextMenu,
 	handleDblClick,
 	handleTouchStart,
 	notesButton,
@@ -47,19 +42,19 @@ import {
 	openCommunityPage,
 	vertDotsButton
 } from './modal_components.ts';
-import { ReadMeModal, SeeNoteModal } from './secondary_modals.ts';
+import { ReadMeModal } from './secondary_modals.ts';
 import { circleCSSModif, toggleVisibility } from './main_modal.ts';
 import { CommFilters, GroupsComm } from './types/variables.ts';
 import {
 	setGroupTitle,
 	byGroupDropdowns,
 	createCircleItem,
-	installAllPluginsInGroup,
 	getIndexFromSelectedGroup,
 	rmvAllGroupsFromPlugin,
 	tryAddGroupHotkey,
 	showRemoveGroupsMenu
 } from './groups.ts';
+import { handleNote } from './community_notes.ts';
 import type { KeyToSettingsMapType } from './types/global.ts';
 import { translation } from './translate.ts';
 
@@ -401,7 +396,7 @@ export class CPModal extends Modal {
 					)
 			);
 			el.createSpan(
-				{ text: '(0/Del)❌ ' },
+				{ text: '(Del)❌ ' },
 				(hint) =>
 					setTooltip(
 						hint,
@@ -784,7 +779,7 @@ const handleKeyDown = async (event: KeyboardEvent, modal: CPModal): Promise<void
 
 /**
  * Handles keyboard shortcuts over a community plugin block:
- * number keys add to group, 0/Delete/Backspace removes, g/n/i/t open GitHub/note/community page/translate,
+ * number keys add to group, Delete removes, g/n/i/t open GitHub/note/community page/translate,
  * ctrl/meta opens the README modal.
  */
 const handleHotkeysCPM = async (
@@ -833,11 +828,7 @@ const handleHotkeysCPM = async (
 		KeyToSettingsMap[keyPressed]();
 	} else if (evt.metaKey || evt.ctrlKey) {
 		new ReadMeModal(plugin.app, modal, pluginItem).open();
-	} else if (
-		keyPressed === 'Delete' ||
-		keyPressed === 'Backspace' ||
-		keyPressed === '0'
-	) {
+	} else if (keyPressed === 'Delete') {
 		if (groupIndices.length === 1) {
 			pluginItem.groupCommInfo.groupIndices = [];
 			await reOpenModal(modal);
@@ -893,339 +884,3 @@ const addGroupCircles = (modal: CPModal, el: HTMLElement, item: string): void =>
 		insertElements(indices.slice(4));
 	}
 };
-
-export async function installFromList(modal: CPModal, enable = false): Promise<void> {
-	const pluginList = await getPluginListFromFile();
-
-	if (pluginList) {
-		const plugins = Object.keys(modal.plugin.settings.commPlugins).filter((id) =>
-			pluginList.includes(id)
-		);
-		await installAllPluginsInGroup(modal, plugins, enable);
-	}
-}
-
-async function getPluginListFromFile(): Promise<string[] | null> {
-	if (!Platform.isDesktop) {
-		new Notice('File import only available in desktop version', 3000);
-		return null;
-	}
-
-	const properties = ['openFile'];
-	const filePaths = (
-		window as unknown as WindowWithElectron
-	).electron!.remote.dialog.showOpenDialogSync({
-		title: 'Pick json list file of plugins to install',
-		properties,
-		filters: [{ name: 'JsonList', extensions: ['json'] }]
-	}) as string[] | undefined;
-
-	if (filePaths && filePaths.length) {
-		try {
-			// Use Node.js fs for reading files outside the vault
-			const fs = window.require('fs');
-			const contenu = fs.readFileSync(filePaths[0], 'utf-8');
-			const pluginList = JSON.parse(contenu);
-			if (Array.isArray(pluginList)) {
-				return pluginList;
-			} else {
-				console.error('this file is not a JSON list.');
-				new Notice('Error: The selected file is not a valid JSON list.', 3000);
-			}
-		} catch (erreur) {
-			const errorMsg = erreur instanceof Error ? erreur.message : String(erreur);
-			console.error('Error reading JSON file: ', errorMsg);
-			new Notice('Error: Could not read the selected JSON file.', 3000);
-		}
-	}
-	return null;
-}
-
-export async function getPluginsList(modal: CPModal, _save = false): Promise<void> {
-	const installed = getInstalled(modal.app);
-
-	if (Platform.isDesktop) {
-		// Desktop version: use file dialog
-		const filePath = (
-			window as unknown as WindowWithElectron
-		).electron!.remote.dialog.showSaveDialogSync({
-			title: 'Save installed plugins list as JSON',
-			filters: [{ name: 'JSON Files', extensions: ['json'] }]
-		}) as string | undefined;
-		if (filePath && filePath.length) {
-			try {
-				const jsonContent = JSON.stringify(installed, null, 2);
-				const fs = window.require('fs');
-				fs.writeFileSync(filePath, jsonContent);
-				new Notice(`${filePath} created`, 2500);
-			} catch (error) {
-				const errorMsg = error instanceof Error ? error.message : String(error);
-				console.error('Error saving JSON file:', errorMsg);
-			}
-		}
-	} else {
-		// Portable version: save to vault
-		try {
-			const jsonContent = JSON.stringify(installed, null, 2);
-			const fileName = `installed-plugins-${new Date().toISOString().split('T')[0]}.json`;
-			await modal.app.vault.create(fileName, jsonContent);
-			new Notice(`${fileName} created in vault root`, 2500);
-		} catch (error) {
-			const errorMsg = error instanceof Error ? error.message : String(error);
-			console.error('Error saving JSON file:', errorMsg);
-			new Notice('Error saving plugin list', 2500);
-		}
-	}
-}
-
-export async function installPluginFromOtherVault(
-	modal: CPModal,
-	enable = false
-): Promise<void> {
-	if (!Platform.isDesktop) {
-		new Notice('Import from other vault only available in desktop version', 3000);
-		return;
-	}
-
-	const dirPath = (
-		window as unknown as WindowWithElectron
-	).electron!.remote.dialog.showOpenDialogSync({
-		title: 'Select your vault directory, you want plugins list from',
-		properties: ['openDirectory']
-	}) as string[] | undefined;
-	if (dirPath && dirPath.length) {
-		const vaultPath = dirPath[0];
-		const fs = window.require('fs');
-		const path = window.require('path');
-
-		const obsidianPath = path.join(vaultPath, '.obsidian');
-		// isVault?
-		if (!fs.existsSync(obsidianPath)) {
-			new Notice('Select a vault folder!', 2500);
-			return;
-		}
-
-		// don't select actual vault!
-		const selectedVaultName = path.basename(vaultPath);
-		const currentVaultName = modal.app.vault.getName();
-
-		if (selectedVaultName === currentVaultName) {
-			new Notice('You have selected the current vault!', 2500);
-			return;
-		}
-
-		const pluginsPath = path.join(obsidianPath, 'plugins');
-		if (!fs.existsSync(pluginsPath)) {
-			new Notice("This vault doesn't contain any installed plugin!", 2500);
-			return;
-		}
-
-		const installedPlugins: string[] = [];
-		try {
-			const pluginFolders = fs.readdirSync(pluginsPath);
-
-			for (const pluginFolder of pluginFolders) {
-				const pluginFolderPath = path.join(pluginsPath, pluginFolder);
-				const manifestJsonPath = path.join(pluginFolderPath, 'manifest.json');
-				const mainJsPath = path.join(pluginFolderPath, 'main.js');
-
-				if (isDevelopmentFolder(pluginFolderPath)) {
-					// Skip local development plugins (.git, package.json, or node_modules)
-					continue;
-				}
-
-				if (fs.existsSync(manifestJsonPath) && fs.existsSync(mainJsPath)) {
-					const manifestContent = fs.readFileSync(manifestJsonPath, 'utf-8');
-					const manifestData = JSON.parse(manifestContent);
-					const pluginId = manifestData.id;
-					installedPlugins.push(pluginId);
-				}
-			}
-		} catch (error) {
-			const errorMsg = error instanceof Error ? error.message : String(error);
-			console.error('Error reading plugins directory:', errorMsg);
-			new Notice('Error reading plugins directory', 2500);
-			return;
-		}
-
-		if (!installedPlugins.length) {
-			new Notice('Found no plugin to install', 2500);
-			return;
-		}
-
-		const plugins = Object.keys(modal.plugin.settings.commPlugins).filter((id) => {
-			return installedPlugins.includes(id);
-		});
-		await installAllPluginsInGroup(modal, plugins, enable);
-	}
-}
-
-export async function updateNotes(plugin: QuickPluginSwitcher): Promise<void> {
-	const name = 'Community plugins notes';
-	const dir = plugin.settings.commPluginsNotesFolder;
-	const path = normalizePath(dir ? `${dir}/${name}.md` : `${name}.md`);
-	const note = plugin.app.vault.getFileByPath(path);
-
-	// hasNote flags are stored per community plugin: make sure the catalog is in memory.
-	await plugin.ensureCatalog();
-	const { commPlugins } = plugin.settings;
-
-	if (note) {
-		// The note file exists, we update the hasNote values according to the content
-		const content = await plugin.app.vault.read(note);
-		const h1Titles: string[] = content
-			.split('\n')
-			.filter((line: string) => line.startsWith('# '))
-			.map((line: string) => line.substring(2).trim());
-
-		for (const plugin of Object.values(commPlugins)) {
-			plugin.hasNote = h1Titles.includes(plugin.name);
-		}
-	} else {
-		// The note file does not exist, we set all hasNote values to false
-		for (const item of Object.values(commPlugins)) {
-			item.hasNote = false;
-		}
-	}
-}
-
-/**
- * Opens or creates the shared notes file, finds or creates the plugin's H1 section,
- * then opens SeeNoteModal for editing.
- */
-export async function handleNote(
-	_e: KeyboardEvent | MouseEvent | TouchEvent,
-	modal: CPModal,
-	pluginItem: PluginCommInfo,
-	_this?: ReadMeModal
-): Promise<void> {
-	const name = 'Community plugins notes';
-	const dir = modal.plugin.settings.commPluginsNotesFolder;
-	let note: TFile | null;
-	if (dir && !modal.app.vault.getAbstractFileByPath(dir)) {
-		await modal.app.vault.createFolder(dir);
-	}
-	const path = normalizePath(dir ? `${dir}/${name}.md` : `${name}.md`);
-	note = modal.app.vault.getFileByPath(path);
-
-	if (!note) {
-		await modal.app.vault.create(path, '');
-		note = modal.app.vault.getFileByPath(path);
-	}
-	let content = note ? await modal.app.vault.read(note) : '';
-	const sectionHeader = '# ' + pluginItem.name;
-	const sectionIndex = content.indexOf(sectionHeader);
-	let sectionContent = '';
-
-	if (sectionIndex !== -1) {
-		const contentAfterSection = content.substring(sectionIndex);
-		const nextSectionIndex = contentAfterSection.indexOf(
-			'\n# ',
-			sectionHeader.length
-		);
-		sectionContent =
-			nextSectionIndex !== -1
-				? contentAfterSection.substring(0, nextSectionIndex)
-				: contentAfterSection;
-		sectionContent = sectionContent.replace(sectionHeader + '\n\n', '');
-	} else {
-		if (content && !content.endsWith('\n')) {
-			content = content + '\n';
-		}
-		const added = content
-			? content + '\n' + sectionHeader + '\n\n'
-			: sectionHeader + '\n\n';
-		await modal.app.vault.modify(note as TFile, added);
-		content = await modal.app.vault.read(note as TFile);
-		sectionContent = '';
-	}
-
-	new SeeNoteModal(
-		modal.app,
-		modal,
-		pluginItem,
-		sectionContent,
-		async (result) => {
-			await cb(
-				result,
-				modal,
-				pluginItem,
-				sectionContent,
-				note as TFile,
-				content,
-				_this
-			);
-		},
-		_this
-	).open();
-}
-
-/** Callback from SeeNoteModal — handles the 4 possible outcomes: null, empty, unchanged, updated. */
-async function cb(
-	result: string | null,
-	modal: CPModal,
-	pluginItem: PluginCommInfo,
-	sectionContent: string,
-	note: TFile,
-	content: string,
-	_this?: ReadMeModal
-): Promise<void> {
-	// Case 1: Result is null - Removes the section
-	if (result === null) {
-		const updatedContent = content.replace(sectionContent, '');
-		await modal.app.vault.modify(note, updatedContent);
-		return;
-	}
-
-	// Case 2: Result is empty - Removes the section and updates settings
-	if (result.trim() === '') {
-		const regexPattern = new RegExp(
-			`# ${pluginItem.name}\n\n?${escapeRegExp(sectionContent)}\n?`,
-			'g'
-		);
-		const updatedContent = content.replace(regexPattern, '');
-		await modal.app.vault.modify(note, updatedContent);
-		await updatePluginSettings(modal, pluginItem, false);
-		reopenModals(modal, _this);
-		return;
-	}
-
-	// Case 3: Content is unchanged - Does nothing
-	if (sectionContent.trim() === result.trim()) {
-		return;
-	}
-
-	// Case 4: Content is updated
-	if (!sectionContent) {
-		await modal.app.vault.append(note, result);
-	} else {
-		const updatedContent = content.replace(sectionContent, result);
-		await modal.app.vault.modify(note, updatedContent);
-	}
-
-	await updatePluginSettings(modal, pluginItem, true);
-	reopenModals(modal, _this);
-}
-
-async function updatePluginSettings(
-	modal: CPModal,
-	pluginItem: PluginCommInfo,
-	hasNote: boolean
-): Promise<void> {
-	pluginItem.hasNote = hasNote;
-	await modal.plugin.saveSettings();
-}
-
-/** Refreshes both the ReadMeModal (if open) and the CPModal after a note change. */
-function reopenModals(modal: CPModal, _this?: ReadMeModal): void {
-	if (_this) {
-		_this.onOpen();
-	}
-	modal.searchInit = false;
-	modal.onOpen();
-}
-
-/** Escapes special regex characters in a string for safe use in RegExp constructor. */
-function escapeRegExp(string: string): string {
-	return string.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}

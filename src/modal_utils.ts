@@ -347,11 +347,12 @@ export function isPluginManifest(value: unknown): value is PluginManifest {
 		isValidPluginId(manifest.id) &&
 		typeof manifest.name === 'string' &&
 		manifest.name.trim().length > 0 &&
-		typeof manifest.author === 'string' &&
 		typeof manifest.version === 'string' &&
 		manifest.version.trim().length > 0 &&
-		typeof manifest.minAppVersion === 'string' &&
-		typeof manifest.description === 'string'
+		(manifest.author === undefined || typeof manifest.author === 'string') &&
+		(manifest.minAppVersion === undefined ||
+			typeof manifest.minAppVersion === 'string') &&
+		(manifest.description === undefined || typeof manifest.description === 'string')
 	);
 }
 
@@ -776,6 +777,7 @@ interface PluginInstallOptions {
 	releaseTag?: string;
 	useReleaseZip?: boolean;
 	installer?: () => Promise<void>;
+	allowReplace?: boolean;
 }
 
 /** Installs a plugin while persisting its repository and optional ZIP-install mode. */
@@ -794,7 +796,7 @@ export async function installPluginFromRepository(
 	}
 
 	return withPluginOperation(manifest.id, async () => {
-		if (context.app.plugins.manifests[manifest.id]) return false;
+		if (!options.allowReplace && context.app.plugins.manifests[manifest.id]) return false;
 		if (isDevelopmentPluginFolderOnDisk(context.app, manifest.id)) {
 			throw new Error(
 				`A local development folder already exists on disk for ${manifest.id}.`
@@ -1177,4 +1179,84 @@ export function focusSearchInput(time: number): void {
 			document.querySelector('.qps-search-component input') as HTMLInputElement
 		)?.focus();
 	}, time);
+}
+
+/** Polls until the getter returns a truthy value or the timeout expires. */
+function waitForElement<T>(
+	getter: () => T | null | undefined,
+	timeoutMs = 2000
+): Promise<T | null> {
+	return new Promise((resolve) => {
+		const start = Date.now();
+		const tick = (): void => {
+			const value = getter();
+			if (value) {
+				resolve(value);
+				return;
+			}
+			if (Date.now() - start > timeoutMs) {
+				resolve(null);
+				return;
+			}
+			setTimeout(tick, 50);
+		};
+		tick();
+	});
+}
+
+/**
+ * Opens Settings > General, clicks the startup time button, and optionally
+ * expands the last top-level collapsible row (Community plugins) in the breakdown modal.
+ */
+export async function openStartupBreakdown(
+	app: App,
+	expandCommunityPlugins = true
+): Promise<void> {
+	const setting = app.setting;
+	setting.open();
+	setting.openTabById('general');
+
+	// The settings window may have its own document, so we go through the tab container.
+	const button = await waitForElement<HTMLElement>(
+		() =>
+			setting.activeTab?.containerEl?.querySelector<HTMLElement>(
+				'.extra-setting-button:has(svg.lucide-timer)'
+			) ?? null
+	);
+	if (!button) {
+		new Notice(
+			'Startup time button not found. Enable "Debug startup time" in Settings → General → Advanced.',
+			4500
+		);
+		return;
+	}
+
+	const doc = button.ownerDocument;
+	button.click();
+
+	if (!expandCommunityPlugins) return;
+
+	// Top-level collapsible rows only (nested rows like "Boot" are excluded).
+	const getTopRows = (): HTMLElement[] =>
+		Array.from(doc.querySelectorAll<HTMLElement>('.tree-item')).filter(
+			(el) =>
+				!el.parentElement?.closest('.tree-item') &&
+				el.querySelector(':scope > .tree-item-self.mod-collapsible')
+		);
+
+	// Community plugins is assumed to be the last collapsible top-level row (language-independent).
+	const row = await waitForElement<HTMLElement>(
+		() => getTopRows().at(-1) ?? null,
+		3000
+	);
+
+	if (!row) {
+		console.warn('No collapsible row found in the startup breakdown.');
+		return;
+	}
+
+	if (row.classList.contains('is-collapsed')) {
+		row.querySelector<HTMLElement>(':scope > .tree-item-self')?.click();
+	}
+	row.scrollIntoView({ block: 'center' });
 }

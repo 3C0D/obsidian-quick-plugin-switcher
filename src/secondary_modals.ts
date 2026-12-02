@@ -11,8 +11,9 @@ import {
 	Setting
 } from 'obsidian';
 import type QuickPluginSwitcher from './main.ts';
+import { PluginSuggest } from './suggester.ts';
 import type { CPModal } from './community-plugins_modal.ts';
-import { handleNote } from './community-plugins_modal.ts';
+import { handleNote } from './community_notes.ts';
 import {
 	fetchGitHubBinary,
 	fetchGitHubJson,
@@ -35,6 +36,7 @@ import {
 	normalizeGitHubRepository,
 	openPluginSettings,
 	reOpenModal,
+	SELF_PLUGIN_ID,
 	showHotkeysFor,
 	uninstallPluginAndClearSource,
 	type ZipModeSettings
@@ -48,10 +50,12 @@ import {
 } from './plugin_zip.ts';
 import {
 	getCommandPaletteName,
+	setPluginCommandifiedState
+} from './plugin_commands.ts';
+import {
 	getHkeyCondition,
 	installCommunityPlugin,
-	openGitHubRepo,
-	setPluginCommandifiedState
+	openGitHubRepo
 } from './modal_components.ts';
 import { translation } from './translate.ts';
 import { TargetPlatform } from './types/variables.ts';
@@ -156,15 +160,7 @@ export class PluginCommandsModal extends Modal {
 		const installedPlugins = Object.values(this.plugin.settings.installed).sort(
 			(a, b) => a.name.localeCompare(b.name)
 		);
-		const selectedPluginIsInstalled = installedPlugins.some(
-			(pluginItem) => pluginItem.id === this.selectedPluginId
-		);
-		if (!selectedPluginIsInstalled) {
-			this.selectedPluginId =
-				installedPlugins.find((pluginItem) => !pluginItem.commandified)?.id ??
-					installedPlugins[0]?.id ??
-					'';
-		}
+		this.selectedPluginId = '';
 
 		contentEl.createEl('p', {
 			text: 'A switch command lets you enable or disable an installed plugin directly from Obsidian’s Command Palette.'
@@ -205,6 +201,9 @@ export class PluginCommandsModal extends Modal {
 							: 'Add this plugin’s switch command to Obsidian’s Command Palette.'
 			);
 		};
+		const formatPluginLabel = (pluginItem: PluginInstalled): string =>
+			`${pluginItem.name} (${pluginItem.id})`;
+
 		const addSetting = new Setting(contentEl)
 			.setName('Add a switch command')
 			.setDesc('The command appears in the palette as “Quick Plugin Switcher: ⇔ switch [plugin name]”.');
@@ -229,26 +228,41 @@ export class PluginCommandsModal extends Modal {
 					this.renderCommands();
 				});
 		});
-		addSetting.addDropdown((dropdown) => {
-			if (installedPlugins.length) {
-				dropdown.addOptions(
-					Object.fromEntries(
-						installedPlugins.map((pluginItem) => [
-							pluginItem.id,
-							`${pluginItem.name} (${pluginItem.id})`
-						])
-					)
-				);
-			} else {
-				dropdown.addOption('', 'No installed plugins');
-			}
-			dropdown
-				.setValue(this.selectedPluginId)
+		addSetting.addText((text) => {
+			text
+				.setPlaceholder(
+					installedPlugins.length
+						? 'Search plugin by name or id...'
+						: 'No installed plugins'
+				)
+				.setValue('')
 				.setDisabled(installedPlugins.length === 0)
-				.onChange((pluginId) => {
-					this.selectedPluginId = pluginId;
+				.onChange((value) => {
+					const trimmed = value.trim();
+					const exactMatch = installedPlugins.find(
+						(pluginItem) =>
+							formatPluginLabel(pluginItem) === trimmed ||
+							pluginItem.id === trimmed ||
+							pluginItem.name === trimmed
+					);
+					this.selectedPluginId = exactMatch?.id ?? '';
 					updateAddButton();
 				});
+
+			if (installedPlugins.length) {
+				new PluginSuggest(this.app, text.inputEl, installedPlugins, (pluginItem) => {
+					this.selectedPluginId = pluginItem.id;
+					updateAddButton();
+				});
+			}
+
+			// Enter adds the currently selected plugin's switch command.
+			text.inputEl.addEventListener('keydown', (event: KeyboardEvent) => {
+				if (event.key === 'Enter' && canAddSelectedPlugin()) {
+					event.preventDefault();
+					addButton?.buttonEl.click();
+				}
+			});
 		});
 		updateAddButton();
 
@@ -421,6 +435,7 @@ export class AddGitHubPluginModal extends Modal {
 		}
 
 		// If the plugin is already installed, link its unofficial GitHub repository for updates.
+		let replacingInstalled = false;
 		const installedManifest = this.app.plugins.manifests[branchManifest.id];
 		if (installedManifest) {
 			if (
@@ -444,23 +459,63 @@ export class AddGitHubPluginModal extends Modal {
 				new Notice(`${branchManifest.name} is already installed.`, 3500);
 				return;
 			}
-			this.plugin.settings.unofficialPluginRepos[branchManifest.id] = repository;
-			this.plugin.settings.unofficialPluginZipMode ??= {};
-			if (useReleaseZip) {
-				this.plugin.settings.unofficialPluginZipMode[branchManifest.id] = true;
+			const installedAuthor = (installedManifest.author ?? '').trim().toLowerCase();
+			const incomingAuthor = (branchManifest.author ?? '').trim().toLowerCase();
+			if (installedAuthor !== incomingAuthor) {
+				const replace = await confirm(
+					this.app,
+					`Already installed with a different author (${installedManifest.author || 'unknown'} → ${branchManifest.author || 'unknown'}). Overwrite it?`,
+					380,
+					undefined,
+					{ destructive: true }
+				);
+				if (!replace) {
+					new Notice(
+						`Installation cancelled. Change the plugin ID in manifest.json since "${branchManifest.id}" is already used by another author.`,
+						5500
+					);
+					return;
+				}
+				// User confirmed replacement: fall through to download and install the new repository.
+				replacingInstalled = true;
 			} else {
-				delete this.plugin.settings.unofficialPluginZipMode[branchManifest.id];
+				this.plugin.settings.unofficialPluginRepos[branchManifest.id] = repository;
+				this.plugin.settings.unofficialPluginZipMode ??= {};
+				if (useReleaseZip) {
+					this.plugin.settings.unofficialPluginZipMode[branchManifest.id] = true;
+				} else {
+					delete this.plugin.settings.unofficialPluginZipMode[branchManifest.id];
+				}
+				await this.plugin.saveSettings();
+				this.close();
+				try {
+					await this.onInstalled?.();
+				} catch (error: unknown) {
+					console.error('Failed to refresh the installed-plugins window:', error);
+				}
+				new Notice(
+					`${branchManifest.name} is already installed. Linked GitHub repository ${repository} for updates.`,
+					4500
+				);
+				return;
 			}
-			await this.plugin.saveSettings();
-			this.close();
-			try {
-				await this.onInstalled?.();
-			} catch (error: unknown) {
-				console.error('Failed to refresh the installed-plugins window:', error);
-			}
+		}
+
+		// Prevent duplicate display names with another already-installed plugin (different ID).
+		const incomingName = branchManifest.name.trim().toLowerCase();
+		const nameCollision = Object.values(this.app.plugins.manifests).find(
+			(other) =>
+				other.id !== branchManifest.id &&
+				other.name.trim().toLowerCase() === incomingName
+		);
+		if (nameCollision) {
+			const otherAuthor = nameCollision.author || 'unknown';
+			console.warn(
+				`Quick Plugin Switcher: existing plugin with same name "${nameCollision.name}" (id: "${nameCollision.id}", author: "${otherAuthor}"). Change the unofficial plugin's name in manifest.json.`
+			);
 			new Notice(
-				`${branchManifest.name} is already installed. Linked GitHub repository ${repository} for updates.`,
-				4500
+				`Name already used by another plugin (${otherAuthor}). Change the plugin name in manifest.json (see console).`,
+				5000
 			);
 			return;
 		}
@@ -542,7 +597,7 @@ export class AddGitHubPluginModal extends Modal {
 				repository,
 				manifest,
 				'unofficial',
-				{ releaseTag, useReleaseZip, installer }
+				{ releaseTag, useReleaseZip, installer, allowReplace: replacingInstalled }
 			);
 			if (!installed) {
 				new Notice(`${manifest.name} is already installed.`, 3500);
@@ -919,10 +974,10 @@ export class ReadMeModal extends Modal {
 		this.comp = new Component();
 		this.comp.load();
 		// Register once: onOpen can be called multiple times after install/enable/disable actions.
-		this.modalEl.addEventListener('mousemove', (event) => {
+		this.comp.registerDomEvent(this.modalEl, 'mousemove', (event) => {
 			this.mousePosition = { x: event.clientX, y: event.clientY };
 		});
-		this.modalEl.addEventListener('contextmenu', (event) => {
+		this.comp.registerDomEvent(this.modalEl, 'contextmenu', (event) => {
 			event.preventDefault();
 			const selectedContent = getSelectedContent();
 			if (selectedContent) {
@@ -982,7 +1037,7 @@ export class ReadMeModal extends Modal {
 			await openGitHubRepo(e, this.modal, pluginItem);
 		});
 
-		const isQPS = id === 'quick-plugin-switcher';
+		const isQPS = id === SELF_PLUGIN_ID;
 
 		// Community plugins are installed here; switching is handled in the installed-plugins window.
 		const divButtons = contentEl.createDiv({ cls: 'read-me-buttons' });

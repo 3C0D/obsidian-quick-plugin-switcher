@@ -19,7 +19,7 @@ export const COMMUNITY_CATALOG_VERSION = 1;
  */
 export const CATALOG_FORMAT_VERSION = 1;
 
-export const Filters: StringString = {
+export const Filters = {
 	all: 'all',
 	enabled: 'enabled',
 	disabled: 'disabled',
@@ -28,9 +28,9 @@ export const Filters: StringString = {
 	unofficial: 'unofficial',
 	byGroup: 'byGroup',
 	hidden: 'hidden'
-};
+} as const;
 
-export const CommFilters: StringString = {
+export const CommFilters = {
 	all: 'all',
 	enabled: 'enabled',
 	notInstalled: 'notInstalled',
@@ -38,7 +38,7 @@ export const CommFilters: StringString = {
 	byGroup: 'byGroup',
 	hidden: 'hidden',
 	hasNote: 'hasNote'
-};
+} as const;
 
 export enum TargetPlatform {
 	Desktop,
@@ -46,12 +46,12 @@ export enum TargetPlatform {
 	Both
 }
 
-export const SortBy: StringString = {
+export const SortBy = {
 	Downloads: 'by downloads',
 	Alpha: 'by alphanum',
 	Updated: 'by (recent) update',
 	Released: 'by (recent) release'
-};
+} as const;
 
 export const Groups: StringString = {
 	SelectGroup: 'All'

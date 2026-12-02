@@ -3,7 +3,8 @@ import { around } from 'monkey-around';
 import { QPSModal } from './main_modal.ts';
 import { isEnabled } from './utils.ts';
 import { QPSSettingTab } from './settings.ts';
-import { CPModal, updateNotes } from './community-plugins_modal.ts';
+import { CPModal } from './community-plugins_modal.ts';
+import { updateNotes } from './community_notes.ts';
 import { fetchData } from './github_api.ts';
 import {
 	COMMPLUGINS,
@@ -16,7 +17,7 @@ import {
 	TargetPlatform
 } from './types/variables.ts';
 import { focusSearchInput, reOpenModal } from './modal_utils.ts';
-import { addCommandToPlugin, removeCommandFromPlugin } from './modal_components.ts';
+import { addCommandToPlugin, removeCommandFromPlugin } from './plugin_commands.ts';
 import {
 	CommunityCatalogManager,
 	normalizeOfficialPluginList,
@@ -447,25 +448,12 @@ export default class QuickPluginSwitcher extends Plugin implements CommunityCata
 		const manifests = this.app.plugins.manifests || {};
 
 		// plugin have been deleted from obsidian UI ?
-		const stillInstalled: string[] = [];
-
-		for (const id of Object.keys(installed)) {
-			if (id in manifests) stillInstalled.push(id);
-			else {
-				clearTemporarySwitchState(this, id);
-				if (installed[id].commandified) {
-					await removeCommandFromPlugin(this, installed[id]);
-				}
-				delete this.settings.unofficialPluginRepos[id];
-				delete this.settings.unofficialPluginZipMode[id];
-				delete installed[id];
-			}
-		}
+		await this.updateInstalledPlugins();
+		const stillInstalled = new Set(Object.keys(installed));
 
 		for (const key of Object.keys(manifests)) {
 			// plugin has been toggled from obsidian UI ? or if is delayed unabled
-			const inListId = stillInstalled.find((id) => id === key);
-			if (inListId) {
+			if (stillInstalled.has(key)) {
 				if (
 					getTemporarySwitchState(this, key) === undefined &&
 					isEnabled(this, key) !== installed[key].enabled
@@ -537,10 +525,7 @@ export default class QuickPluginSwitcher extends Plugin implements CommunityCata
 	 * groups/notes) and stores it in the catalog cache; exeAfterDelay persists the fetch date.
 	 */
 	async pluginsCommInfo(): Promise<boolean> {
-		console.warn('Fetching community plugins info...');
-		const updated = await this.catalog.refreshFromNetwork();
-		if (updated) console.log('Community plugins info updated successfully.');
-		return updated;
+		return await this.catalog.refreshFromNetwork();
 	}
 
 	/** Throttles community data refreshes for two minutes and coalesces concurrent requests. */
@@ -549,7 +534,6 @@ export default class QuickPluginSwitcher extends Plugin implements CommunityCata
 
 		const currentTime = Date.now();
 		if (currentTime - this.settings.lastFetchExe < 120000) {
-			console.log('Skipping fetch: less than 2 minutes since last update');
 			return false;
 		}
 
@@ -596,10 +580,10 @@ export default class QuickPluginSwitcher extends Plugin implements CommunityCata
 
 		// Repair invalid values from older settings files instead of leaving a filter
 		// selected that does not exist in the dropdown (older releases saved "All").
-		if (!Object.values(Filters).includes(this.settings.filters as string)) {
+		if (!(Object.values(Filters) as string[]).includes(this.settings.filters)) {
 			this.settings.filters = Filters.all;
 		}
-		if (!Object.values(CommFilters).includes(this.settings.filtersComm as string)) {
+		if (!(Object.values(CommFilters) as string[]).includes(this.settings.filtersComm)) {
 			this.settings.filtersComm = CommFilters.all;
 		}
 		if (!Object.hasOwn(SortBy, this.settings.sortBy)) {
