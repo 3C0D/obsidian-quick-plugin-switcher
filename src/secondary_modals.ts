@@ -488,6 +488,21 @@ export class AddGitHubPluginModal extends Modal {
 			}
 		}
 
+		// Prevent duplicate display names with another already-installed plugin (different ID).
+		const incomingName = branchManifest.name.trim().toLowerCase();
+		const nameCollision = Object.values(this.app.plugins.manifests).find(
+			(other) =>
+				other.id !== branchManifest.id &&
+				other.name.trim().toLowerCase() === incomingName
+		);
+		if (nameCollision) {
+			new Notice(
+				`Cannot install "${branchManifest.name}": another installed plugin ("${nameCollision.id}" by "${nameCollision.author || 'unknown'}") already uses this name. Change the unofficial plugin's name in manifest.json.`,
+				6000
+			);
+			return;
+		}
+
 		if (isDevelopmentPluginFolderOnDisk(this.app, branchManifest.id)) {
 			new Notice(
 				`Cannot install ${branchManifest.name}: a local development folder already exists on disk for ${branchManifest.id}.`,
