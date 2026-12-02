@@ -262,7 +262,7 @@ export const populatePluginListMenu = (
 	);
 	menu.addItem((item) =>
 		item
-			.setTitle('Install plugins from json list')
+			.setTitle('Install plugins from JSON list')
 			.setIcon('list')
 			.onClick(async () => {
 				await installFromList(modal);
@@ -270,7 +270,7 @@ export const populatePluginListMenu = (
 	);
 	menu.addItem((item) =>
 		item
-			.setTitle('Install & enable plugins from json list')
+			.setTitle('Install & enable plugins from JSON list')
 			.setIcon('list')
 			.onClick(async () => {
 				await installFromList(modal, true);
