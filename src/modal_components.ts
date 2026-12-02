@@ -666,6 +666,12 @@ export const pluginActionsButton = (modal: QPSModal, el: HTMLSpanElement): void 
 				const submenu = item.setSubmenu();
 				populatePowerMenu(modal, submenu);
 			});
+			menu.addItem((item) => {
+				item.setTitle('Save & install plugins').setIcon('files');
+				const submenu = item.setSubmenu();
+				populatePluginListMenu(modal, submenu);
+			});
+			menu.addSeparator();
 			menu.addItem((item) =>
 				item
 					.setTitle('Manage Command Palette switch commands')
@@ -674,7 +680,6 @@ export const pluginActionsButton = (modal: QPSModal, el: HTMLSpanElement): void 
 						new PluginCommandsModal(modal.app, modal.plugin).open()
 					)
 			);
-			menu.addSeparator();
 			menu.addItem((item) =>
 				item
 					.setTitle('Show startup time')
@@ -683,11 +688,6 @@ export const pluginActionsButton = (modal: QPSModal, el: HTMLSpanElement): void 
 						await openStartupBreakdown(modal.app);
 					})
 			);
-			menu.addItem((item) => {
-				item.setTitle('Plugin list').setIcon('files');
-				const submenu = item.setSubmenu();
-				populatePluginListMenu(modal, submenu);
-			});
 			menu.showAtMouseEvent(event);
 		});
 };
