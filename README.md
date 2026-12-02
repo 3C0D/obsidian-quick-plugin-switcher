@@ -43,7 +43,7 @@ QPS is built around two windows that share your current vault settings:
 
 ### Community Plugins Window
 
-![Community Plugins window overview](img/second_window.png)
+![Community Plugins window overview](img/new/second_window.png)
 
 ### Highlights
 
@@ -244,10 +244,10 @@ Click the **cloud button** in the main window to open the Community Plugins brow
 
 ### Filters & Sorting
 
-![Community plugins filters and sort dropdowns](img/comfilters.jpg)
+![Community plugins filter dropdown, sort button, invert checkbox and search](img/new/comfilters.png)
 
 - **Filters**: `All`, `Enabled`, `Installed`, `Not Installed`, `By Group`, `Hidden`, and `With Note`.
-- **Sort**: downloads, alphabetical, recently updated, or catalog order—plus **`Inv`** to invert the sort direction.
+- **Sort**: click the sort button for downloads, alphabetical, recently updated, or recently released—plus **`Inv`** to invert the sort direction.
 - **Search**: matches plugin **name**, **author**, and **description** with highlighted matches.
 
 ### Vault & JSON Sync
@@ -268,7 +268,9 @@ Right-click any group in the Community Plugins bar to run catalog batch operatio
 
 ### Plugin Cards, Notes & Built-in README
 
-![Community plugin cards with notes and enabled status](img/compluginitems.png)
+![Community plugin cards with notes and enabled status](img/new/compluginitems.png)
+
+- **Status indicators**: the purple **Installed** badge marks installed plugins; the green power icon marks enabled plugins.
 
 - **Personal plugin notes**: click the **note button** (or hover a card and press **`n`**) to write notes about any community plugin. Cards with an existing note display a highlighted green note icon:
 
@@ -288,7 +290,7 @@ Right-click any group in the Community Plugins bar to run catalog batch operatio
 
 Hover over a community plugin card and press:
 
-![Community plugins shortcuts bar](img/comshortcuts.png)
+![Community plugins shortcuts bar](img/new/comshortcuts.png)
 
 | Key / Gesture | Action |
 | --- | --- |
