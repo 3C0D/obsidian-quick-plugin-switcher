@@ -347,16 +347,16 @@ export class QPSModal extends Modal {
 				setIcon(gitHubIcon, 'github');
 			});
 			el.createSpan(
-				{ text: ' (i/ctrl)ℹ️ ' },
+				{ text: ' (ctrl)🚩 ' },
 				(hint) =>
 					setTooltip(
 						hint,
-						'Over a plugin: short info.',
+						'Over a plugin name: short info.',
 						{ placement: 'top' }
 					)
 			);
 			el.createSpan(
-				{ text: '(c)🌐 ' },
+				{ text: '(i)🌐 ' },
 				(hint) =>
 					setTooltip(hint, 'Over a plugin: community page.', {
 						placement: 'top'
