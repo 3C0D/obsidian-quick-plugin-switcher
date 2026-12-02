@@ -1,3 +1,4 @@
+import { AddGitHubPluginModal } from './secondary_modals.ts';
 import { type App, ButtonComponent, Menu, Notice, Platform } from 'obsidian';
 import { compare, valid } from 'semver';
 import type QuickPluginSwitcher from './main.ts';
@@ -150,6 +151,20 @@ export const Check4UpdatesButton = (modal: QPSModal, el: HTMLSpanElement): void 
 			const pendingUpdates = getPendingPluginUpdates(modal);
 			const pendingUnofficialUpdates = getPendingUnofficialPluginUpdates(modal);
 			const menu = new Menu();
+
+			menu.addItem((item) =>
+				item
+					.setTitle('Install unofficial plugin from GitHub')
+					.setIcon('github')
+					.onClick(() =>
+						new AddGitHubPluginModal(
+							modal.app,
+							modal.plugin,
+							() => reOpenModal(modal, false, false)
+						).open()
+					)
+			);
+			menu.addSeparator();
 
 			if (!catalogLoaded) {
 				menu.addItem((item) =>
