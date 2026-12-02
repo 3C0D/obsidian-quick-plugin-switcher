@@ -660,11 +660,6 @@ export const pluginActionsButton = (modal: QPSModal, el: HTMLSpanElement): void 
 		.setTooltip('Plugin tools')
 		.onClick((event: MouseEvent) => {
 			const menu = new Menu();
-			menu.addItem((item) => {
-				item.setTitle('Toggle plugins').setIcon('toggle-right');
-				const submenu = item.setSubmenu();
-				populatePowerMenu(modal, submenu);
-			});
 			menu.addItem((item) =>
 				item
 					.setTitle('Install unofficial plugin from GitHub')
@@ -681,6 +676,11 @@ export const pluginActionsButton = (modal: QPSModal, el: HTMLSpanElement): void 
 				item.setTitle('Save & install plugins').setIcon('files');
 				const submenu = item.setSubmenu();
 				populatePluginListMenu(modal, submenu);
+			});
+			menu.addItem((item) => {
+				item.setTitle('Toggle plugins').setIcon('toggle-right');
+				const submenu = item.setSubmenu();
+				populatePowerMenu(modal, submenu);
 			});
 			menu.addSeparator();
 			menu.addItem((item) =>
