@@ -184,7 +184,6 @@ export const Check4UpdatesButton = (modal: QPSModal, el: HTMLSpanElement): void 
 						await searchUpdates(modal);
 					})
 			);
-			menu.addSeparator();
 			menu.addItem((item) =>
 				item
 					.setTitle('Cancel pending official plugin updates')

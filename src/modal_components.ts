@@ -673,7 +673,6 @@ export const pluginActionsButton = (modal: QPSModal, el: HTMLSpanElement): void 
 				const submenu = item.setSubmenu();
 				populatePowerMenu(modal, submenu);
 			});
-			menu.addSeparator();
 			menu.addItem((item) =>
 				item
 					.setTitle('Manage Command Palette switch commands')
