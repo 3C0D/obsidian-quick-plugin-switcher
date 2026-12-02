@@ -129,13 +129,7 @@ await proof('A2: saving a note discards a concurrent external edit', async () =>
   await h.save('edited\n');
   assert.ok(!h.read().includes('New external note'));
 });
-await proof('A3: rejected H1 callback removes the previous note', async () => {
-  const h = noteHarness('# A\n\nOld note\n');
-  await h.open('A');
-  await h.save(null);
-  assert.ok(!h.read().includes('Old note'));
-  assert.equal(/^#\s*/.test('## Valid subheading'), true);
-});
+// A3 was fixed in step 1; its desired behavior lives in test-notes.ts.
 
 const groupItems: any[] = [];
 const groups = evaluate(read('src/groups.ts'), (id) => {

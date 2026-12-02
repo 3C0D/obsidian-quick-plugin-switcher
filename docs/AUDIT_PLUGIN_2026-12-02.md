@@ -1,5 +1,10 @@
 # Audit QPS — 2 décembre 2026
 
+## Suivi des corrections
+
+- **Étape 1 — A3 corrigé** : une annulation ne modifie plus le fichier ; une saisie contenant un H1 est refusée sans sauvegarde et reste dans l'éditeur. Les sous-titres H2/H3 sont acceptés. Onze scénarios de régression : `yarn test:notes`. Le scénario A3 a été retiré du script de confirmation des bugs, qui reproduit désormais onze scénarios non corrigés. Aucun essai graphique Obsidian effectué. La détection des titres reste volontairement conservative dans les blocs de code ; leur analyse relève du prochain travail sur le format des sections.
+- Le reste du rapport ci-dessous décrit l'état constaté au moment de l'audit initial ; A1 et A2 restent notamment à corriger.
+
 ## Conclusion
 
 La base n'a pas besoin d'une réécriture générale. Les protections ZIP, le cache du catalogue et les tests existants sont utiles. En revanche, **les notes personnelles présentent des risques de perte ou de mauvais rattachement de contenu**. La gestion des erreurs au démarrage et la conservation de l'état lors d'un changement de plateforme doivent également être corrigées en priorité.

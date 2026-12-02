@@ -25,7 +25,8 @@
     "test:catalog": "tsx scripts/test-community-catalog.ts",
     "check:plugin-ids": "tsx scripts/check-community-plugin-ids.ts",
     "prettier": "prettier --check '**/*.{ts,json}'",
-    "prettier:fix": "prettier --write '**/*.{ts,json}'"
+    "prettier:fix": "prettier --write '**/*.{ts,json}'",
+    "test:notes": "tsx scripts/test-notes.ts"
   },
   "keywords": [],
   "author": "3C0D",

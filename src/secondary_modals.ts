@@ -1249,23 +1249,16 @@ export class SeeNoteModal extends Modal {
 			// Persist on blur so accidental modal close does not drop edits.
 			text.inputEl.onblur = async () => {
 				this.sectionContent = text.getValue();
-				const lines = this.sectionContent.split('\n');
-				let stop = false;
-				for (const line of lines) {
-					// H1 would break the notes file structure, copy to clipboard as fallback
-					if (/^#\s*/.test(line)) {
-						new Notice(
-							'H1 are not allowed, content was paste in clipboard',
-							4000
-						);
-						navigator.clipboard.writeText(this.sectionContent);
-						await this.cb(null);
-						stop = true;
-						break;
-					}
+				// Reject actual H1 headings, not valid H2/H3 subheadings.
+				// Keep the draft open; invalid input is not a deletion request.
+				const hasH1 = this.sectionContent.split('\n').some((line) =>
+					/^ {0,3}#(?:[ \t]|$)/.test(line.replace(/\r$/, ''))
+				);
+				if (hasH1) {
+					new Notice('H1 titles are not allowed. Your note has not been changed; please correct the heading.', 5000);
+					return;
 				}
 				this.close();
-				if (stop) return;
 				if (this.sectionContent && !this.sectionContent.endsWith('\n')) {
 					this.sectionContent = this.sectionContent + '\n';
 				}

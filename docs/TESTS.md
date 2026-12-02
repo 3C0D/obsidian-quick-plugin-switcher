@@ -116,3 +116,9 @@ Les tests simulent les requêtes et leur invalidation ; le cycle de vie du moteu
 Pas vraiment un test. Télécharge la liste officielle des plugins communautaires depuis GitHub (**connexion Internet nécessaire**) et vérifie que chaque identifiant est accepté par `isValidPluginId()`.
 
 Fin normale : `Validated <nombre> official community plugin IDs.`
+
+## Notes personnelles — étape 1
+
+`yarn test:notes` : onze scénarios sur la classe réelle de l’éditeur et le callback de stockage, avec dépendances Obsidian simulées. Vérifie le refus sans écriture des H1 (y compris indentation, tabulation et CRLF), la correction du même brouillon, les H2/H3, les tags, la suppression volontaire par texte vide et l’annulation sans écriture.
+
+À vérifier dans Obsidian : saisir un H1 dans une note existante puis quitter le champ ; vérifier que le texte reste corrigeable et que le fichier n’a pas changé. Remplacer par un H2 puis sauvegarder. Les autres défauts de découpage des sections et de modifications concurrentes ne sont pas corrigés par cette étape.

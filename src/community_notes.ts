@@ -119,12 +119,8 @@ async function cb(
 	content: string,
 	_this?: ReadMeModal
 ): Promise<void> {
-	// Case 1: Result is null - Removes the section
-	if (result === null) {
-		const updatedContent = content.replace(sectionContent, '');
-		await modal.app.vault.modify(note, updatedContent);
-		return;
-	}
+	// Cancellation or rejected input must never modify the existing note.
+	if (result === null) return;
 
 	// Case 2: Result is empty - Removes the section and updates settings
 	if (result.trim() === '') {
