@@ -1234,36 +1234,43 @@ export class SeeNoteModal extends Modal {
 	}
 
 	onOpen(): void {
-		const { contentEl: El } = this;
-		El.createEl('h6', {
-			text: "Don't include H1 titles. To delete a note delete all content. Saved on close.",
-			cls: 'read-me-shortcuts '
-		});
-		El.createEl('h3', {
+		const { contentEl } = this;
+		this.modalEl.addClass('qps-note-modal');
+		contentEl.empty();
+		contentEl.addClass('qps-note-content');
+		contentEl.createEl('h3', {
 			text: this.pluginItem.name + ' by ' + this.pluginItem.author
 		});
-		new Setting(El).addTextArea((text) => {
-			text.setValue(this.sectionContent ?? '');
-			text.inputEl.rows = 40;
-			text.inputEl.cols = 82;
-			// Persist on blur so accidental modal close does not drop edits.
-			text.inputEl.onblur = async () => {
-				this.sectionContent = text.getValue();
-				// Reject actual H1 headings, not valid H2/H3 subheadings.
-				// Keep the draft open; invalid input is not a deletion request.
-				const hasH1 = this.sectionContent.split('\n').some((line) =>
-					/^ {0,3}#(?:[ \t]|$)/.test(line.replace(/\r$/, ''))
-				);
-				if (hasH1) {
-					new Notice('H1 titles are not allowed. Your note has not been changed; please correct the heading.', 5000);
-					return;
-				}
+		contentEl.createEl('p', {
+			text: 'Clear all text and save to delete this note.',
+			cls: 'setting-item-description'
+		});
+		const editor = contentEl.createEl('textarea', { cls: 'qps-note-editor' });
+		editor.value = this.sectionContent ?? '';
+		editor.setAttribute('aria-label', `Note for ${this.pluginItem.name}`);
+		const actions = contentEl.createDiv({ cls: 'qps-note-actions' });
+		let saving = false;
+		new ButtonComponent(actions).setButtonText('Cancel').onClick(() => this.close());
+		const save = new ButtonComponent(actions).setButtonText('Save').setCta().onClick(async () => {
+			if (saving) return;
+			const draft = editor.value;
+			if (draft.split('\n').some((line) => /^ {0,3}#(?:[ \t]|$)/.test(line.replace(/\r$/, '')))) {
+				new Notice('H1 titles are not allowed. Use ## or ### instead.', 5000);
+				editor.focus();
+				return;
+			}
+			saving = true;
+			save.setDisabled(true);
+			try {
+				await this.cb(draft && !draft.endsWith('\n') ? draft + '\n' : draft);
 				this.close();
-				if (this.sectionContent && !this.sectionContent.endsWith('\n')) {
-					this.sectionContent = this.sectionContent + '\n';
-				}
-				await this.cb(this.sectionContent);
-			};
+			} catch (error: unknown) {
+				console.warn('Quick Plugin Switcher could not save the note:', error);
+				new Notice('Could not save the note. Your draft is still available; please try again.', 5000);
+			} finally {
+				saving = false;
+				save.setDisabled(false);
+			}
 		});
 	}
 }

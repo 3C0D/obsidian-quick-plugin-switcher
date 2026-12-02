@@ -14,36 +14,57 @@ const declaration = source.statements.find(
     ts.isClassDeclaration(node) && node.name?.text === 'SeeNoteModal'
 );
 assert.ok(declaration);
-let draft = '';
-let input: { rows?: number; cols?: number; onblur?: () => Promise<void> };
 let closed = false;
+let editor: any;
+const buttons = new Map<string, any>();
 const notices: string[] = [];
+function element(tag = ''): any {
+  const el: any = {
+    value: '',
+    addClass() {},
+    empty() {},
+    setAttribute() {},
+    focus() {},
+    createEl: (child: string) => element(child),
+    createDiv: () => element()
+  };
+  if (tag === 'textarea') editor = el;
+  return el;
+}
 class Modal {
-  contentEl = { createEl() {} };
+  contentEl = element();
+  modalEl = element();
   close(): void {
     closed = true;
   }
 }
-class Setting {
-  addTextArea(callback: (text: unknown) => void): void {
-    input = {};
-    callback({
-      setValue: (value: string) => {
-        draft = value;
-      },
-      getValue: () => draft,
-      inputEl: input
-    });
+class ButtonComponent {
+  disabled = false;
+  action!: () => Promise<void> | void;
+  setButtonText(text: string): this {
+    buttons.set(text, this);
+    return this;
+  }
+  setCta(): this {
+    return this;
+  }
+  setDisabled(value: boolean): this {
+    this.disabled = value;
+    return this;
+  }
+  onClick(action: () => Promise<void> | void): this {
+    this.action = action;
+    return this;
   }
 }
 const output = ts.transpileModule(declaration.getText(source), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
 }).outputText;
 const exports: any = {};
-new Function('exports', 'Modal', 'Setting', 'Notice', output)(
+new Function('exports', 'Modal', 'ButtonComponent', 'Notice', output)(
   exports,
   Modal,
-  Setting,
+  ButtonComponent,
   class {
     constructor(message: string) {
       notices.push(message);
@@ -51,50 +72,96 @@ new Function('exports', 'Modal', 'Setting', 'Notice', output)(
   }
 );
 let passed = 0;
-for (const heading of ['# Invalid', '#', '   # Indented', '#\tTabbed', '#\r\nBody']) {
+function openEditor(cb: (value: string) => Promise<void>): any {
   closed = false;
-  const saved: unknown[] = [];
+  buttons.clear();
   const modal = new exports.SeeNoteModal(
     {},
     {},
     { name: 'A', author: 'Author' },
     'Original',
-    async (value: unknown) => {
-      saved.push(value);
-    }
+    cb
   );
   modal.onOpen();
-  draft = heading;
-  await input!.onblur!();
+  return modal;
+}
+for (const heading of ['# Invalid', '#', '   # Indented', '#\tTabbed', '#\r\nBody']) {
+  const saved: unknown[] = [];
+  openEditor(async (value) => {
+    saved.push(value);
+  });
+  editor.value = heading;
+  await buttons.get('Save').action();
   assert.equal(closed, false);
   assert.deepEqual(saved, []);
-  assert.ok(notices.at(-1)?.includes('not been changed'));
-  // Correcting the same draft must still allow saving it.
-  draft = '## Corrected';
-  await input!.onblur!();
+  assert.equal(editor.value, heading);
+  assert.ok(notices.at(-1)?.includes('H1'));
+  editor.value = '## Corrected';
+  await buttons.get('Save').action();
   assert.equal(closed, true);
   assert.deepEqual(saved, ['## Corrected\n']);
   passed++;
 }
 for (const body of ['## Subheading', '### Subheading', '#tag', 'Ordinary note', '']) {
-  closed = false;
   const saved: unknown[] = [];
-  const modal = new exports.SeeNoteModal(
-    {},
-    {},
-    { name: 'A', author: 'Author' },
-    'Original',
-    async (value: unknown) => {
-      saved.push(value);
-    }
-  );
-  modal.onOpen();
-  draft = body;
-  await input!.onblur!();
+  openEditor(async (value) => {
+    saved.push(value);
+  });
+  editor.value = body;
+  assert.equal(editor.onblur, undefined);
+  assert.deepEqual(saved, []);
+  await buttons.get('Save').action();
   assert.equal(closed, true);
   assert.deepEqual(saved, [body ? body + '\n' : '']);
   passed++;
 }
+for (const cancel of [true, false]) {
+  const saved: unknown[] = [];
+  const modal = openEditor(async (value) => {
+    saved.push(value);
+  });
+  editor.value = 'Unsaved';
+  if (cancel) buttons.get('Cancel').action();
+  else modal.close();
+  assert.equal(closed, true);
+  assert.deepEqual(saved, []);
+  passed++;
+}
+let attempts = 0;
+openEditor(async () => {
+  if (++attempts === 1) throw new Error('simulated save error');
+});
+editor.value = 'Keep draft';
+const originalWarn = console.warn;
+try {
+  console.warn = () => {};
+  await buttons.get('Save').action();
+} finally {
+  console.warn = originalWarn;
+}
+assert.equal(closed, false);
+assert.equal(editor.value, 'Keep draft');
+assert.equal(buttons.get('Save').disabled, false);
+await buttons.get('Save').action();
+assert.equal(closed, true);
+passed++;
+let release!: () => void;
+let calls = 0;
+openEditor(async () => {
+  calls++;
+  await new Promise<void>((resolve) => {
+    release = resolve;
+  });
+});
+const pending = buttons.get('Save').action();
+assert.equal(closed, false);
+assert.equal(buttons.get('Save').disabled, true);
+await buttons.get('Save').action();
+assert.equal(calls, 1);
+release();
+await pending;
+assert.equal(closed, true);
+passed++;
 
 // Guard the persistence boundary as well: a null callback is cancellation,
 // never an instruction to remove the old body.
@@ -142,7 +209,7 @@ await notes.handleNote(
 await callback!(null);
 assert.equal(content, '# A\n\nOriginal\n');
 assert.equal(writes, 0);
-console.log(`${passed + 1} note regression scenarios passed.`);
+console.log(`${passed + 1} note editor/cancellation regression scenarios passed.`);
 
 const noop = async (): Promise<void> => {};
 async function saveSection(initial: string, name: string, body: string): Promise<string> {

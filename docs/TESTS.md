@@ -126,3 +126,11 @@ Fin normale : `Validated <nombre> official community plugin IDs.`
 ## Notes personnelles — étape 2
 
 `yarn test:notes` comprend aussi dix scénarios sur le stockage : titres préfixes (Git/GitHub), corps identiques, section vide intermédiaire, suppression ciblée, noms contenant des caractères regex, CRLF, absence de ligne vide après le titre, absence de saut final et exemples avec clôtures backticks/tildes. Le total est de 21 scénarios. Aucun changement de format ni migration ; les sauvegardes concurrentes restent hors périmètre.
+
+## Notes personnelles — étape 3 : éditeur explicite
+
+L'éditeur utilise maintenant **Save** et **Cancel** ; la perte de focus ne fait rien. La croix/Échap ferment sans sauvegarder. Save refuse les H1 avec une notice sans fermer la fenêtre. Une erreur d'enregistrement garde le brouillon et permet une nouvelle tentative ; les clics Save simultanés sont ignorés pendant l'écriture.
+
+`yarn test:notes` : 25 scénarios au total (15 éditeur/annulation, 10 stockage ciblé). Les mocks ne valident pas le rendu CSS ni le comportement réel de la croix/Échap d'Obsidian.
+
+À vérifier dans Obsidian : largeur étroite, petit écran et clavier mobile ; zone de texte sans débordement horizontal, boutons accessibles, clic hors du texte sans sauvegarde, Cancel/croix/Échap sans modification, Save valide et ferme, H1 refusé avec texte conservé, H2 accepté. Effacer le texte puis Save supprime la note comme auparavant.
