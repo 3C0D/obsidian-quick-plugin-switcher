@@ -237,14 +237,13 @@ export class PluginCommandsModal extends Modal {
 				});
 		});
 		addSetting.addText((text) => {
-			const initialPlugin = selectedPlugin();
 			text
 				.setPlaceholder(
 					installedPlugins.length
 						? 'Search plugin by name or id...'
 						: 'No installed plugins'
 				)
-				.setValue(initialPlugin ? formatPluginLabel(initialPlugin) : '')
+				.setValue('')
 				.setDisabled(installedPlugins.length === 0)
 				.onChange((value) => {
 					const trimmed = value.trim();
