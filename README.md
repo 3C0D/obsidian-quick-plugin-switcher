@@ -273,9 +273,9 @@ Open **`⋮` → Save & install plugins** in the Installed Plugins window to mig
 
 ### Community Groups
 
-Right-click any group in the Community Plugins bar to run catalog batch operations (install, install & enable, uninstall, or clear group):
+Right-click any group in the Community Plugins bar to run catalog batch operations (install, install & enable, uninstall, or clear group memberships without uninstalling plugins):
 
-![Community plugins group context menu](img/commgroupcontext.png)
+![Community plugins group context menu](img/new/commgroupcontext.png)
 
 ### Plugin Cards, Notes & Built-in README
 
