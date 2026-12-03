@@ -1,17 +1,38 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import ts from 'typescript';
-import { Groups, GroupsComm } from '../src/types/variables.ts';
+import { Groups, GroupsComm, Filters, CommFilters } from '../src/types/variables.ts';
 
 const Platform = { isDesktop: true, isMobile: false };
 let refreshes = 0;
+let dropdown: any;
+class DropdownComponent {
+  options: any;
+  value = '';
+  change: any;
+  constructor(_el: unknown) {
+    dropdown = this;
+  }
+  addOptions(options: unknown) {
+    this.options = options;
+    return this;
+  }
+  setValue(value: string) {
+    this.value = value;
+    return this;
+  }
+  onChange(callback: unknown) {
+    this.change = callback;
+    return this;
+  }
+}
 const code = ts.transpileModule(fs.readFileSync('src/groups.ts', 'utf8'), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
 }).outputText;
 const exports: any = {};
 new Function('exports', 'require', code)(exports, (id: string) => {
-  if (id === 'obsidian') return { Platform, Notice: class {} };
-  if (id === './types/variables.ts') return { Groups, GroupsComm };
+  if (id === 'obsidian') return { Platform, DropdownComponent, Notice: class {} };
+  if (id === './types/variables.ts') return { Groups, GroupsComm, Filters, CommFilters };
   if (id === './utils.ts')
     return {
       withHint: (text: string) => text,
@@ -269,3 +290,129 @@ for (const kind of ['installed', 'community'])
 console.log(
   '4 group rename scenarios passed: unchanged restores in place, changed preserves scroll, Enter+blur runs once.'
 );
+
+// A11: exercise real dropdown, removal callbacks, title rebuild and community filter.
+const commFile = ts.createSourceFile(
+  'community.ts',
+  fs.readFileSync('src/community-plugins_modal.ts', 'utf8'),
+  ts.ScriptTarget.Latest,
+  true
+);
+const filterNode = commFile.statements.find(
+  (node) => ts.isFunctionDeclaration(node) && node.name?.text === 'cpmModeSort'
+)!;
+const filterCode = ts.transpileModule(filterNode.getText(commFile), {
+  compilerOptions: { target: ts.ScriptTarget.ES2022 }
+}).outputText;
+const communityFilter = new Function(
+  'CommFilters',
+  'getIndexFromSelectedGroup',
+  filterCode + '; return cpmModeSort;'
+)(CommFilters, exports.getIndexFromSelectedGroup);
+let selectionPassed = 0;
+for (const kind of ['installed', 'community']) {
+  Object.assign(Groups, {
+    SelectGroup: 'All',
+    Group1: 'Installed one',
+    Group2: 'Installed two'
+  });
+  Object.assign(GroupsComm, {
+    SelectGroup: 'All',
+    Group1: 'Community one',
+    Group2: 'Community two'
+  });
+  const settings: any = {
+    selectedGroup: 'Group1',
+    selectedGroupComm: 'Group2',
+    filters: Filters.byGroup,
+    filtersComm: CommFilters.byGroup,
+    groups: {},
+    groupsComm: {},
+    installed: { a: { groupInfo: { groupIndices: [1, 2] } } },
+    commPlugins: {
+      a: { repo: 'o/a', groupCommInfo: { groupIndices: [1] } },
+      b: { repo: 'o/b', groupCommInfo: { groupIndices: [2] } }
+    }
+  };
+  const modal = { modalKind: kind, plugin: { settings, lengthAll: 1 } };
+  const key = kind === 'community' ? 'selectedGroupComm' : 'selectedGroup';
+  const other = kind === 'community' ? 'selectedGroup' : 'selectedGroupComm';
+  const otherInitial = settings[other];
+  exports.byGroupDropdowns(modal, {});
+  assert.equal(dropdown.value, settings[key]);
+  await dropdown.change('Group2');
+  assert.equal(settings[key], 'Group2');
+  assert.equal(settings[other], otherInitial);
+  assert.deepEqual(communityFilter(modal, ['a', 'b'], new Set(), new Set()), ['b']);
+  selectionPassed++;
+  // Emptying the selected group resets only this window.
+  const menu = new Menu();
+  exports.addRemoveGroupMenuItems(modal, menu, 2);
+  await menu.items[0].action();
+  assert.equal(settings[key], 'SelectGroup');
+  assert.equal(settings[other], otherInitial);
+  selectionPassed++;
+  settings[key] = 'Group6';
+  exports.setGroupTitle(modal, kind === 'community' ? GroupsComm : Groups, 1);
+  assert.equal(settings[key], 'SelectGroup');
+  assert.equal(settings[other], otherInitial);
+  selectionPassed++;
+  settings[key] = 'Group1';
+  exports.byGroupDropdowns(modal, {});
+  assert.equal(dropdown.value, 'Group1');
+  const remove = new Menu();
+  const item = kind === 'community' ? settings.commPlugins.a : settings.installed.a;
+  exports.addRemoveItemGroupMenuItems(modal, remove, item);
+  await remove.items[0].action();
+  assert.equal(settings[key], 'SelectGroup');
+  assert.equal(settings[other], otherInitial);
+  selectionPassed++;
+}
+console.log(`${selectionPassed} independent group selection scenarios passed.`);
+
+const settingsFile = ts.createSourceFile(
+  'settings.ts',
+  fs.readFileSync('src/settings.ts', 'utf8'),
+  ts.ScriptTarget.Latest,
+  true
+);
+const settingsClass = settingsFile.statements.find(
+  (node) => ts.isClassDeclaration(node) && node.name?.text === 'QPSSettingTab'
+) as ts.ClassDeclaration;
+const reduction = settingsClass.members.find(
+  (node) =>
+    ts.isMethodDeclaration(node) &&
+    node.name.getText(settingsFile) === 'handleGroupReduction'
+)!;
+const reductionCode = ts.transpileModule(
+  'class Reduction { ' + reduction.getText(settingsFile) + ' }',
+  { compilerOptions: { target: ts.ScriptTarget.ES2022 } }
+).outputText;
+const Reduction = new Function(reductionCode + ';return Reduction;')();
+for (const community of [false, true]) {
+  for (const selected of ['Group1', 'Group3']) {
+    const tab = new Reduction();
+    const settings = {
+      selectedGroup: 'Group3',
+      selectedGroupComm: 'Group3',
+      installed: {},
+      commPlugins: {}
+    };
+    const key = community ? 'selectedGroupComm' : 'selectedGroup';
+    const other = community ? 'selectedGroup' : 'selectedGroupComm';
+    settings[key] = selected;
+    tab.plugin = { settings };
+    let saves = 0;
+    tab.persistSettings = async () => {
+      saves++;
+    };
+    await tab.handleGroupReduction(
+      community ? 'numberOfGroupsComm' : 'numberOfGroups',
+      1
+    );
+    assert.equal(settings[key], selected === 'Group1' ? 'Group1' : 'SelectGroup');
+    assert.equal(settings[other], 'Group3');
+    assert.equal(saves, 1);
+  }
+}
+console.log('4 settings group-reduction selection scenarios passed.');

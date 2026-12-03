@@ -222,6 +222,12 @@ export class QPSSettingTab extends PluginSettingTab {
 			}
 		}
 
+		const selectionKey = key === 'numberOfGroups' ? 'selectedGroup' : 'selectedGroupComm';
+		const selected = settings[selectionKey];
+		if (selected !== 'SelectGroup' &&
+			(!/^Group[1-6]$/.test(selected) || Number(selected.slice(5)) > value)) {
+			settings[selectionKey] = 'SelectGroup';
+		}
 		settings[key] = value;
 		await this.persistSettings();
 	}

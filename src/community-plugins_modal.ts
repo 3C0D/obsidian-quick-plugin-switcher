@@ -718,7 +718,7 @@ function cpmModeSort(
 			return listItems.filter((item) => commPlugins[item].hasNote);
 		},
 		[CommFilters.byGroup]: () => {
-			const groupIndex = getIndexFromSelectedGroup(settings.selectedGroup);
+			const groupIndex = getIndexFromSelectedGroup(settings.selectedGroupComm);
 			if (groupIndex !== 0) {
 				return listItems.filter(
 					(i) =>

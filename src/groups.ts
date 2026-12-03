@@ -29,6 +29,20 @@ const emptyPluginBatchResult = (): PluginBatchResult => ({
 	failed: []
 });
 
+/** Keeps each window's selection valid without touching the other window. */
+export function normalizeGroupSelection(modal: QPSModal | CPModal): void {
+	const { settings } = modal.plugin;
+	const community = modal.modalKind === 'community';
+	const key = community ? 'selectedGroupComm' : 'selectedGroup';
+	const groups = community ? GroupsComm : Groups;
+	const selected = settings[key];
+	if (selected !== 'SelectGroup' &&
+		(!Object.prototype.hasOwnProperty.call(groups, selected) ||
+		 groupIsEmpty(getIndexFromSelectedGroup(selected), modal))) {
+		settings[key] = 'SelectGroup';
+	}
+}
+
 /** Renders the group filter dropdown, only showing non-empty groups. */
 export const byGroupDropdowns = (
 	modal: QPSModal | CPModal,
@@ -57,11 +71,13 @@ export const byGroupDropdowns = (
 					getEmojiForGroup(groupIndex).emoji + groups[groupKey];
 			}
 		}
+		normalizeGroupSelection(modal);
+		const selectionKey = modal.modalKind === 'community' ? 'selectedGroupComm' : 'selectedGroup';
 		new DropdownComponent(contentEl)
 			.addOptions(dropdownOptions)
-			.setValue(settings.selectedGroup)
+			.setValue(settings[selectionKey])
 			.onChange(async (value) => {
-				settings.selectedGroup = value;
+				settings[selectionKey] = value;
 				await reOpenModal(modal);
 			});
 	}
@@ -487,6 +503,7 @@ export const setGroupTitle = (
 			Groups[`Group${i}`] = `${groupKey}`;
 		}
 	}
+	normalizeGroupSelection(modal);
 };
 
 export function addRemoveItemGroupMenuItems(
@@ -521,9 +538,7 @@ export function addRemoveItemGroupMenuItems(
 					const info = isQPS ? (pluginItem as PluginInstalled).groupInfo : (pluginItem as PluginCommInfo).groupCommInfo;
 					const groupSettings = isQPS ? settings.groups : settings.groupsComm;
 					if (info) info.hidden = info.groupIndices.some((index) => groupSettings[index]?.hidden === true);
-					if (groupIsEmpty(groupIndex, modal)) {
-						settings.selectedGroup = 'SelectGroup';
-					}
+					normalizeGroupSelection(modal);
 					await reOpenModal(modal);
 				});
 			});
@@ -595,6 +610,7 @@ export function addRemoveGroupMenuItems(
 				}
 				// Reset the empty group's flag only after all members have been processed.
 				if (groupSettings[groupNumber]) groupSettings[groupNumber].hidden = false;
+				normalizeGroupSelection(modal);
 				await reOpenModal(modal);
 				if (pluginsRemoved) {
 					new Notice(`All plugins removed from ${groupValue}`, 2500);
@@ -762,16 +778,14 @@ export async function rmvAllGroupsFromPlugin(
 	modal: QPSModal | CPModal,
 	pluginItem: PluginInstalled | PluginCommInfo
 ): Promise<void> {
-	const { plugin } = modal;
 	if ('repo' in pluginItem) {
 		pluginItem.groupCommInfo.groupIndices = [];
 		pluginItem.groupCommInfo.hidden = false;
-		plugin.settings.selectedGroupComm = 'SelectGroup';
 	} else {
 		pluginItem.groupInfo.groupIndices = [];
 		pluginItem.groupInfo.hidden = false;
-		plugin.settings.selectedGroup = 'SelectGroup';
 	}
+	normalizeGroupSelection(modal);
 	await reOpenModal(modal);
 }
 
