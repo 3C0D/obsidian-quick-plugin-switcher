@@ -2,6 +2,8 @@
 
 ## Suivi des corrections
 
+- **Menus de groupes — A5 corrigé** : les menus Add to group / Remove from group énumèrent les groupes de leur fenêtre. Les callbacks utilisaient déjà les appartenances de la bonne fenêtre : pas de contamination entre collections démontrée. Le menu d'ajout pouvait afficher les mauvais noms et le retrait manquer des groupes supplémentaires. Quatre parcours de régression desktop/mobile × installed/community : `yarn test:group-menus`. Le script d'audit conserve quatre scénarios non corrigés. A6 (visibilité après vidage) et A11 (sélection du groupe) restent distincts.
+
 - **Plateformes — A9 et A10 corrigés** : préservation de l'intention lors des changements de cible, blocage des activations sur plateforme exclue et lots ignorant ces plugins sans écraser leurs préférences. Menu à choix unique, plugins nativement desktop-only masqués dans la liste installée sur mobile. Voir [PLATFORM_SYNC.md](PLATFORM_SYNC.md). Trente-deux scénarios simulés ; synchronisation et UI sur appareils réels restent à valider. Le script d'audit conserve cinq scénarios non corrigés.
 
 - **Démarrage — A4 corrigé** : isolation par plugin dans `handleDelayedPlugins`, bilan des échecs de préparation et signalement des erreurs d'activation différée. Les plugins suivants et le préchargement du catalogue restent traités après une erreur isolée. Dix scénarios : `yarn test:startup`. Le script d'audit ne reproduit plus que sept scénarios non corrigés. Les autres étapes d'initialisation restent hors périmètre.

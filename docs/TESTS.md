@@ -176,3 +176,9 @@ Les entrées sont ajoutées après installation réussie ou association réussie
 À vérifier dans Obsidian : suggestions souris/clavier/tactile dans les trois champs, collage URL, installation puis réouverture, désinstallation/réinstallation depuis l'historique, Clear history. Aucun envoi réseau à la simple recherche dans l'historique.
 
 Les suggestions sont maintenant spécifiques au champ : URL = fiche complète et remplissage des trois champs ; Publisher = propriétaire seul ; Repository = nom du dépôt seul. Les deux derniers ne changent que leur propre champ et effacent l'ancienne URL prioritaire. Les valeurs répétées sont dédupliquées dans chaque liste. Le test couvre aussi le rendu réel des suggestions et la déduplication des propriétaires.
+
+## Menus de groupes : isolation entre fenêtres
+
+`yarn test:group-menus` couvre quatre parcours (installed/community × desktop/mobile) sur les fonctions réelles : noms et nombres de groupes différents, ajout au groupe communautaire supplémentaire, propagation de son état masqué uniquement à la fiche communautaire, entrée déjà membre grisée sur desktop/omise sur mobile, retrait depuis le bon groupe et absence d'effet sur la fiche de même identifiant dans l'autre fenêtre. Les menus sans appartenance sont vides et chaque action rafraîchit sa fenêtre.
+
+Correctif A5 : choisir Groups ou GroupsComm pour l'énumération des menus Add to group / Remove from group. Le callback utilisait déjà la bonne collection d'appartenances ; le défaut ne démontrait pas de contamination des données entre fenêtres. Le retrait lisait déjà le bon nom, mais pouvait manquer les groupes supplémentaires. Ce changement ne concerne pas Install plugins in group, la sélection du filtre de groupe ni le recalcul de visibilité après retrait.

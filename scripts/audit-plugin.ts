@@ -153,20 +153,9 @@ const menu = {
     groupItems.push(item);
   }
 };
-await proof('A5: community Add to group uses installed group names/count', async () => {
-  vars.Groups.Group1 = 'Installed only';
-  vars.GroupsComm.Group1 = 'Catalog one';
-  vars.GroupsComm.Group2 = 'Catalog two';
-  groupItems.length = 0;
-  groups.addToGroupSubMenu(
-    menu,
-    { groupCommInfo: { groupIndices: [] } },
-    { modalKind: 'community', plugin: { settings: { groupsComm: {} } } }
-  );
-  assert.equal(groupItems.length, 1);
-  assert.match(groupItems[0].title, /Installed only/);
-});
+// A5 is covered by test-group-menus.ts after correction.
 await proof('A6: clearing a hidden group leaves the second plugin hidden', async () => {
+  vars.Groups.Group1 = 'Installed only';
   const settings = {
     installed: {
       a: { groupInfo: { groupIndices: [1], hidden: true } },

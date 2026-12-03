@@ -474,7 +474,8 @@ export function addRemoveItemGroupMenuItems(
 ): void {
 	const { plugin } = modal;
 	const { settings } = plugin;
-	Object.keys(Groups).forEach((groupKey) => {
+	const menuGroups = modal.modalKind === 'installed' ? Groups : GroupsComm;
+	Object.keys(menuGroups).forEach((groupKey) => {
 		const { lengthGroup, groupIndex, groupValue } = getGroupIndexLength(
 			modal,
 			groupKey
@@ -601,7 +602,8 @@ export const addToGroupSubMenu = (
 	pluginItem: PluginInstalled | PluginCommInfo,
 	modal: QPSModal | CPModal
 ): void => {
-	Object.entries(Groups).forEach(([key, value]) => {
+	const menuGroups = modal.modalKind === 'installed' ? Groups : GroupsComm;
+	Object.entries(menuGroups).forEach(([key, value]) => {
 		const groupIndices =
 			modal.modalKind === 'installed'
 				? (pluginItem as PluginInstalled).groupInfo.groupIndices
