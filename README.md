@@ -174,14 +174,6 @@ Starting from a plugin with no temporary override:
 
 Using the **regular toggle** also exits temporary mode, but performs a normal saved toggle. Bulk actions clear temporary markers for the plugins they affect. **Ctrl+click directly on the switch** performs a temporary toggle. Hover the switch and press **Delete** (**Suppr** on a French keyboard) to restore the saved state, just like Clear. Without a temporary marker, Delete does nothing on the switch. Over the plugin name, Delete keeps its group-removal action; double-click still edits the startup delay; **`Ctrl` / `Cmd`** opens quick info (scoped to the name input so it never conflicts with Ctrl+click on the switch). Escape keeps its normal modal-closing role.
 
-The switch tooltip stays brief:
-- Normal: `Enable/disable. Ctrl+click: temporary.`
-- Temporary (example): `Temporary disabled. Saved: enabled. Del: restore.` Here, **Saved** is the startup preference and **Del** means Delete / Suppr.
-
-The temporary command uses Obsidian's runtime-only enable/disable methods: it does not save QPS settings or change the stored enabled preference. The marker lives only in memory.
-
-> **Verification note:** persistence after a later saved toggle of another plugin must be checked in Obsidian, not just in the simulated tests. See the [manual verification procedure](docs/TESTS.md#vérification-manuelle-dans-obsidian).
-
 ### Startup Delays
 
 Delay specific plugins after Obsidian starts—either per plugin or for an entire group.
@@ -291,7 +283,7 @@ Right-click any group in the Community Plugins bar to run catalog batch operatio
 
 ![Community plugin note editor modal](img/notemodal.png)
 
-  Notes are stored in a single Markdown file (`Community plugins notes.md`) in your vault root or the folder configured under **Community plugins notes folder** in settings. QPS uses `#` (`H1`) headings to separate plugin entries, so avoid `H1` headings inside note content. The text editor receives focus after the note window opens. Use **Save** to save a note; **Cancel**, Escape or the close button discard edits. Opening an unsaved note does not create its heading or the notes file; creation happens only on **Save**. Saving empty text keeps its heading; use **Delete note** to remove the entry. Reloading or disabling QPS discards an unsaved draft. Adding, saving or deleting a note sorts sections alphabetically by plugin name and normalizes blank lines between sections; blank lines inside note paragraphs are preserved.
+  Notes are saved in **Community plugins notes.md**, sorted alphabetically by plugin name. Choose a different folder in settings if needed. Use **Save**, **Cancel**, or **Delete note** to manage your notes. Markdown is supported; use headings level 2 (`##`) or below, since level 1 separates plugin entries.
 
 - **Built-in GitHub README viewer**: **double-click** a card or press **`Ctrl`/`Cmd`** while hovering to read the plugin's GitHub README right inside Obsidian. For plugins that are not installed, **Install & enable** comes first, followed by **Install**; enabling or disabling an installed plugin is done in the main window. The README also provides GitHub Repo, Uninstall, Settings, Hotkeys, and Notes actions:
 
