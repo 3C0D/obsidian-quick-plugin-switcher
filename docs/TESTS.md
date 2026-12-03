@@ -144,3 +144,9 @@ Le bouton **Delete note** est maintenant la seule action de suppression. **Save*
 ### Étape 5 — suppression depuis le menu contextuel
 
 Une entrée directe **Delete note** apparaît sous **Plugin notes**, désactivée si `hasNote` est faux. Elle retire seulement la section exacte du plugin et actualise son indicateur sans ouvrir l'éditeur. Une section absente n'est pas créée. `yarn test:notes` couvre trois cas supplémentaires : corps identiques dans deux sections, nouvelle suppression d'une section absente et suppression d'une section vide (31 scénarios au total). À vérifier dans Obsidian : placement et état grisé de l'entrée sur desktop/mobile, puis disparition de l'indicateur après suppression. La fiabilité de `hasNote` après édition externe reste un sujet séparé.
+
+## Isolation des erreurs au démarrage
+
+`yarn test:startup` : dix scénarios sur les méthodes réelles extraites de `main.ts`, avec un gestionnaire de plugins simulé. Échecs de désactivation, activation immédiate, inscription d'une commande et activation différée ; poursuite des plugins suivants, délais conservés, état désiré inchangé, gardes disabled/mismatch/already-loaded, arrêt avant traitement si QPS se décharge, et préchargement du catalogue après une erreur isolée.
+
+Dans Obsidian : vérifier les délais sur plusieurs plugins ; en environnement de test, provoquer une erreur sur l'un d'eux et vérifier que les suivants restent traités. Les échecs de préparation produisent un bilan unique, les échecs d'activation différée une notice au moment de l'échec. Ce correctif n'isole pas les erreurs des étapes précédentes de l'initialisation (`updateInstalledPlugins`, wrappers, synchronisation), ni celles de l'installation par lot.

@@ -1,0 +1,153 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import ts from 'typescript';
+
+// Exercise the actual startup methods without starting Obsidian or loading plugins.
+const source = ts.createSourceFile(
+  'main.ts',
+  fs.readFileSync('src/main.ts', 'utf8'),
+  ts.ScriptTarget.Latest,
+  true
+);
+const cls = source.statements.find(ts.isClassDeclaration)!;
+const methods = ['handleDelayedPlugins', 'initializePlugin']
+  .map((name) =>
+    cls.members.find((member) => member.name?.getText(source) === name)!.getText(source)
+  )
+  .join('\n');
+const notices: string[] = [];
+const errors: unknown[][] = [];
+const output = ts.transpileModule(
+  `class Subject { ${methods} }; exports.Subject = Subject;`,
+  { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }
+).outputText;
+const exports: any = {};
+let failCommand = false;
+new Function('exports', 'addCommandToPlugin', 'Notice', 'console', output)(
+  exports,
+  async (_subject: unknown, item: any) => {
+    if (failCommand && item.id === 'a') throw new Error('command failure');
+  },
+  class {
+    constructor(message: string) {
+      notices.push(message);
+    }
+  },
+  { error: (...args: unknown[]) => errors.push(args) }
+);
+function harness(mode = 'delayed'): any {
+  notices.length = 0;
+  errors.length = 0;
+  failCommand = false;
+  const subject = new exports.Subject();
+  subject.settings = {
+    installed: Object.fromEntries(
+      ['a', 'b'].map((id) => [
+        id,
+        {
+          id,
+          name: id.toUpperCase(),
+          enabled: true,
+          delayed: mode === 'delayed',
+          time: id === 'a' ? 1 : 2,
+          toUpdate: true
+        }
+      ])
+    )
+  };
+  subject.isPlatformDependent = () => mode !== 'delayed';
+  subject.isPlatformMismatch = () => mode === 'mismatch';
+  subject.tasks = [];
+  subject.disabled = [];
+  subject.enabled = [];
+  subject.scheduleTimeout = (callback: () => Promise<void>, delay: number, id: string) =>
+    subject.tasks.push({ callback, delay, id });
+  subject.app = {
+    plugins: {
+      getPlugin: () => undefined,
+      disablePlugin: async (id: string) => {
+        subject.disabled.push(id);
+        if (id === 'a') throw new Error('disable failure');
+      },
+      enablePlugin: async (id: string) => {
+        subject.enabled.push(id);
+        if (id === 'a') throw new Error('enable failure');
+      }
+    }
+  };
+  return subject;
+}
+let passed = 0;
+for (const mode of ['delayed', 'mismatch', 'immediate', 'command']) {
+  const h = harness(mode);
+  if (mode === 'delayed') h.app.plugins.getPlugin = () => ({});
+  if (mode === 'command') {
+    failCommand = true;
+    h.settings.installed.a.commandified = true;
+  }
+  await h.handleDelayedPlugins();
+  assert.equal(errors.length, 1);
+  assert.equal(notices.length, 1);
+  assert.ok(notices[0].includes('A'));
+  assert.equal(h.settings.installed.a.toUpdate, false);
+  assert.equal(h.settings.installed.b.toUpdate, false);
+  assert.equal(h.settings.installed.a.enabled, true);
+  if (mode === 'delayed')
+    assert.deepEqual(
+      h.tasks.map((t: any) => [t.id, t.delay]),
+      [['b', 2000]]
+    );
+  else if (mode === 'mismatch') assert.deepEqual(h.disabled, ['a', 'b']);
+  else assert.ok(h.enabled.includes('b'));
+  passed++;
+}
+{
+  const h = harness();
+  await h.handleDelayedPlugins();
+  assert.equal(notices.length, 0);
+  assert.deepEqual(
+    h.tasks.map((t: any) => [t.id, t.delay]),
+    [
+      ['a', 1000],
+      ['b', 2000]
+    ]
+  );
+  await h.tasks[0].callback();
+  await h.tasks[1].callback();
+  assert.deepEqual(h.enabled, ['a', 'b']);
+  assert.equal(notices.length, 1);
+  assert.equal(errors.length, 1);
+  passed++;
+}
+for (const reason of ['disabled', 'mismatch', 'loaded']) {
+  const h = harness();
+  await h.handleDelayedPlugins();
+  if (reason === 'disabled') h.settings.installed.a.enabled = false;
+  if (reason === 'mismatch') h.isPlatformMismatch = () => true;
+  if (reason === 'loaded') h.app.plugins.getPlugin = () => ({});
+  await h.tasks[0].callback();
+  assert.deepEqual(h.enabled, []);
+  passed++;
+}
+{
+  const h = harness();
+  h.unloading = true;
+  await h.handleDelayedPlugins();
+  assert.equal(h.tasks.length, 0);
+  assert.equal(notices.length, 0);
+  passed++;
+}
+{
+  const h = harness('immediate');
+  let warmed = false;
+  h.manifest = { version: 'test' };
+  h.updateInstalledPlugins = h.setupPluginWrappers = h.syncEnabled = async () => {};
+  h.scheduleCatalogWarmup = () => {
+    warmed = true;
+  };
+  await h.initializePlugin();
+  assert.equal(warmed, true);
+  assert.deepEqual(h.enabled, ['a', 'b']);
+  passed++;
+}
+console.log(`${passed} startup regression scenarios passed.`);

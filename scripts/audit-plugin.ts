@@ -240,50 +240,7 @@ await proof(
   }
 );
 
-await proof(
-  'A4: one startup plugin failure prevents processing later plugins',
-  async () => {
-    const source = ts.createSourceFile(
-      'main.ts',
-      read('src/main.ts'),
-      ts.ScriptTarget.Latest,
-      true
-    );
-    const cls = source.statements.find(ts.isClassDeclaration)!;
-    const method = cls.members.find(
-      (member) => member.name?.getText(source) === 'handleDelayedPlugins'
-    )!;
-    const { Subject } = evaluate(
-      `class Subject { ${method.getText(source)} }; exports.Subject = Subject;`,
-      () => ({}),
-      { addCommandToPlugin: noop }
-    );
-    const scheduled: string[] = [];
-    const disabled: string[] = [];
-    const subject = new Subject();
-    subject.settings = {
-      installed: {
-        a: { enabled: true, delayed: true, time: 1 },
-        b: { enabled: true, delayed: true, time: 2 }
-      }
-    };
-    subject.isPlatformMismatch = () => false;
-    subject.scheduleTimeout = (_cb: unknown, _delay: unknown, id: string) =>
-      scheduled.push(id);
-    subject.app = {
-      plugins: {
-        getPlugin: () => ({}),
-        disablePlugin: async (id: string) => {
-          disabled.push(id);
-          if (id === 'a') throw new Error('startup unload failed');
-        }
-      }
-    };
-    await assert.rejects(subject.handleDelayedPlugins(), /startup unload failed/);
-    assert.deepEqual(disabled, ['a']);
-    assert.deepEqual(scheduled, []);
-  }
-);
+// A4 is covered by test-startup.ts after its correction.
 await proof(
   'A9: changing target to Mobile on Desktop erases saved enabled preference',
   async () => {

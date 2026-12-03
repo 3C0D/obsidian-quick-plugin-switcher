@@ -271,48 +271,67 @@ export default class QuickPluginSwitcher extends Plugin implements CommunityCata
 	 */
 	async handleDelayedPlugins(): Promise<void> {
 		const installed = this.settings.installed;
+		const failures: string[] = [];
 
 		for (const id of Object.keys(installed)) {
 			const pluginItem = installed[id];
 
-			if (pluginItem.commandified) {
-				await addCommandToPlugin(this, pluginItem);
-			}
-
-			// Handle delayed or platform-dependent plugins
-			if (
-				(pluginItem.delayed || this.isPlatformDependent(pluginItem)) &&
-				pluginItem.enabled
-			) {
-				if (this.isPlatformMismatch(pluginItem)) {
-					await this.app.plugins.disablePlugin(id);
-				} else if (pluginItem.delayed) {
-					// An installed plugin may already have been auto-loaded by Obsidian.
-					// Unload it without saving, then enable it after the configured delay.
-					if (this.app.plugins.getPlugin(id)) {
-						await this.app.plugins.disablePlugin(id);
-					}
-					const delay = Number.isFinite(pluginItem.time)
-						? Math.max(0, pluginItem.time * 1000)
-						: 0;
-					this.scheduleTimeout(async () => {
-						const currentItem = this.settings.installed[id];
-						if (
-							!currentItem?.enabled ||
-							this.isPlatformMismatch(currentItem) ||
-							this.app.plugins.getPlugin(id)
-						) {
-							return;
-						}
-						await this.app.plugins.enablePlugin(id);
-					}, delay, id);
-				} else {
-					await this.app.plugins.enablePlugin(id);
+			if (this.unloading) break;
+			try {
+				if (pluginItem.commandified) {
+					await addCommandToPlugin(this, pluginItem);
 				}
+
+				if (this.unloading) break;
+
+				// Handle delayed or platform-dependent plugins
+				if (
+					(pluginItem.delayed || this.isPlatformDependent(pluginItem)) &&
+					pluginItem.enabled
+				) {
+					if (this.isPlatformMismatch(pluginItem)) {
+						await this.app.plugins.disablePlugin(id);
+					} else if (pluginItem.delayed) {
+						// An installed plugin may already have been auto-loaded by Obsidian.
+						// Unload it without saving, then enable it after the configured delay.
+						if (this.app.plugins.getPlugin(id)) {
+							await this.app.plugins.disablePlugin(id);
+						}
+						if (this.unloading) break;
+						const delay = Number.isFinite(pluginItem.time)
+							? Math.max(0, pluginItem.time * 1000)
+							: 0;
+						this.scheduleTimeout(async () => {
+							const currentItem = this.settings.installed[id];
+							if (
+								!currentItem?.enabled ||
+								this.isPlatformMismatch(currentItem) ||
+								this.app.plugins.getPlugin(id)
+							) {
+								return;
+							}
+							try {
+								await this.app.plugins.enablePlugin(id);
+							} catch (error: unknown) {
+								console.error(`Quick Plugin Switcher could not start delayed plugin ${id}:`, error);
+								if (!this.unloading) new Notice(`Could not start delayed plugin: ${pluginItem.name || id}. See console for details.`, 7000);
+							}
+						}, delay, id);
+					} else {
+						await this.app.plugins.enablePlugin(id);
+					}
+				}
+
+			} catch (error: unknown) {
+				failures.push(pluginItem.name || id);
+				console.error(`Quick Plugin Switcher startup failed for ${id}:`, error);
+			} finally {
+				pluginItem.toUpdate = false;
 			}
 
-			//reset toUpdate
-			installed[id].toUpdate = false;
+		}
+		if (failures.length && !this.unloading) {
+			new Notice(`QPS could not prepare ${failures.length} plugin(s): ${failures.join(', ')}. Other plugins were still processed. See console for details.`, 10000);
 		}
 	}
 

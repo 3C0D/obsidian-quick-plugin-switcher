@@ -2,6 +2,8 @@
 
 ## Suivi des corrections
 
+- **Démarrage — A4 corrigé** : isolation par plugin dans `handleDelayedPlugins`, bilan des échecs de préparation et signalement des erreurs d'activation différée. Les plugins suivants et le préchargement du catalogue restent traités après une erreur isolée. Dix scénarios : `yarn test:startup`. Le script d'audit ne reproduit plus que sept scénarios non corrigés. Les autres étapes d'initialisation restent hors périmètre.
+
 - **Étape 4 — suppression explicite** : ajout de Delete note à droite de l'indication Markdown ; Save vide conserve la section et son titre au lieu de la supprimer. Vingt-huit scénarios de notes passent. Cette règle remplace la suppression par effacement du texte décrite dans les étapes antérieures.
 
 - **Étape 3 — interface des notes** : boutons Save/Cancel, suppression de la sauvegarde sur blur, dimensions adaptatives. Le contrôle H1 est effectué au Save sans fermer la fenêtre en cas de refus. Le brouillon reste disponible après erreur de sauvegarde. La croix/Échap annulent sans sauvegarde via le comportement standard de Modal. Vingt-cinq scénarios de notes passent ; rendu réel desktop/mobile à vérifier dans Obsidian.
