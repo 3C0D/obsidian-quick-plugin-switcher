@@ -161,12 +161,18 @@ assert.equal(suggestions.length, 3);
 inputs[0].change('https://github.com/owner/another');
 assert.equal(inputs[1].value, 'owner');
 assert.equal(inputs[2].value, 'another');
-for (const suggest of suggestions) {
-  suggest.pick(entry);
-  assert.equal(inputs[0].value, 'https://github.com/Owner/plugin');
-  assert.equal(inputs[1].value, 'Owner');
-  assert.equal(inputs[2].value, 'plugin');
-}
+suggestions[0].pick(entry);
+assert.equal(inputs[0].value, 'https://github.com/Owner/plugin');
+assert.equal(inputs[1].value, 'Owner');
+assert.equal(inputs[2].value, 'plugin');
+suggestions[1].pick({ ...entry, repository: 'Different/unused' });
+assert.equal(inputs[0].value, '');
+assert.equal(inputs[1].value, 'Different');
+assert.equal(inputs[2].value, 'plugin');
+suggestions[2].pick({ ...entry, repository: 'Ignored/another' });
+assert.equal(inputs[1].value, 'Different');
+assert.equal(inputs[2].value, 'another');
+suggestions[0].pick(entry);
 assert.equal(saves, 0); // Typing/selecting never memorizes unvalidated input.
 inputs[1].change('different');
 assert.equal(inputs[0].value, '');
@@ -189,3 +195,44 @@ assert.equal(closed, 3);
 console.log(
   'Repository history validation, deduplication, limits, search and actual modal autofill/clear checks passed.'
 );
+
+const suggesterSource = ts.createSourceFile(
+  'suggester.ts',
+  fs.readFileSync('src/suggester.ts', 'utf8'),
+  ts.ScriptTarget.Latest,
+  true
+);
+const suggesterClass = suggesterSource.statements.find(
+  (node) => ts.isClassDeclaration(node) && node.name?.text === 'RepositorySuggest'
+)!;
+const suggestionCode = ts.transpileModule(suggesterClass.getText(suggesterSource), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
+}).outputText;
+const realSuggestions: any = {};
+new Function(
+  'exports',
+  'AbstractInputSuggest',
+  'searchRepositoryHistory',
+  suggestionCode
+)(realSuggestions, class {}, searchRepositoryHistory);
+const recent = [entry, { repository: 'Owner/second', name: 'Second', id: 'second' }];
+for (const [field, expected] of [
+  ['owner', ['Owner']],
+  ['name', ['plugin', 'second']]
+] as const) {
+  const suggest = new realSuggestions.RepositorySuggest(
+    {},
+    {},
+    () => recent,
+    () => {},
+    field
+  );
+  const results = suggest.getSuggestions('');
+  const labels: string[] = [];
+  for (const item of results)
+    suggest.renderSuggestion(item, {
+      createEl: (_tag: string, options: { text: string }) => labels.push(options.text)
+    });
+  assert.deepEqual(labels, expected);
+}
+console.log('Field-specific suggestion labels and owner deduplication passed.');

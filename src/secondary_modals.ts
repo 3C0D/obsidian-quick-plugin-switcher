@@ -394,11 +394,21 @@ export class AddGitHubPluginModal extends Modal {
 				text.onChange((value) => { pluginName = value; clearAddress(); });
 			});
 
-		for (const input of [urlInput!, ownerInput!, nameInput!]) {
-			this.repositorySuggesters.push(new RepositorySuggest(this.app, input.inputEl,
-				() => normalizeRepositoryHistory(this.plugin.settings.repositoryHistory),
-				(entry) => fillRepository(entry.repository)));
-		}
+		const history = (): ReturnType<typeof normalizeRepositoryHistory> => normalizeRepositoryHistory(this.plugin.settings.repositoryHistory);
+		this.repositorySuggesters.push(
+			new RepositorySuggest(this.app, urlInput!.inputEl, history,
+				(entry) => fillRepository(entry.repository)),
+			new RepositorySuggest(this.app, ownerInput!.inputEl, history, (entry) => {
+				publisher = entry.repository.split('/')[0];
+				ownerInput.setValue(publisher);
+				clearAddress();
+			}, 'owner'),
+			new RepositorySuggest(this.app, nameInput!.inputEl, history, (entry) => {
+				pluginName = entry.repository.split('/')[1];
+				nameInput.setValue(pluginName);
+				clearAddress();
+			}, 'name')
+		);
 		new Setting(contentEl).setName('Recent repositories')
 			.setDesc('Successful installs and linked repositories are remembered on this vault.')
 			.addButton((button) => button.setButtonText('Clear history').onClick(async () => {
