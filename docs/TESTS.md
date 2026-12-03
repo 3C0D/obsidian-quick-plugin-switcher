@@ -188,3 +188,7 @@ Correctif A5 : choisir Groups ou GroupsComm pour l'énumération des menus Add t
 `yarn test:group-menus` couvre désormais huit parcours : quatre menus et quatre scénarios de visibilité (fenêtre installed/community × groupe initialement masqué/non masqué). Après vidage : tous les membres sans autre groupe masqué redeviennent visibles, les autres restent masqués, les fiches non membres et l'autre fenêtre sont inchangées. Le drapeau du groupe vidé est réinitialisé après traitement. Vérifie aussi retrait individuel avec/sans autre groupe masqué, puis retrait de toutes les appartenances.
 
 Le recalcul ne répare pas rétroactivement toutes les anciennes fiches orphelines ; il s'applique aux retraits effectués avec cette version. La réduction du nombre de groupes dans les réglages reste un chemin distinct, non modifié ici.
+
+### Disposition des groupes sur mobile
+
+Vérification manuelle : plugins sans groupe, avec un groupe et avec six groupes ; pastilles sur la seconde ligne du nom, bouton ⋮ dans sa propre colonne sans chevauchement. Tester largeur étroite, zoom et nom long ; vérifier que le clic menu fonctionne toujours et que la disposition desktop ne change pas. Pas de validation CSS automatisée pour cette étape.

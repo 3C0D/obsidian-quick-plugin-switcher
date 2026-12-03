@@ -599,3 +599,37 @@
 }
 .qps-note-info p { flex: 1 1 15rem; }
 .qps-note-info button { flex: 0 0 auto; margin-left: auto; }
+
+/* Mobile installed rows: give the menu its own column, never overlay group markers. */
+.qps-item-line-mobile .qps-plugin-label {
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+.qps-item-line-mobile .qps-plugin-name {
+  flex-basis: 100%;
+}
+.qps-item-line-mobile .qps-plugin-groups {
+  flex-basis: 100%;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: 4px;
+  margin: 0 0 5px;
+  padding-inline: 0.5em;
+  box-sizing: border-box;
+}
+.qps-item-line.qps-item-line-mobile .button-container {
+  position: static;
+  flex: 0 0 40px;
+  align-self: center;
+  margin: 0;
+}
+.qps-item-line-mobile .button-container button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 40px;
+  min-height: 44px;
+  margin: 0;
+  padding: 0;
+}

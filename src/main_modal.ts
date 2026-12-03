@@ -444,6 +444,7 @@ export class QPSModal extends Modal {
 			addGroupCircles(this, input, installed[id]);
 
 			if (this.app.isMobile) {
+				itemContainer.addClass('qps-item-line-mobile');
 				itemContainer.createEl('div', { cls: 'button-container' }, (el) =>
 					vertDotsButton(el)
 				);

@@ -62,3 +62,9 @@ Retour utilisateur : le clic sur ⋮ ne répond pas en mode mobile émulé. Les 
 ## Filtres de compatibilité native
 
 La fenêtre installée propose Desktop only et Not desktop only. Ils portent sur le manifeste (`isDesktopOnly`), pas sur la restriction QPS `target`. Not desktop only n'est pas une certification de fonctionnement mobile : une déclaration absente ou erronée reste possible. Le masquage mobile des plugins nativement desktop-only reste prioritaire.
+
+## Disposition mobile des pastilles de groupes
+
+Les lignes installées reçoivent une classe mobile dédiée. Le bouton ⋮ n'est plus superposé en position absolue : il possède une colonne réservée, avec une cible de 40 × 44 px minimum en hauteur. Les pastilles restent de même taille et passent sur une deuxième ligne à l'intérieur du libellé, sans ajouter de ligne vide aux plugins sans groupe. Leur conteneur peut se replier si nécessaire. La disposition desktop reste inchangée. Couleurs personnalisables : idée discutée, non implémentée dans cette étape.
+
+Validation : compilation/lint et tests de routage des boutons réussis. Rendu CSS à vérifier dans Obsidian sur largeur étroite et appareil réel ; les tests d'événements ne prouvent pas l'absence de chevauchement visuel.
