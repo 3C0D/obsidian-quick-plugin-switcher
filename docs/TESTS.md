@@ -198,3 +198,7 @@ Régression mobile corrigée : le libellé du plugin est un input readonly. Il n
 Les tests mobile-actions rendent aussi les branches réelles des légendes mobiles : instructions double-tap et ⋮, absence de souris/raccourcis clavier/appui long dans leur texte. Vérifier dans Obsidian le retour à la ligne, la lisibilité et les infobulles de groupes/switches ; le desktop conserve ses indications de souris et clavier.
 
 Le test mobile-actions couvre le bouton ⋮ des groupes : absent sur desktop, clic mobile vers le groupe et le cercle appropriés, propagation du clic arrêtée ; entrée Rename group ciblant le nom du bon groupe. Les tests de menus/visibilité des groupes restent verts. Le rendu des boutons et les opérations du menu dans l'application nécessitent une vérification manuelle.
+
+### Renommage d'un groupe et défilement
+
+Quatre scénarios supplémentaires dans `test:group-menus` : fenêtres installed/community × nom inchangé/modifié. Sans modification, le span original remplace l'input sans sauvegarde ni reconstruction de liste ; sinon, `reOpenModal` est appelé avec conservation du scroll. Enter puis blur ne déclenche qu'un seul traitement. À vérifier dans Obsidian desktop/mobile avec une liste défilée : entrer puis quitter le renommage sans toucher au texte, puis renommer réellement. Le test vérifie le paramètre de conservation, pas le scroll natif du navigateur/clavier virtuel.

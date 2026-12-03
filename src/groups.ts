@@ -672,20 +672,28 @@ export const editGroupName = (
 		}
 	};
 
+	const input = createInput(span, currentValue);
+	if (!input) return;
+	let finished = false;
 	const handleBlurOrEnter = (): void => {
 		setTimeout(async () => {
-			if (!modal.isDblClick && input) {
-				updateGroupName(input.value);
-				await reOpenModal(modal);
+			if (finished || modal.isDblClick) return;
+			finished = true;
+			const value = input.value || `Group${groupNumber}`;
+			if (value === (currentValue || `Group${groupNumber}`)) {
+				// Restore the original node without rebuilding the list or moving its scroll.
+				input.replaceWith(span);
+				return;
 			}
+			updateGroupName(value);
+			await reOpenModal(modal, false, true, true);
 		}, 100);
 	};
 
-	const input = createInput(span, currentValue);
-	if (!input) return;
 	input.onblur = handleBlurOrEnter;
 	input.onkeydown = (event): void => {
 		if (event.key === 'Enter') {
+			event.preventDefault();
 			handleBlurOrEnter();
 		}
 	};

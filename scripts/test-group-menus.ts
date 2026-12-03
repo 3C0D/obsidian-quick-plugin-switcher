@@ -200,3 +200,72 @@ for (const kind of ['installed', 'community'])
 console.log(
   `${visibilityPassed} group visibility scenarios passed, covering clear/single removal/remove all and multiple memberships.`
 );
+
+// Execute the actual rename handler with deterministic timers and an inline-input mock.
+const renameSource = ts.createSourceFile(
+  'groups.ts',
+  fs.readFileSync('src/groups.ts', 'utf8'),
+  ts.ScriptTarget.Latest,
+  true
+);
+const renameStatement = renameSource.statements.find(
+  (node) =>
+    ts.isVariableStatement(node) &&
+    node.declarationList.declarations.some(
+      (d) => d.name.getText(renameSource) === 'editGroupName'
+    )
+)!;
+const renameCode = ts.transpileModule(renameStatement.getText(renameSource), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
+}).outputText;
+for (const kind of ['installed', 'community'])
+  for (const changed of [false, true]) {
+    const timers: (() => Promise<void>)[] = [];
+    const reopen: unknown[][] = [];
+    let restored = false;
+    const span = { textContent: 'Original' };
+    const input: any = {
+      value: 'Original',
+      replaceWith: (node: unknown) => {
+        assert.equal(node, span);
+        restored = true;
+      }
+    };
+    const rename: any = {};
+    new Function('exports', 'createInput', 'reOpenModal', 'setTimeout', renameCode)(
+      rename,
+      () => input,
+      async (...args: unknown[]) => {
+        reopen.push(args);
+      },
+      (callback: () => Promise<void>) => timers.push(callback)
+    );
+    const settings = {
+      groups: { 1: { name: 'Original' } },
+      groupsComm: { 1: { name: 'Original' } }
+    };
+    const modal = { modalKind: kind, isDblClick: false, plugin: { settings } };
+    rename.editGroupName(modal, span, 1);
+    input.value = changed ? 'New name' : 'Original';
+    input.onkeydown({ key: 'Enter', preventDefault() {} });
+    input.onblur();
+    for (const run of timers) await run();
+    if (changed) {
+      assert.equal(reopen.length, 1);
+      assert.deepEqual(reopen[0], [modal, false, true, true]);
+      assert.equal(
+        (kind === 'installed' ? settings.groups : settings.groupsComm)[1].name,
+        'New name'
+      );
+      assert.equal(
+        (kind === 'installed' ? settings.groupsComm : settings.groups)[1].name,
+        'Original'
+      );
+    } else {
+      assert.equal(reopen.length, 0);
+      assert.equal(restored, true);
+    }
+  }
+console.log(
+  '4 group rename scenarios passed: unchanged restores in place, changed preserves scroll, Enter+blur runs once.'
+);
