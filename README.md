@@ -317,7 +317,7 @@ Hover over a community plugin card and press:
 
 - **Show hotkeys line reminder**: toggle the desktop shortcut helper strip in both windows.
 - **Keep dropdowns last value**: remember your last filter/group selection between sessions.
-- **Community plugins notes folder**: choose where `Community plugins notes.md` is saved (with vault folder autocomplete).
+- **Community plugins notes folder**: select a folder or enter a path such as `Notes/Plugins`. Missing folders are created when you leave the field, with a confirmation notice. Leave empty for the vault root. Existing notes are not moved.
 - **Number of groups**: configure **1–6 groups** independently for Installed Plugins and Community Plugins.
 
 ### Mobile Support

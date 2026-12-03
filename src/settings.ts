@@ -1,5 +1,5 @@
 import type { App, SliderComponent } from 'obsidian';
-import { debounce, Notice, PluginSettingTab, Setting } from 'obsidian';
+import { debounce, Notice, PluginSettingTab, Setting, TFolder, normalizePath } from 'obsidian';
 import type QuickPluginSwitcher from './main.ts';
 import { confirm } from './secondary_modals.ts';
 import { FolderSuggest } from './suggester.ts';
@@ -67,10 +67,10 @@ export class QPSSettingTab extends PluginSettingTab {
 			div.appendText('Enter a new folder path or search it.');
 			div.createEl('br');
 			div.appendText(
-				'If you provide a non existing folder path, it will be created when adding a new note.'
+				'New folders (including subfolders) are created when you leave this field. Leave empty to use the vault root.'
 			);
 			div.createEl('br');
-			div.appendText('If you delete the file in, you lose your notes');
+			div.appendText('The notes file is created on Save. Changing this folder does not move existing notes.');
 		});
 
 		new Setting(containerEl)
@@ -87,7 +87,7 @@ export class QPSSettingTab extends PluginSettingTab {
 				};
 
 				component
-					.setPlaceholder('search or type new folder')
+					.setPlaceholder('Folder/subfolder (empty = vault root)')
 					.setValue(this.plugin.settings.commPluginsNotesFolder)
 					.onChange((value) => {
 						if (!isValidNotesFolderPath(value)) {
@@ -103,17 +103,15 @@ export class QPSSettingTab extends PluginSettingTab {
 							return;
 						}
 						clearInvalidState();
-						this.plugin.settings.commPluginsNotesFolder = value.trim();
-						this.debouncedPersistSettings();
+						// Commit the path only on blur, after ensuring the folder exists.
 					});
 
 				const suggest = new FolderSuggest(this.app, inputEl);
 				suggest.onSelect((folder) => {
 					clearInvalidState();
-					this.plugin.settings.commPluginsNotesFolder = folder.path;
-					void this.persistSettings();
+					component.setValue(folder.path);
 				});
-				inputEl.addEventListener('blur', () => {
+				inputEl.addEventListener('blur', async () => {
 					const value = component.getValue();
 					if (!isValidNotesFolderPath(value)) {
 						component.setValue(this.plugin.settings.commPluginsNotesFolder);
@@ -121,19 +119,33 @@ export class QPSSettingTab extends PluginSettingTab {
 						return;
 					}
 					clearInvalidState();
-					this.plugin.settings.commPluginsNotesFolder = value.trim();
-					void this.persistSettings();
+					await this.commitNotesFolder(value);
+					component.setValue(this.plugin.settings.commPluginsNotesFolder);
 				});
 			});
 	}
 
-	private debouncedPersistSettings = debounce(
-		() => {
-			void this.persistSettings();
-		},
-		400,
-		true
-	);
+	private async commitNotesFolder(value: string): Promise<void> {
+		if (!isValidNotesFolderPath(value)) return;
+		const folder = value.trim() ? normalizePath(value.trim()) : '';
+		try {
+			let created = false;
+			if (folder) {
+				const existing = this.app.vault.getAbstractFileByPath(folder);
+				if (existing && !(existing instanceof TFolder)) throw new Error('The path belongs to a file');
+				if (!existing) {
+					await this.app.vault.createFolder(folder);
+					created = true;
+				}
+			}
+			this.plugin.settings.commPluginsNotesFolder = folder;
+			await this.persistSettings();
+			if (created) new Notice(`Folder created: ${folder}`, 3500);
+		} catch (error: unknown) {
+			console.warn('Could not create notes folder:', error);
+			new Notice('Could not use this notes folder. Check the path and permissions.', 4500);
+		}
+	}
 
 	/**
 	 * Saves the settings and reports a failure instead of leaving an unhandled rejection

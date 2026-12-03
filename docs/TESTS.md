@@ -260,3 +260,7 @@ Les écritures de notes passent par `formatNoteSections` (`src/community_notes.t
 ### Création de note uniquement au Save
 
 L'ouverture d'une note absente n'ajoute plus son titre au fichier. Création du dossier, du fichier et de la section différée jusqu'au Save explicite ; Cancel, croix et Échap ne déclenchent pas ces écritures. Save vide conserve/crée volontairement la section. Le test de notes vérifie qu'ouvrir puis annuler une section absente ne modifie ni contenu ni compteur d'écritures.
+
+### Dossier des notes dans les réglages
+
+Le champ ne sauvegarde plus chaque frappe : au blur, `commitNotesFolder` valide et normalise le chemin, crée le dossier absent via `vault.createFolder` (chemins imbriqués autorisés), puis enregistre le réglage. Notice seulement si création ; un fichier au même emplacement ou une erreur de création conserve le choix précédent. Sélection d'un dossier existant via les suggestions : valeur du champ mise à jour, engagement au blur. Champ vide = racine, sans création. Le fichier Markdown reste créé uniquement au Save d'une note. Les essais automatisés exécutent la vraie méthode avec adaptateur simulé ; vérifier le sélecteur et les dossiers imbriqués dans Obsidian.
