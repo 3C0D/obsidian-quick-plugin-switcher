@@ -1386,6 +1386,8 @@ export class SeeNoteModal extends Modal {
 				remove.setDisabled(false);
 			}
 		});
+		// Keep typing in the note instead of focusing an action button.
+		editor.focus();
 	}
 
 	onClose(): void {

@@ -26,7 +26,7 @@ function element(tag = ''): any {
     setAttribute(name: string, value: string) {
       this[name] = value;
     },
-    focus() {},
+    focus() { this.focused = true; },
     createEl: (child: string) => element(child),
     createDiv: () => element()
   };
@@ -85,6 +85,7 @@ function openEditor(cb: (value: string, deleteNote?: boolean) => Promise<void>):
     cb
   );
   modal.onOpen();
+  assert.equal(editor.focused, true, 'Note editor receives focus on opening');
   return modal;
 }
 for (const heading of ['# Invalid', '#', '   # Indented', '#\tTabbed', '#\r\nBody']) {
