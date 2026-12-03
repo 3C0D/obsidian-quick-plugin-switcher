@@ -89,7 +89,7 @@ La préparation des liens et images des README GitHub avant leur rendu dans Obsi
 - Les images relatives de Templater et de Git pointent vers `raw.githubusercontent.com`.
 - Les images HTML de Copilot restent dans leurs blocs HTML, avec leurs dimensions et liens : elles ne sont plus converties en Markdown brut.
 - Les liens vers les documents restent navigables sur GitHub ; les ancres, URL externes, exemples de code et commentaires sont préservés.
-- Les images liées, références Markdown, titres et URL contenant des accolades sont couverts.
+- Les images liées, références Markdown, titres et URL contenant des parenthèses sont couverts.
 - Le chargeur distingue absence de README, erreur réseau et erreur HTTP. Le cas habituel ne dépend pas du quota de l'API GitHub ; la découverte de noms et emplacements alternatifs conserve des essais directs de secours.
 - Les chemins découverts sont validés et les liens relatifs tiennent compte du dossier du README.
 - Les formats Org et les autres formats non Markdown sont identifiés pour un affichage en texte brut.
@@ -268,9 +268,9 @@ Le champ ne sauvegarde plus chaque frappe : au blur, `commitNotesFolder` valide 
 
 ## Titres de notes avec identifiant et conversion
 
-Le format est `# Nom du plugin {id: identifiant}`. Recherche prioritaire par identifiant exact ; repli par nom exact uniquement sur les anciens titres sans identifiant. Tous les H1 hors blocs de code restent des limites de section. Les noms affichés dans les titres identifiés ne sont pas automatiquement renommés.
+Le format est `# Nom du plugin (id: identifiant)`. Recherche prioritaire par identifiant exact ; repli par nom exact uniquement sur les anciens titres sans identifiant. Tous les H1 hors blocs de code restent des limites de section. Les noms affichés dans les titres identifiés ne sont pas automatiquement renommés.
 
-Après affichage de la fenêtre communautaire, `updateNotes` est lancé en arrière-plan une seule fois par ouverture, lorsque le catalogue est disponible. Ouvrir seulement la fenêtre installée ne déclenche plus cette opération. Lors de cette actualisation, le fichier actif `Community plugins notes.md` est converti si nécessaire. Seuls les noms uniques du catalogue avec identifiant valide et une seule section ancienne sont convertis. Les titres inconnus, ambigus ou répétés, ceux qui portent déjà un identifiant entre accolades, et les anciens titres dont l'identifiant existe déjà ailleurs restent inchangés. Les corps, le préambule et les fins de ligne ne sont pas reformatés par cette migration.
+Après affichage de la fenêtre communautaire, `updateNotes` est lancé en arrière-plan une seule fois par ouverture, lorsque le catalogue est disponible. Ouvrir seulement la fenêtre installée ne déclenche plus cette opération. Lors de cette actualisation, le fichier actif `Community plugins notes.md` est converti si nécessaire. Seuls les noms uniques du catalogue avec identifiant valide et une seule section ancienne sont convertis. Les titres inconnus, ambigus ou répétés, ceux qui portent déjà un identifiant entre parenthèses, et les anciens titres dont l'identifiant existe déjà ailleurs restent inchangés. Les corps, le préambule et les fins de ligne ne sont pas reformatés par cette migration.
 
 Avant chaque conversion effective, copie exacte dans le même dossier : `Community plugins notes - before-id-migration-<date>-<suffixe>.md`. Un échec de sauvegarde empêche la conversion. `Vault.process` refuse d'appliquer une conversion calculée sur un contenu qui a changé ; la lecture des notes continue au format existant. Une migration réussie est idempotente ; aucun marqueur global n'empêche de convertir plus tard de nouveaux titres anciens. Seul le fichier de notes actuellement configuré est traité, pas tous les fichiers du vault.
 
@@ -279,7 +279,7 @@ Avant chaque conversion effective, copie exacte dans le même dossier : `Communi
 Essais Obsidian : préparer une copie de notes anciennes, recharger QPS et ouvrir la fenêtre communautaire ; attendre le rafraîchissement des notes, vérifier la copie de sauvegarde, les suffixes et les corps inchangés. Rafraîchir à nouveau : aucune nouvelle sauvegarde si rien n'est à convertir. Vérifier With Note, ouverture, Save et Delete. Les fichiers de sauvegarde restent à disposition de l'utilisateur, sans purge automatique. A2 reste différé pour les sauvegardes ordinaires de l'éditeur ; la protection concurrente décrite ici concerne la migration seulement.
 
 
-Seuls les titres historiques sans identifiant et le format `{id: identifiant}` sont pris en charge. Le format intermédiaire avec tiret n'a pas été distribué et ne dispose pas de compatibilité dédiée. Tests : formats ancien/nouveau, nom contenant des parenthèses, identifiant inconnu conservé, LF/CRLF, blocs de code et idempotence.
+Seuls les titres historiques sans identifiant et le format `(id: identifiant)` sont pris en charge. Le format intermédiaire avec tiret n'a pas été distribué et ne dispose pas de compatibilité dédiée. Tests : formats ancien/nouveau, nom contenant des parenthèses, identifiant inconnu conservé, LF/CRLF, blocs de code et idempotence.
 
 
 L'actualisation des notes ne se répète pas lors des reconstructions de la fenêtre communautaire (recherche, filtre, ou reconstruction après actualisation des indicateurs). Une fermeture invalide le rafraîchissement UI en attente ; une écriture déjà engagée n'est pas annulée. Les erreurs asynchrones sont capturées. `test:notes` vérifie le point d'appel après rendu, l'absence d'appel dans `main.ts`, le catalogue non prêt, l'exécution unique et les gardes fermeture/déchargement/erreur. Après échec, une nouvelle ouverture permet une nouvelle tentative.

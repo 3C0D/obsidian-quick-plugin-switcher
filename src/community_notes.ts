@@ -29,7 +29,7 @@ export async function updateNotes(plugin: QuickPluginSwitcher): Promise<boolean>
 					if (current !== original) throw new Error('Notes changed during conversion; conversion postponed.');
 					return converted;
 				});
-				new Notice('Notes updated with plugin IDs. Original file backed up.', 5000);
+				new Notice('Notes converted to the new format: # Plugin name (id: plugin-id). Original file backed up.', 5000);
 			} catch (error: unknown) {
 				console.warn('Quick Plugin Switcher could not convert note headings:', error);
 				new Notice('Could not convert note headings. Existing notes remain readable.', 5000);
@@ -249,14 +249,14 @@ export function formatNoteSections(content: string): string {
 
 /** The explicit suffix identifies new sections; ordinary H1s remain legacy boundaries. */
 function parseNoteTitle(title: string): { name: string; id?: string } {
-	const match = /^(.*?) \{id: ([A-Za-z0-9._-]+)\}$/.exec(title);
+	const match = /^(.*?) \(id: ([A-Za-z0-9._-]+)\)$/.exec(title);
 	return match && isValidPluginId(match[2])
 		? { name: match[1], id: match[2] }
 		: { name: title };
 }
 
 function noteTitle(item: { name: string; id?: string }): string {
-	return isValidPluginId(item.id) ? `${item.name} {id: ${item.id}}` : item.name;
+	return isValidPluginId(item.id) ? `${item.name} (id: ${item.id})` : item.name;
 }
 
 /** Change heading text only: preserve bodies, fences, line endings and unknown titles. */

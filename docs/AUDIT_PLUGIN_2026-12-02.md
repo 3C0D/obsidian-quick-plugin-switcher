@@ -323,7 +323,7 @@ Le fonctionnement des délais au démarrage n'est pas déclaré défectueux : le
 
 ### Évolution validée — identifiants dans les titres de notes
 
-- Format `# Nom du plugin {id: identifiant}`, recherche par ID prioritaire et compatibilité des anciens titres par nom exact. Les nouvelles notes portent un ID ; les titres identifiés continuent à fonctionner après renommage dans le catalogue.
+- Format `# Nom du plugin (id: identifiant)`, recherche par ID prioritaire et compatibilité des anciens titres par nom exact. Les nouvelles notes portent un ID ; les titres identifiés continuent à fonctionner après renommage dans le catalogue.
 - Conversion automatique des anciens titres reconnus sans ambiguïté lors du rafraîchissement des notes du fichier actif. Les titres inconnus, ambigus, répétés ou en conflit avec un ID déjà présent sont conservés. Pas de modification des corps ni des blocs de code.
 - Copie exacte du fichier avant conversion, puis transformation via `Vault.process` avec vérification que le contenu n'a pas changé. Un échec conserve la lecture des notes existantes et produit une notice ; aucune migration risquée sans copie préalable.
 - Conversion idempotente, sans réglage global ni purge des copies. Les autres fichiers de notes éventuellement présents dans le vault ne sont pas parcourus.
@@ -332,20 +332,25 @@ Le fonctionnement des délais au démarrage n'est pas déclaré défectueux : le
 - La règle des H1 comme limites de section et le refus de H1 dans l'éditeur restent inchangés. A2 n'est pas résolu pour les écritures ordinaires des notes.
 
 
-### Présentation des identifiants de notes — accolades
+### Présentation des identifiants de notes — parenthèses
 
-- Format écrit : `# Nom du plugin {id: identifiant}` pour distinguer le nom des tirets internes aux IDs.
-- Deux formats lus : nom seul (historique) et suffixe entre accolades. Le format intermédiaire avec tiret était un essai local non distribué ; sa compatibilité a été retirée.
-- La conversion concerne uniquement les titres historiques sans identifiant. Les titres déjà identifiés entre accolades restent inchangés, même si leur ID est absent du catalogue.
+- Format écrit : `# Nom du plugin (id: identifiant)` pour distinguer le nom des tirets internes aux IDs.
+- Deux formats lus : nom seul (historique) et suffixe entre parenthèses. Le format intermédiaire avec tiret était un essai local non distribué ; sa compatibilité a été retirée.
+- La conversion concerne uniquement les titres historiques sans identifiant. Les titres déjà identifiés entre parenthèses restent inchangés, même si leur ID est absent du catalogue.
 - Tests ciblés des notes, build et lint réussis. Aucun essai Obsidian réel pour cette présentation.
 
 
 ### Traitement des notes différé à la fenêtre communautaire
 
-- Format retenu : `# Copilot {id: copilot}`. Le format entre parenthèses était un essai non distribué ; pas de conversion spécifique ajoutée. Compatibilité maintenue uniquement pour les titres historiques sans identifiant.
+- Format retenu : `# Nom du plugin (id: identifiant-du-plugin)`. Les formats avec tiret ou accolades étaient des essais non distribués ; aucune conversion spécifique ajoutée. Compatibilité maintenue uniquement pour les titres historiques sans identifiant.
 - Suppression de la tâche de notes programmée 700 ms après ouverture de la fenêtre installée. Lecture, conversion et indicateurs sont maintenant traités après le rendu de la fenêtre communautaire, sans bloquer son affichage initial.
 - Une seule actualisation par ouverture, lorsque le catalogue est disponible ; reconstruction de la liste sans sauvegarde des réglages et avec position de défilement conservée. Une fermeture/déchargement invalide le retour UI tardif ; les écritures engagées restent autorisées à finir.
 - Tests supplémentaires : déclenchement uniquement après rendu communautaire, déduplication, attente du catalogue, fermeture/déchargement et erreurs. Vérification réelle dans Obsidian restant à faire.
 - Les anciennes mentions d'un rafraîchissement depuis la fenêtre principale décrivent l'étape précédente et sont remplacées par cette règle.
 
 - Évite aussi la reconstruction de l'interface lorsque les indicateurs de notes n'ont pas changé. Vérifications finales : build, lint et les 17 suites réussis (tests simulés, sans instance Obsidian).
+
+
+### Format final — retour aux parenthèses
+
+Modèle générique : `# Nom du plugin (id: identifiant-du-plugin)`. Aucune compatibilité ou conversion ajoutée pour les essais locaux avec accolades ou tiret. La migration historique des titres sans ID et le traitement asynchrone après affichage communautaire restent inchangés. La notice de conversion présente le modèle générique. Tests de notes, build, lint et `git diff --check` réussis pour cette modification. Affichage natif non vérifié.
