@@ -304,6 +304,7 @@ export const modeSort = (
 					)
 				: sortByName(plugin, [...listItems]);
 		},
+		[Filters.withDelay]: () => sortByName(plugin, listItems.filter((id) => installed[id].delayed === true && Number.isFinite(installed[id].time) && installed[id].time > 0)),
 		[Filters.desktopOnly]: () => sortByName(plugin, listItems.filter((id) => installed[id].isDesktopOnly === true)),
 		[Filters.notDesktopOnly]: () => sortByName(plugin, listItems.filter((id) => installed[id].isDesktopOnly !== true)),
 		[Filters.hidden]: () => getHidden(modal, listItems),

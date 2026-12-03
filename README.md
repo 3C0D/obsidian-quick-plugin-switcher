@@ -134,6 +134,7 @@ Available filters:
 - **All**, **Enabled**, **Disabled**, **Enabled First**
 - **Official Plugins** / **Unofficial Plugins** (based on the loaded Obsidian community catalog)
 - **Desktop only** / **Not desktop only** (based on the plugin manifest, not its QPS platform target)
+- **With delay** (plugins with an active startup delay)
 - **By Group** (adds a group selector dropdown)
 - **Hidden** (lists plugins currently hidden via their group)
 
