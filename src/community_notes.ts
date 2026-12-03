@@ -29,7 +29,7 @@ export async function updateNotes(plugin: QuickPluginSwitcher): Promise<boolean>
 					if (current !== original) throw new Error('Notes changed during conversion; conversion postponed.');
 					return converted;
 				});
-				new Notice('Notes converted to the new format: # Plugin name (id: plugin-id). Original file backed up.', 5000);
+				new Notice('Notes converted to the new format: # Plugin name (id: plugin-id).', 5000);
 			} catch (error: unknown) {
 				console.warn('Quick Plugin Switcher could not convert note headings:', error);
 				new Notice('Could not convert note headings. Existing notes remain readable.', 5000);
