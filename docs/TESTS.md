@@ -213,3 +213,8 @@ Les lots produisent désormais une notice récapitulative plutôt que des notice
 ## Sélection indépendante des groupes — A11
 
 `yarn test:group-menus` couvre désormais 24 scénarios, dont douze ajoutés pour A11 : valeur et callback du sélecteur dans chaque fenêtre, filtre communautaire effectif, vidage du groupe sélectionné, retrait du dernier membre, reconstruction avec sélection absente et réduction du nombre de groupes (sélection conservée ou supprimée). Les vérifications affirment que l'autre fenêtre garde sa sélection. Les fonctions réelles sont transpillées avec les composants Obsidian simulés ; cela ne constitue pas un essai DOM dans Obsidian.
+
+
+## Import d'un autre vault — A13
+
+`yarn test:vault-import` : dix scénarios sur la vraie fonction, dialogues simulés et dossiers temporaires réels : deux vaults de même nom, configurations standard/personnalisée, exclusion du vault courant et d'un alias symbolique, annulation de chacun des deux dialogues, refus d'un dossier extérieur/inaccessible, suggestion issue de `configDir`, garde mobile. La sélection d'un dossier personnalisé reste possible même si `.obsidian` existe. Vérifier manuellement les dialogues natifs Electron (notamment affichage des dossiers cachés) et les chemins Windows.

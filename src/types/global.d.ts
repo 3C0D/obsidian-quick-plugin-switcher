@@ -104,6 +104,7 @@ declare global {
 			remote: {
 				dialog: {
 					showOpenDialogSync(options: {
+						defaultPath?: string;
 						title?: string;
 						properties?: string[];
 						filters?: Array<{ name: string; extensions: string[] }>;

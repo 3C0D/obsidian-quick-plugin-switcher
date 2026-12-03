@@ -1,4 +1,4 @@
-import { Notice, Platform } from 'obsidian';
+import { FileSystemAdapter, Notice, Platform } from 'obsidian';
 import type { CPModal } from './community-plugins_modal.ts';
 import type { QPSModal } from './main_modal.ts';
 import { installAllPluginsInGroup } from './groups.ts';
@@ -107,32 +107,59 @@ export async function installPluginFromOtherVault(
 		window as unknown as WindowWithElectron
 	).electron!.remote.dialog.showOpenDialogSync({
 		title: 'Select your vault directory, you want plugins list from',
-		properties: ['openDirectory']
+		properties: ['openDirectory', 'showHiddenFiles']
 	}) as string[] | undefined;
 	if (dirPath && dirPath.length) {
 		const vaultPath = dirPath[0];
 		const fs = window.require('fs');
 		const path = window.require('path');
 
-		const obsidianPath = path.join(vaultPath, '.obsidian');
-		// isVault?
-		if (!fs.existsSync(obsidianPath)) {
-			new Notice('Select a vault folder!', 2500);
+		try {
+			// Resolve symlinks and platform spelling before comparing identities.
+			const canonicalPath = (value: string): string => {
+				const resolved = fs.realpathSync(value);
+				return Platform.isWin ? resolved.toLowerCase() : resolved;
+			};
+			const adapter = modal.app.vault.adapter;
+			const currentVaultPath = adapter instanceof FileSystemAdapter ? adapter.getBasePath() : null;
+			if (!currentVaultPath) throw new Error('Current vault filesystem path unavailable');
+			if (canonicalPath(vaultPath) === canonicalPath(currentVaultPath)) {
+				new Notice('You have selected the current vault!', 2500);
+				return;
+			}
+		} catch (error) {
+			console.warn('Could not identify source vault:', error);
+			new Notice('Could not verify the selected vault folder.', 3000);
 			return;
 		}
 
-		// don't select actual vault!
-		const selectedVaultName = path.basename(vaultPath);
-		const currentVaultName = modal.app.vault.getName();
-
-		if (selectedVaultName === currentVaultName) {
-			new Notice('You have selected the current vault!', 2500);
-			return;
-		}
-
-		const pluginsPath = path.join(obsidianPath, 'plugins');
-		if (!fs.existsSync(pluginsPath)) {
-			new Notice("This vault doesn't contain any installed plugin!", 2500);
+		// configDir belongs to the OPEN vault, not the selected source vault.
+		// Use it only as a suggested folder name; the user confirms the source.
+		const suggestedConfig = path.join(vaultPath, modal.app.vault.configDir);
+		const defaultConfig = path.join(vaultPath, '.obsidian');
+		const configPaths = (
+			window as unknown as WindowWithElectron
+		).electron!.remote.dialog.showOpenDialogSync({
+			title: 'Select the source vault configuration folder (usually .obsidian)',
+			defaultPath: fs.existsSync(defaultConfig)
+				? defaultConfig
+				: fs.existsSync(suggestedConfig) ? suggestedConfig : vaultPath,
+			properties: ['openDirectory', 'showHiddenFiles']
+		});
+		if (!configPaths?.length) return;
+		const pluginsPath = path.join(configPaths[0], 'plugins');
+		try {
+			const sourceRoot = fs.realpathSync(vaultPath);
+			const sourceConfig = fs.realpathSync(configPaths[0]);
+			const relative = path.relative(sourceRoot, sourceConfig);
+			if (!relative || relative === '..' || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
+				new Notice('Select a configuration folder inside the source vault.', 3000);
+				return;
+			}
+			if (!fs.statSync(pluginsPath).isDirectory()) throw new Error('Missing plugins directory');
+		} catch (error) {
+			console.warn('Could not read source plugins folder:', error);
+			new Notice('This configuration folder has no accessible plugins directory.', 3000);
 			return;
 		}
 
