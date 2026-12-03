@@ -387,37 +387,38 @@ export async function installAllPluginsInGroup(
 	const { plugin } = modal;
 	const { settings } = plugin;
 	const { commPlugins } = settings;
+	let installedCount = 0;
+	let enabledCount = 0;
+	const installFailures: string[] = [];
+	const activationFailures: string[] = [];
 	for (const id of inGroup) {
-		if (isInstalled(modal.app, id)) {
-			new Notice(`${commPlugins[id].name} already installed`, 5000);
-			continue;
-		}
-		const manifestResult = await getManifestResult(modal, id);
-		if (manifestResult.kind !== 'success') {
-			new Notice(formatManifestFetchFailure(manifestResult, id), 5000);
-			continue;
-		}
+		const name = commPlugins[id]?.name || id;
+		let installed = false;
 		try {
-			const installed = await installPluginFromRepository(
-				modal,
-				commPlugins[id].repo,
-				manifestResult.data,
-				'community'
-			);
-			if (!installed) {
-				new Notice(`${commPlugins[id].name} already installed`, 5000);
-				continue;
+			if (isInstalled(modal.app, id)) continue;
+			const manifestResult = await getManifestResult(modal, id);
+			if (manifestResult.kind !== 'success') {
+				throw new Error(formatManifestFetchFailure(manifestResult, id));
+			}
+			installed = await installPluginFromRepository(modal, commPlugins[id].repo, manifestResult.data, 'community');
+			if (!installed) continue;
+			installedCount++;
+			if (enable) {
+				await modal.app.plugins.enablePluginAndSave(id);
+				if (!modal.app.plugins.getPlugin(id)) throw new Error('The plugin was not activated.');
+				enabledCount++;
 			}
 		} catch (error: unknown) {
-			const message = error instanceof Error ? error.message : String(error);
-			new Notice(`Failed to install ${commPlugins[id].name}: ${message}`, 5000);
-			continue;
-		}
-		if (enable) {
-			await modal.app.plugins.enablePluginAndSave(id);
-			new Notice(`${commPlugins[id].name} enabled`, 5000);
+			console.warn(`Quick Plugin Switcher group ${installed ? 'activation' : 'installation'} failed for ${id}:`, error);
+			(installed ? activationFailures : installFailures).push(name);
 		}
 	}
+	const details = [
+		`Installed ${installedCount} plugin(s)${enable ? `; enabled ${enabledCount}` : ''}.`,
+		installFailures.length ? `Installation failed: ${installFailures.join(', ')}.` : '',
+		activationFailures.length ? `Installed but could not enable: ${activationFailures.join(', ')}.` : ''
+	].filter(Boolean).join(' ');
+	new Notice(details, installFailures.length || activationFailures.length ? 10000 : 5000);
 	await reOpenModal(modal, false, false);
 }
 

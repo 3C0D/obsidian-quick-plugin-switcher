@@ -33,7 +33,8 @@
     "test:mobile-actions": "tsx scripts/test-mobile-actions.ts",
     "test:desktop-filter": "tsx scripts/test-desktop-filter.ts",
     "test:repository-history": "tsx scripts/test-repository-history.ts",
-    "test:group-menus": "tsx scripts/test-group-menus.ts"
+    "test:group-menus": "tsx scripts/test-group-menus.ts",
+    "test:action-errors": "tsx scripts/test-plugin-action-errors.ts"
   },
   "keywords": [],
   "author": "3C0D",

@@ -2,6 +2,8 @@
 
 ## Suivi des corrections
 
+- **Actions — A7 et A8 corrigés** : les commandes de palette attendent et vérifient l'état réel, capturent les échecs et ignorent les réinvocations pendant l'opération. Les installations par lot continuent après erreur et récapitulent séparément les échecs d'installation et d'activation. Douze scénarios : `yarn test:action-errors`. La sémantique runtime-only des commandes est inchangée. Le script de confirmation d'audit ne conserve que A2 (édition concurrente des notes), volontairement différé ; les autres constats statiques du rapport ne sont pas pour autant tous soldés.
+
 - **Visibilité des groupes — A6 corrigé pour les retraits** : après vidage, chaque fiche recalcule son état masqué selon ses appartenances restantes ; le groupe vidé est réinitialisé une seule fois. Même règle pour retrait individuel et retrait de tous les groupes. Huit parcours dans `yarn test:group-menus`, dont quatre dédiés à la visibilité. Pas de réparation rétroactive des anciennes fiches orphelines ni de modification de la réduction du nombre de groupes. Le script d'audit conserve trois scénarios non corrigés.
 
 - **Menus de groupes — A5 corrigé** : les menus Add to group / Remove from group énumèrent les groupes de leur fenêtre. Les callbacks utilisaient déjà les appartenances de la bonne fenêtre : pas de contamination entre collections démontrée. Le menu d'ajout pouvait afficher les mauvais noms et le retrait manquer des groupes supplémentaires. Quatre parcours de régression desktop/mobile × installed/community : `yarn test:group-menus`. Le script d'audit conserve quatre scénarios non corrigés. A6 (visibilité après vidage) et A11 (sélection du groupe) restent distincts.

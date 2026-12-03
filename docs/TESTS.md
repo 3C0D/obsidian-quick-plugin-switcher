@@ -202,3 +202,9 @@ Le test mobile-actions couvre le bouton ⋮ des groupes : absent sur desktop, cl
 ### Renommage d'un groupe et défilement
 
 Quatre scénarios supplémentaires dans `test:group-menus` : fenêtres installed/community × nom inchangé/modifié. Sans modification, le span original remplace l'input sans sauvegarde ni reconstruction de liste ; sinon, `reOpenModal` est appelé avec conservation du scroll. Enter puis blur ne déclenche qu'un seul traitement. À vérifier dans Obsidian desktop/mobile avec une liste défilée : entrer puis quitter le renommage sans toucher au texte, puis renommer réellement. Le test vérifie le paramètre de conservation, pas le scroll natif du navigateur/clavier virtuel.
+
+## Résultats fiables des actions — A7/A8
+
+`yarn test:action-errors` : douze scénarios sur les vraies fonctions avec dépendances simulées. Commandes : activation/désactivation réussies, rejet asynchrone et opération résolue sans changement d'état ; aucune notice avant la fin, pas de succès trompeur, invocation concurrente ignorée, intention persistante inchangée (sémantique runtime-only conservée). Lots : poursuite après échec de manifeste, installation, activation ou activation sans chargement ; plugins déjà installés ignorés, mode installation seule, bilan distinct installation/activation et rafraîchissement final.
+
+Les lots produisent désormais une notice récapitulative plutôt que des notices par plugin. Ces correctifs ne définissent pas de nouvelle politique de gestion des états temporaires/délais pour les commandes. Essai Obsidian conseillé : lot avec un plugin qui échoue à démarrer, puis commande de palette sur ce plugin.
