@@ -44,7 +44,7 @@ const card = {};
 function target(container: string): any {
   return {
     closest: (selector: string) =>
-      selector === 'button, input, textarea, select, a'
+      selector === 'button, input:not(.qps-plugin-name[readonly]), textarea, select, a'
         ? {}
         : container
           ? {
@@ -113,4 +113,86 @@ for (const path of ['src/main_modal.ts', 'src/community-plugins_modal.ts']) {
 }
 console.log(
   `${passed} mobile action routing/registration checks passed. Physical touch behavior still requires Obsidian testing.`
+);
+
+// The plugin name is a readonly INPUT, not an editable control. It must still
+// reach the double-tap path while native buttons and actual editors stay excluded.
+const touchFunction = source.statements.find(
+  (node) => ts.isFunctionDeclaration(node) && node.name?.text === 'handleTouchStart'
+)!;
+const touchCode = ts.transpileModule(
+  `let touchCount = 0; const touchDelay = 300; let clickTimeout; let element; ${touchFunction.getText(source)}`,
+  { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }
+).outputText;
+const taps: any = {};
+const doubles: unknown[] = [];
+let scheduled = 0;
+let cancelled = 0;
+new Function(
+  'exports',
+  'handleClick',
+  'handleDblClick',
+  'setTimeout',
+  'clearTimeout',
+  touchCode
+)(
+  taps,
+  () => {},
+  (_event: unknown, _modal: unknown, target: unknown) => doubles.push(target),
+  () => {
+    scheduled++;
+    return 1;
+  },
+  () => {
+    cancelled++;
+  }
+);
+const readonlyName = { closest: () => null };
+const touch = { target: readonlyName, changedTouches: [{ clientX: 20, clientY: 30 }] };
+const mobileModal: any = {};
+taps.handleTouchStart(touch, mobileModal);
+assert.equal(doubles.length, 0);
+taps.handleTouchStart(touch, mobileModal);
+assert.deepEqual(doubles, [readonlyName]);
+assert.equal(scheduled, 1);
+assert.equal(cancelled, 1);
+assert.deepEqual(mobileModal.mousePosition, { x: 20, y: 30 });
+for (const control of ['button', 'editable input', 'textarea', 'select', 'link']) {
+  const event = { target: { closest: () => ({ control }) }, changedTouches: [] };
+  taps.handleTouchStart(event, mobileModal);
+  taps.handleTouchStart(event, mobileModal);
+}
+assert.equal(scheduled, 1);
+assert.equal(doubles.length, 1);
+console.log('PASS readonly plugin name double-tap; native controls remain excluded.');
+
+const doubleFunction = source.statements.find(
+  (node) => ts.isFunctionDeclaration(node) && node.name?.text === 'handleDblClick'
+)!;
+const doubleCode = ts.transpileModule(doubleFunction.getText(source), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
+}).outputText;
+const doubleHandler: any = {};
+let delayOpened = 0;
+const pluginInput: any = {
+  closest: (selector: string) =>
+    selector === '.qps-item-line input[readonly]'
+      ? pluginInput
+      : selector === '.qps-item-line'
+        ? card
+        : null
+};
+new Function('exports', 'findMatchingItem', 'openDelayEditor', doubleCode)(
+  doubleHandler,
+  (_modal: unknown, block: unknown) => (block === card ? { id: 'p' } : undefined),
+  (_modal: unknown, input: unknown, item: { id: string }) => {
+    assert.equal(input, pluginInput);
+    assert.equal(item.id, 'p');
+    delayOpened++;
+  }
+);
+doubleHandler.handleDblClick({}, { modalKind: 'installed' }, pluginInput);
+assert.equal(delayOpened, 1);
+console.log(
+  'PASS actual double-tap handler routes readonly plugin input to delay editor.'
 );

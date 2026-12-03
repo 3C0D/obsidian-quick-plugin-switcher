@@ -68,3 +68,5 @@ La fenêtre installée propose Desktop only et Not desktop only. Ils portent sur
 Les lignes installées reçoivent une classe mobile dédiée. Le bouton ⋮ n'est plus superposé en position absolue : il possède une colonne réservée, avec une cible de 40 × 44 px minimum en hauteur. Les pastilles restent de même taille et passent sur une deuxième ligne à l'intérieur du libellé, sans ajouter de ligne vide aux plugins sans groupe. Leur conteneur peut se replier si nécessaire. La disposition desktop reste inchangée. Couleurs personnalisables : idée discutée, non implémentée dans cette étape.
 
 Validation : compilation/lint et tests de routage des boutons réussis. Rendu CSS à vérifier dans Obsidian sur largeur étroite et appareil réel ; les tests d'événements ne prouvent pas l'absence de chevauchement visuel.
+
+Correction complémentaire aux boutons tactiles : l'exclusion des inputs était trop large et empêchait le double-tap sur le nom readonly d'un plugin installé. Ce libellé est de nouveau inclus dans le geste ouvrant le délai ; les champs réellement éditables et boutons restent exclus. Régression couverte par `test:mobile-actions`.

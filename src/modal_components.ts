@@ -798,7 +798,7 @@ let element: HTMLElement;
  */
 export function handleTouchStart(evt: TouchEvent, modal: QPSModal | CPModal): void {
 	// Native buttons emit click after a tap. Do not also run the single/double-tap timer.
-	if ((evt.target as Element | null)?.closest('button, input, textarea, select, a')) return;
+	if ((evt.target as Element | null)?.closest('button, input:not(.qps-plugin-name[readonly]), textarea, select, a')) return;
 	const touch = evt.changedTouches[0];
 	if (touch) modal.mousePosition = { x: touch.clientX, y: touch.clientY };
 	touchCount++;

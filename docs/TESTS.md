@@ -192,3 +192,5 @@ Le recalcul ne répare pas rétroactivement toutes les anciennes fiches orphelin
 ### Disposition des groupes sur mobile
 
 Vérification manuelle : plugins sans groupe, avec un groupe et avec six groupes ; pastilles sur la seconde ligne du nom, bouton ⋮ dans sa propre colonne sans chevauchement. Tester largeur étroite, zoom et nom long ; vérifier que le clic menu fonctionne toujours et que la disposition desktop ne change pas. Pas de validation CSS automatisée pour cette étape.
+
+Régression mobile corrigée : le libellé du plugin est un input readonly. Il ne doit pas être exclu du double-tap avec les vrais contrôles de saisie. `test:mobile-actions` vérifie maintenant deux touchstart sur ce libellé, l'annulation du timer simple tap, le routage réel vers l'éditeur de délai et l'exclusion persistante des boutons/champs éditables. Confirmer le double-tap dans Obsidian en émulation tactile ; un double-clic de souris seul en mode mobile n'émet pas nécessairement ces événements.
