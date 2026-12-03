@@ -1,3 +1,4 @@
+import { searchRepositoryHistory, type RepositoryHistoryEntry } from './repository_history.ts';
 import type { App } from 'obsidian';
 import { AbstractInputSuggest, prepareFuzzySearch, TFolder } from 'obsidian';
 
@@ -64,6 +65,26 @@ export class PluginSuggest extends AbstractInputSuggest<PluginInstalled> {
 		this.setValue(`${value.name} (${value.id})`);
 		this.onPick(value);
 		super.selectSuggestion(value, evt);
+		this.close();
+	}
+}
+
+/** Recent validated GitHub repositories, searchable by owner, repository or plugin name. */
+export class RepositorySuggest extends AbstractInputSuggest<RepositoryHistoryEntry> {
+	constructor(app: App, inputEl: HTMLInputElement,
+		private readonly history: () => RepositoryHistoryEntry[],
+		private readonly onPick: (entry: RepositoryHistoryEntry) => void) {
+		super(app, inputEl);
+	}
+	protected getSuggestions(query: string): RepositoryHistoryEntry[] {
+		return searchRepositoryHistory(this.history(), query);
+	}
+	renderSuggestion(entry: RepositoryHistoryEntry, el: HTMLElement): void {
+		el.createEl('div', { text: entry.name });
+		el.createEl('small', { text: entry.repository, cls: 'setting-item-description' });
+	}
+	selectSuggestion(entry: RepositoryHistoryEntry): void {
+		this.onPick(entry);
 		this.close();
 	}
 }

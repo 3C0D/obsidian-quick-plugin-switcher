@@ -31,7 +31,8 @@
     "test:platform": "tsx scripts/test-platform.ts",
     "test:mobile-load": "tsx scripts/test-mobile-load.ts",
     "test:mobile-actions": "tsx scripts/test-mobile-actions.ts",
-    "test:desktop-filter": "tsx scripts/test-desktop-filter.ts"
+    "test:desktop-filter": "tsx scripts/test-desktop-filter.ts",
+    "test:repository-history": "tsx scripts/test-repository-history.ts"
   },
   "keywords": [],
   "author": "3C0D",

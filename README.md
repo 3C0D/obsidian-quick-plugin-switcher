@@ -99,6 +99,7 @@ Install plugins from any public GitHub repository—even if they are not listed 
 ![Install unofficial plugin from GitHub modal](img/install_github_modal.png)
 
 - Paste a **Repository URL** (for example `https://github.com/owner/repo`) or enter the **Publisher / GitHub owner** and **Plugin name / repository** separately.
+- A valid URL fills the owner and repository fields. All three fields suggest recent successful installs or linked repositories, searchable by plugin name or repository. QPS remembers up to 50 entries, including after uninstall; use **Clear history** to remove them.
 - **Advanced mode: install the release ZIP** downloads the latest release ZIP archive, validates the plugin manifest, ID, paths, and size limits, and extracts the files into the plugin folder (remembering ZIP mode for future updates). Only use this mode with releases you trust.
 
 #### Show Startup Time

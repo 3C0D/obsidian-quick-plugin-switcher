@@ -166,3 +166,11 @@ Voir [PLATFORM_SYNC.md](PLATFORM_SYNC.md) pour le contrat fonctionnel, la réali
 ## Filtres de compatibilité native desktop
 
 `yarn test:desktop-filter` : sept scénarios sur le vrai `modeSort`. Desktop only sélectionne strictement `isDesktopOnly === true` ; Not desktop only inclut false/absent. La cible QPS Desktop/Mobile n'intervient pas. Les filtres s'appliquent aux résultats de recherche existants et conservent le tri alphabétique sans modifier la liste d'entrée. Les règles existantes de masquage des cartes restent appliquées ensuite ; sur mobile, les plugins nativement desktop-only restent invisibles, même avec ce filtre. Vérifier les deux nouvelles options dans le sélecteur de la fenêtre installée.
+
+## Historique des dépôts GitHub
+
+`yarn test:repository-history` vérifie normalisation des données sauvegardées, déduplication insensible à la casse, limite de 50 dépôts, recherche par mots/nom/identifiant, et le vrai formulaire avec dépendances Obsidian simulées : sélection depuis les trois champs, URL remplissant owner/repository, saisie séparée retirant la priorité de l'ancienne URL, absence de mémorisation à la simple saisie, ajout après succès, effacement et fermeture des suggesteurs. Les chemins d'installation existants restent couverts par `test:dev-plugin`.
+
+Les entrées sont ajoutées après installation réussie ou association réussie d'un plugin déjà installé, jamais après un échec de validation/installation. L'historique stocke uniquement dépôt canonique, nom du manifeste et identifiant, reste après désinstallation et utilise les réglages QPS (donc peut être synchronisé si ces réglages le sont). La sélection ne remplace jamais la validation réseau lors d'une nouvelle installation. Les anciens dépôts déjà enregistrés avant cette fonctionnalité ne sont pas rétroactivement importés.
+
+À vérifier dans Obsidian : suggestions souris/clavier/tactile dans les trois champs, collage URL, installation puis réouverture, désinstallation/réinstallation depuis l'historique, Clear history. Aucun envoi réseau à la simple recherche dans l'historique.

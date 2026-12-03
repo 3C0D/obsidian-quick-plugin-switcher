@@ -1,5 +1,5 @@
 import { readmeFailureMessage } from './readme_loader.ts';
-import type { App } from 'obsidian';
+import type { App, TextComponent } from 'obsidian';
 import {
 	ButtonComponent,
 	Component,
@@ -12,7 +12,8 @@ import {
 	Setting
 } from 'obsidian';
 import type QuickPluginSwitcher from './main.ts';
-import { PluginSuggest } from './suggester.ts';
+import { PluginSuggest, RepositorySuggest } from './suggester.ts';
+import { normalizeRepositoryHistory, rememberRepository } from './repository_history.ts';
 import type { CPModal } from './community-plugins_modal.ts';
 import { handleNote } from './community_notes.ts';
 import {
@@ -324,6 +325,7 @@ export class PluginCommandsModal extends Modal {
 
 /** Installs a plugin from a public GitHub repository that is not in the community catalog. */
 export class AddGitHubPluginModal extends Modal {
+	private repositorySuggesters: RepositorySuggest[] = [];
 	constructor(
 		app: App,
 		public plugin: QuickPluginSwitcher,
@@ -347,29 +349,70 @@ export class AddGitHubPluginModal extends Modal {
 		let publisher = '';
 		let pluginName = '';
 		let useReleaseZip = false;
+		let urlInput: TextComponent;
+		let ownerInput: TextComponent;
+		let nameInput: TextComponent;
+		const fillRepository = (repository: string): void => {
+			[publisher, pluginName] = repository.split('/');
+			repositoryAddress = `https://github.com/${repository}`;
+			urlInput.setValue(repositoryAddress);
+			ownerInput.setValue(publisher);
+			nameInput.setValue(pluginName);
+		};
+		const clearAddress = (): void => {
+			repositoryAddress = '';
+			urlInput.setValue('');
+		};
 
 		new Setting(contentEl)
 			.setName('Repository URL')
 			.setDesc('For example: https://github.com/publisher/plugin')
 			.addText((text) => {
+				urlInput = text;
 				text.setPlaceholder('https://github.com/owner/repository or owner/repository');
-				text.onChange((value) => (repositoryAddress = value));
+				text.onChange((value) => {
+					repositoryAddress = value;
+					const repository = normalizeGitHubRepository(value);
+					if (repository) fillRepository(repository);
+				});
 			});
 
 		contentEl.createEl('p', { text: 'Or enter these separately:' });
 		new Setting(contentEl)
 			.setName('Publisher / GitHub owner')
 			.addText((text) => {
+				ownerInput = text;
 				text.setPlaceholder('GitHub username or organization');
-				text.onChange((value) => (publisher = value));
+				text.onChange((value) => { publisher = value; clearAddress(); });
 			});
 		new Setting(contentEl)
 			.setName('Plugin name / repository')
 			.setDesc('Use the repository name from GitHub.')
 			.addText((text) => {
+				nameInput = text;
 				text.setPlaceholder('repository-name');
-				text.onChange((value) => (pluginName = value));
+				text.onChange((value) => { pluginName = value; clearAddress(); });
 			});
+
+		for (const input of [urlInput!, ownerInput!, nameInput!]) {
+			this.repositorySuggesters.push(new RepositorySuggest(this.app, input.inputEl,
+				() => normalizeRepositoryHistory(this.plugin.settings.repositoryHistory),
+				(entry) => fillRepository(entry.repository)));
+		}
+		new Setting(contentEl).setName('Recent repositories')
+			.setDesc('Successful installs and linked repositories are remembered on this vault.')
+			.addButton((button) => button.setButtonText('Clear history').onClick(async () => {
+				const previous = this.plugin.settings.repositoryHistory;
+				this.plugin.settings.repositoryHistory = [];
+				try {
+					await this.plugin.saveSettings();
+					new Notice('Repository history cleared.', 2500);
+				} catch (error: unknown) {
+					this.plugin.settings.repositoryHistory = previous;
+					console.warn('Could not clear repository history:', error);
+					new Notice('Could not clear repository history. Please try again.', 5000);
+				}
+			}));
 
 		contentEl.createEl('p', {
 			text: 'Only install plugins from sources you trust.'
@@ -493,6 +536,7 @@ export class AddGitHubPluginModal extends Modal {
 					delete this.plugin.settings.unofficialPluginZipMode[branchManifest.id];
 				}
 				await this.plugin.saveSettings();
+				await this.rememberSuccessfulRepository(repository, branchManifest);
 				this.close();
 				try {
 					await this.onInstalled?.();
@@ -636,6 +680,7 @@ export class AddGitHubPluginModal extends Modal {
 			return;
 		}
 
+		await this.rememberSuccessfulRepository(repository, manifest);
 		this.close();
 		try {
 			await this.onInstalled?.();
@@ -650,7 +695,20 @@ export class AddGitHubPluginModal extends Modal {
 		);
 	}
 
+	private async rememberSuccessfulRepository(repository: string, manifest: { id: string; name: string }): Promise<void> {
+		this.plugin.settings.repositoryHistory = rememberRepository(this.plugin.settings.repositoryHistory,
+			{ repository, id: manifest.id, name: manifest.name });
+		try {
+			await this.plugin.saveSettings();
+		} catch (error: unknown) {
+			console.warn('Could not save repository history:', error);
+			new Notice('Plugin operation succeeded, but repository history could not be saved.', 5000);
+		}
+	}
+
 	onClose(): void {
+		for (const suggester of this.repositorySuggesters) suggester.close();
+		this.repositorySuggesters = [];
 		this.contentEl.empty();
 	}
 }

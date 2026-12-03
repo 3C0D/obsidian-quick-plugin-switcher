@@ -1,3 +1,4 @@
+import { normalizeRepositoryHistory } from './repository_history.ts';
 import { isPluginPlatformMismatch, isPluginPlatformDependent } from './platform_policy.ts';
 import { Platform, Plugin, normalizePath } from 'obsidian';
 import { around } from 'monkey-around';
@@ -589,6 +590,7 @@ export default class QuickPluginSwitcher extends Plugin implements CommunityCata
 			...(saved ?? {})
 		};
 		this.settings.unofficialPluginRepos ??= {};
+		this.settings.repositoryHistory = normalizeRepositoryHistory(this.settings.repositoryHistory);
 		this.settings.unofficialPluginZipMode ??= {};
 
 		// Community catalog data lives outside data.json: keep the user part in memory and
