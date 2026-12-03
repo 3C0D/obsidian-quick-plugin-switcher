@@ -58,3 +58,7 @@ Le journal de l'émulation Obsidian a révélé un blocage avant même `onload` 
 Retour utilisateur : le clic sur ⋮ ne répond pas en mode mobile émulé. Les fenêtres n'enregistraient `click` qu'en desktop ; mobile reposait sur `touchstart` et une position de pointeur mémorisée. Les clics sont désormais écoutés sur les deux plateformes et l'action est identifiée depuis `event.target.closest(...)`, sans dépendre d'un précédent mouvement de souris. Les boutons natifs sont exclus du compteur de taps afin que le click produit après un tap soit la seule ouverture. Le double tap sur le reste d'une carte conserve son comportement existant, sans refonte générale des gestes.
 
 `yarn test:mobile-actions` : treize contrôles de routage et inscription des événements. À confirmer dans Obsidian émulé puis sur appareil physique : clic/tap ⋮ ouvre une seule fois le menu ; le bouton notes ouvre une seule fois l'éditeur ; défilement sans ouverture intempestive ; fonctionnement desktop conservé. Les autres problèmes d'affichage mobile ne sont pas traités par cette correction ciblée.
+
+## Filtres de compatibilité native
+
+La fenêtre installée propose Desktop only et Not desktop only. Ils portent sur le manifeste (`isDesktopOnly`), pas sur la restriction QPS `target`. Not desktop only n'est pas une certification de fonctionnement mobile : une déclaration absente ou erronée reste possible. Le masquage mobile des plugins nativement desktop-only reste prioritaire.

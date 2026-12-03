@@ -162,3 +162,7 @@ Voir [PLATFORM_SYNC.md](PLATFORM_SYNC.md) pour le contrat fonctionnel, la réali
 ## Boutons mobile : menus et notes
 
 `yarn test:mobile-actions` vérifie le routage des clics à partir de leur cible, l'absence de timer tactile pour les contrôles natifs et l'inscription/retrait du listener click hors des branches desktop. Voir PLATFORM_SYNC.md pour les vérifications manuelles nécessaires. Ces mocks ne reproduisent pas la séquence d'événements complète d'un écran tactile.
+
+## Filtres de compatibilité native desktop
+
+`yarn test:desktop-filter` : sept scénarios sur le vrai `modeSort`. Desktop only sélectionne strictement `isDesktopOnly === true` ; Not desktop only inclut false/absent. La cible QPS Desktop/Mobile n'intervient pas. Les filtres s'appliquent aux résultats de recherche existants et conservent le tri alphabétique sans modifier la liste d'entrée. Les règles existantes de masquage des cartes restent appliquées ensuite ; sur mobile, les plugins nativement desktop-only restent invisibles, même avec ce filtre. Vérifier les deux nouvelles options dans le sélecteur de la fenêtre installée.

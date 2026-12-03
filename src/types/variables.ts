@@ -26,6 +26,8 @@ export const Filters = {
 	enabledFirst: 'enabledFirst',
 	official: 'official',
 	unofficial: 'unofficial',
+	desktopOnly: 'desktopOnly',
+	notDesktopOnly: 'notDesktopOnly',
 	byGroup: 'byGroup',
 	hidden: 'hidden'
 } as const;

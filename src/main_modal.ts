@@ -185,6 +185,8 @@ export class QPSModal extends Modal {
 				enabledFirst: 'Enabled First',
 				official: 'Official Plugins',
 				unofficial: 'Unofficial Plugins',
+				desktopOnly: 'Desktop only',
+				notDesktopOnly: 'Not desktop only',
 				byGroup: `By Group`,
 				hidden: `Hidden(${getHidden(this, Object.keys(settings.installed)).length})`
 			})

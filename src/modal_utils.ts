@@ -304,6 +304,8 @@ export const modeSort = (
 					)
 				: sortByName(plugin, [...listItems]);
 		},
+		[Filters.desktopOnly]: () => sortByName(plugin, listItems.filter((id) => installed[id].isDesktopOnly === true)),
+		[Filters.notDesktopOnly]: () => sortByName(plugin, listItems.filter((id) => installed[id].isDesktopOnly !== true)),
 		[Filters.hidden]: () => getHidden(modal, listItems),
 		[Filters.all]: () => sortByName(plugin, [...listItems])
 	};
