@@ -132,6 +132,7 @@ Use the top-left dropdown to narrow the installed plugin list. Enable **Keep dro
 Available filters:
 - **All**, **Enabled**, **Disabled**, **Enabled First**
 - **Official Plugins** / **Unofficial Plugins** (based on the loaded Obsidian community catalog)
+- **Desktop only** / **Not desktop only** (based on the plugin manifest, not its QPS platform target)
 - **By Group** (adds a group selector dropdown)
 - **Hidden** (lists plugins currently hidden via their group)
 
