@@ -406,8 +406,8 @@ for (const newline of ['\n', '\r\n']) {
   const original = ['Preamble', '# Beta', '', 'Body  ', '', '```md', '# Alpha', '```',
     '# Alpha', '', 'Paragraph', '', '~~~md', '# Beta', '~~~',
     '# Unknown', 'Keep', '# Ambiguous', 'Keep too'].join(newline);
-  const expected = original.replace('# Beta' + newline, '# Beta - id: beta' + newline)
-    .replace('```' + newline + '# Alpha' + newline, '```' + newline + '# Alpha - id: alpha' + newline);
+  const expected = original.replace('# Beta' + newline, '# Beta (id: beta)' + newline)
+    .replace('```' + newline + '# Alpha' + newline, '```' + newline + '# Alpha (id: alpha)' + newline);
   const converted = notes.convertLegacyNoteHeadings(original, migrationPlugins);
   assert.equal(converted, expected);
   assert.equal(notes.convertLegacyNoteHeadings(converted, migrationPlugins), converted);
@@ -418,7 +418,7 @@ for (const newline of ['\n', '\r\n']) {
 }
 for (const original of ['# Alpha', '# Alpha\n# Alpha\n', '# Alpha - id: alpha\n# Alpha\n']) {
   const converted = notes.convertLegacyNoteHeadings(original, migrationPlugins);
-  assert.equal(converted, original === '# Alpha' ? '# Alpha - id: alpha' : original);
+  assert.equal(converted, original === '# Alpha' ? '# Alpha (id: alpha)' : original.replace('# Alpha - id: alpha', '# Alpha (id: alpha)'));
 }
 const priority = '# New name\nlegacy\n# Old name - id: alpha\nidentified\n';
 const selectedById = notes.findNoteSection(priority, 'New name', 'alpha');
@@ -426,8 +426,10 @@ assert.equal(priority.slice(selectedById.bodyStart, selectedById.end), 'identifi
 assert.equal(notes.findNoteSection('# Alpha - id: other\n', 'Alpha', 'alpha'), undefined);
 
 // Actual migration: exact backup before process, no repeat writes, safe failures/conflicts.
-for (const mode of ['success', 'backup-failure', 'process-failure', 'concurrent-edit']) {
-  let text = '# Alpha\n\nOriginal body\n';
+for (const mode of ['success', 'intermediate-success', 'backup-failure', 'process-failure', 'concurrent-edit']) {
+  let text = mode === 'intermediate-success'
+    ? '# Alpha - id: alpha\n\nOriginal body\n'
+    : '# Alpha\n\nOriginal body\n';
   const original = text;
   const operations: string[] = [];
   const backups: string[] = [];
@@ -460,8 +462,8 @@ for (const mode of ['success', 'backup-failure', 'process-failure', 'concurrent-
   console.warn = () => {};
   try { await notes.updateNotes(host); } finally { console.warn = oldWarn; }
   assert.equal(entry.hasNote, true);
-  if (mode === 'success') {
-    assert.equal(text, '# Alpha - id: alpha\n\nOriginal body\n');
+  if (mode === 'success' || mode === 'intermediate-success') {
+    assert.equal(text, '# Alpha (id: alpha)\n\nOriginal body\n');
     assert.deepEqual(operations, ['backup', 'process']);
     entry.name = 'Renamed';
     await notes.updateNotes(host);
@@ -488,13 +490,29 @@ for (const mode of ['success', 'backup-failure', 'process-failure', 'concurrent-
     plugin: { settings: { commPluginsNotesFolder: '' }, saveSettings: noop } };
   await notes.handleNote({}, modal, entry);
   await callback!('Body');
-  assert.equal(text, '# Alpha - id: alpha\n\nBody\n');
+  assert.equal(text, '# Alpha (id: alpha)\n\nBody\n');
   entry.name = 'Renamed';
   await notes.handleNote({}, modal, entry);
   await callback!('Updated');
-  assert.equal(text, '# Alpha - id: alpha\n\nUpdated\n');
+  assert.equal(text, '# Alpha (id: alpha)\n\nUpdated\n');
   await notes.deletePluginNote(modal, entry);
   assert.equal(text, '');
   assert.equal(entry.hasNote, false);
 }
 console.log('PASS ID headings: legacy compatibility, safe/idempotent migration, backup/error/conflict handling, rename/save/delete.');
+
+
+for (const newline of ['\n', '\r\n']) {
+  const mixed = ['# Old (display) - id: removed-plugin', 'Keep body',
+    '# Alpha (id: alpha)', 'Alpha body', '```md', '# Beta - id: beta', '```',
+    '# Beta', 'Beta body'].join(newline);
+  const expected = mixed.replace('# Old (display) - id: removed-plugin', '# Old (display) (id: removed-plugin)')
+    .replace('# Beta' + newline, '# Beta (id: beta)' + newline);
+  const converted = notes.convertLegacyNoteHeadings(mixed, migrationPlugins);
+  assert.equal(converted, expected);
+  assert.equal(notes.convertLegacyNoteHeadings(converted, migrationPlugins), converted);
+  assert.ok(notes.findNoteSection(converted, 'Renamed', 'removed-plugin'));
+  assert.ok(notes.findNoteSection(converted, 'Renamed Alpha', 'alpha'));
+  assert.equal(notes.findNoteSection(converted, 'Alpha', 'wrong'), undefined);
+}
+console.log('PASS parenthesized ID format: mixed formats, intermediate backup/migration, unknown IDs, fences and idempotence.');

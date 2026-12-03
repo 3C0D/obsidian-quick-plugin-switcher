@@ -323,10 +323,18 @@ Le fonctionnement des délais au démarrage n'est pas déclaré défectueux : le
 
 ### Évolution validée — identifiants dans les titres de notes
 
-- Format `# Nom du plugin - id: identifiant`, recherche par ID prioritaire et compatibilité des anciens titres par nom exact. Les nouvelles notes portent un ID ; les titres identifiés continuent à fonctionner après renommage dans le catalogue.
+- Format `# Nom du plugin (id: identifiant)`, recherche par ID prioritaire et compatibilité des anciens titres par nom exact. Les nouvelles notes portent un ID ; les titres identifiés continuent à fonctionner après renommage dans le catalogue.
 - Conversion automatique des anciens titres reconnus sans ambiguïté lors du rafraîchissement des notes du fichier actif. Les titres inconnus, ambigus, répétés ou en conflit avec un ID déjà présent sont conservés. Pas de modification des corps ni des blocs de code.
 - Copie exacte du fichier avant conversion, puis transformation via `Vault.process` avec vérification que le contenu n'a pas changé. Un échec conserve la lecture des notes existantes et produit une notice ; aucune migration risquée sans copie préalable.
 - Conversion idempotente, sans réglage global ni purge des copies. Les autres fichiers de notes éventuellement présents dans le vault ne sont pas parcourus.
 - Build, lint et les 17 suites de tests réussis ; tests supplémentaires dans `test:notes`. Documentation de vérification dans `TESTS.md`.
 - Pas encore d'essai Obsidian réel. L'ouverture de l'éditeur seule ne crée toujours pas de section ; le rafraîchissement des indicateurs peut désormais convertir le fichier existant, conformément à cette évolution explicitement demandée.
 - La règle des H1 comme limites de section et le refus de H1 dans l'éditeur restent inchangés. A2 n'est pas résolu pour les écritures ordinaires des notes.
+
+
+### Présentation des identifiants de notes — parenthèses
+
+- Format écrit : `# Nom du plugin (id: identifiant)` pour distinguer le nom des tirets internes aux IDs.
+- Les trois formats restent lus : nom seul, suffixe intermédiaire `- id: …`, suffixe entre parenthèses.
+- La conversion normalise aussi le suffixe intermédiaire, avec la même sauvegarde préalable et sans toucher aux corps. Les identifiants déjà présents sont conservés, même absents du catalogue.
+- Tests ciblés des notes, build et lint réussis. Aucun essai Obsidian réel pour cette présentation.
