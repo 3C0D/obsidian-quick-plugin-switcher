@@ -65,7 +65,7 @@ export async function handleNote(
 	const sectionHeader = '# ' + pluginItem.name;
 	let section = findNoteSection(content, pluginItem.name);
 	if (!section) {
-		const added = content + (content ? (content.endsWith('\n') ? '\n' : '\n\n') : '') + sectionHeader + '\n\n';
+		const added = formatNoteSections(content + (content ? (content.endsWith('\n') ? '\n' : '\n\n') : '') + sectionHeader + '\n\n');
 		await modal.app.vault.modify(note as TFile, added);
 		content = added;
 		section = findNoteSection(content, pluginItem.name);
@@ -104,7 +104,7 @@ export async function deletePluginNote(modal: CPModal, pluginItem: PluginCommInf
 			const content = await modal.app.vault.read(note);
 			const section = findNoteSection(content, pluginItem.name);
 			if (section) {
-				await modal.app.vault.modify(note, content.slice(0, section.start) + content.slice(section.end));
+				await modal.app.vault.modify(note, formatNoteSections(content.slice(0, section.start) + content.slice(section.end)));
 			}
 		}
 		await updatePluginSettings(modal, pluginItem, false);
@@ -133,12 +133,14 @@ async function cb(
 	if (!section) return;
 
 	if (deleteNote) {
-		await modal.app.vault.modify(note, content.slice(0, section.start) + content.slice(section.end));
+		await modal.app.vault.modify(note, formatNoteSections(content.slice(0, section.start) + content.slice(section.end)));
 		await updatePluginSettings(modal, pluginItem, false);
 		reopenModals(modal, _this);
 		return;
 	}
 	if (sectionContent.trim() === result.trim()) {
+		const formatted = formatNoteSections(content);
+		if (formatted !== content) await modal.app.vault.modify(note, formatted);
 		await updatePluginSettings(modal, pluginItem, true);
 		reopenModals(modal, _this);
 		return;
@@ -149,7 +151,7 @@ async function cb(
 	const body = result.replace(/\r?\n/g, newline).replace(/(?:\r?\n)*$/, '') + newline;
 	const separator = section.end < content.length ? newline : '';
 	await modal.app.vault.modify(note,
-		content.slice(0, section.bodyStart) + body + separator + content.slice(section.end)
+		formatNoteSections(content.slice(0, section.bodyStart) + body + separator + content.slice(section.end))
 	);
 
 	await updatePluginSettings(modal, pluginItem, true);
@@ -175,7 +177,7 @@ function reopenModals(modal: CPModal, _this?: ReadMeModal): void {
 }
 
 /** Locate exact H1 sections by offsets; headings inside fenced examples are ignored. */
-export function findNoteSection(content: string, name: string): { start: number; bodyStart: number; end: number } | undefined {
+function noteHeadings(content: string): { name: string; start: number; bodyStart: number }[] {
 	const headings: { name: string; start: number; bodyStart: number }[] = [];
 	let offset = 0;
 	let fence: { char: string; length: number } | undefined;
@@ -197,7 +199,31 @@ export function findNoteSection(content: string, name: string): { start: number;
 		}
 		offset += line.length;
 	}
+	return headings;
+}
+
+export function findNoteSection(content: string, name: string): { start: number; bodyStart: number; end: number } | undefined {
+	const headings = noteHeadings(content);
 	const index = headings.findIndex((heading) => heading.name === name);
 	if (index < 0) return undefined;
 	return { ...headings[index], end: headings[index + 1]?.start ?? content.length };
+}
+
+/** Sort complete sections; normalize boundary blank lines only, never internal paragraphs. */
+export function formatNoteSections(content: string): string {
+	const headings = noteHeadings(content);
+	if (!headings.length) return content;
+	const newline = content.includes('\r\n') ? '\r\n' : '\n';
+	const prefix = content.slice(0, headings[0].start);
+	const sections = headings.map((heading, index) => {
+		const end = headings[index + 1]?.start ?? content.length;
+		const titleEnd = content.indexOf('\n', heading.start);
+		const rawBody = titleEnd < 0 ? '' : content.slice(titleEnd + 1, end);
+		// Only whole blank lines at section boundaries are separator whitespace.
+		const body = rawBody.replace(/^(?:[ \t]*\r?\n)+/, '').replace(/(?:\r?\n[ \t]*)+$/, '');
+		const title = content.slice(heading.start, titleEnd < 0 ? end : titleEnd).replace(/\r$/, '');
+		return { name: heading.name, text: title + (body ? newline + newline + body : '') };
+	});
+	sections.sort((a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base', numeric: true }));
+	return prefix + sections.map((section) => section.text).join(newline + newline) + newline;
 }
