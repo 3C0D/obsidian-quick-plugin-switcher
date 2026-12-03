@@ -10,7 +10,7 @@ const code = ts.transpileModule(fs.readFileSync('src/groups.ts', 'utf8'), {
 }).outputText;
 const exports: any = {};
 new Function('exports', 'require', code)(exports, (id: string) => {
-  if (id === 'obsidian') return { Platform };
+  if (id === 'obsidian') return { Platform, Notice: class {} };
   if (id === './types/variables.ts') return { Groups, GroupsComm };
   if (id === './utils.ts')
     return {
@@ -110,7 +110,7 @@ for (const mobile of [false, true])
     await remove.items[0].action();
     assert.deepEqual(own.groupIndices, []);
     assert.deepEqual(other.groupIndices, []);
-      const empty = new Menu();
+    const empty = new Menu();
     exports.addRemoveItemGroupMenuItems(modal, empty, item);
     assert.equal(empty.items.length, 0);
     passed++;
@@ -118,4 +118,85 @@ for (const mobile of [false, true])
 assert.equal(refreshes, 8);
 console.log(
   `${passed} group menu scenarios passed: desktop/mobile × installed/community, add/remove callbacks and isolation.`
+);
+
+Groups.Group2 = 'Installed two';
+Groups.Group3 = 'Installed three';
+GroupsComm.Group3 = 'Community three';
+let visibilityPassed = 0;
+for (const kind of ['installed', 'community'])
+  for (const hidden of [false, true]) {
+    const info = (indices: number[], state = true) => ({
+      groupIndices: indices,
+      hidden: state
+    });
+    const own = {
+      a: info([1]),
+      b: info([1]),
+      c: info([1, 2]),
+      d: info([1, 3]),
+      untouched: info([2])
+    };
+    const installed = Object.fromEntries(
+      Object.entries(own).map(([id, groupInfo]) => [id, { id, groupInfo }])
+    );
+    const community = Object.fromEntries(
+      Object.entries(own).map(([id, groupCommInfo]) => [
+        id,
+        { id, repo: 'o/r', groupCommInfo }
+      ])
+    );
+    const otherInfo = info([1]);
+    const settings = {
+      installed: kind === 'installed' ? installed : { other: { groupInfo: otherInfo } },
+      commPlugins:
+        kind === 'community' ? community : { other: { groupCommInfo: otherInfo } },
+      groups: { 1: { hidden }, 2: { hidden: true }, 3: { hidden: false } },
+      groupsComm: { 1: { hidden }, 2: { hidden: true }, 3: { hidden: false } }
+    };
+    const modal = { modalKind: kind, plugin: { settings } };
+    const empty = new Menu();
+    exports.addRemoveGroupMenuItems(modal, empty, 1);
+    assert.equal(empty.items.length, 1);
+    await empty.items[0].action();
+    assert.deepEqual(own.a.groupIndices, []);
+    assert.equal(own.a.hidden, false);
+    assert.deepEqual(own.b.groupIndices, []);
+    assert.equal(own.b.hidden, false);
+    assert.deepEqual(own.c.groupIndices, [2]);
+    assert.equal(own.c.hidden, true);
+    assert.deepEqual(own.d.groupIndices, [3]);
+    assert.equal(own.d.hidden, false);
+    assert.deepEqual(own.untouched, info([2]));
+    assert.deepEqual(otherInfo, info([1]));
+    const activeGroups = kind === 'installed' ? settings.groups : settings.groupsComm;
+    const otherGroups = kind === 'installed' ? settings.groupsComm : settings.groups;
+    assert.equal(activeGroups[1].hidden, false);
+    assert.equal(otherGroups[1].hidden, hidden);
+    // Removing the last hidden membership individually must reveal the card too.
+    const item = kind === 'installed' ? installed.c : community.c;
+    const remove = new Menu();
+    exports.addRemoveItemGroupMenuItems(modal, remove, item);
+    assert.equal(remove.items.length, 1);
+    await remove.items[0].action();
+    assert.deepEqual(own.c.groupIndices, []);
+    assert.equal(own.c.hidden, false);
+    own.c.groupIndices = [1, 2];
+    own.c.hidden = true;
+    const removeOne = new Menu();
+    exports.addRemoveItemGroupMenuItems(modal, removeOne, item);
+    await removeOne.items
+      .find((entry) =>
+        entry.title.includes(kind === 'installed' ? 'Installed only' : 'Community one')
+      )
+      .action();
+    assert.deepEqual(own.c.groupIndices, [2]);
+    assert.equal(own.c.hidden, true);
+    await exports.rmvAllGroupsFromPlugin(modal, item);
+    assert.deepEqual(own.c.groupIndices, []);
+    assert.equal(own.c.hidden, false);
+    visibilityPassed++;
+  }
+console.log(
+  `${visibilityPassed} group visibility scenarios passed, covering clear/single removal/remove all and multiple memberships.`
 );

@@ -154,27 +154,7 @@ const menu = {
   }
 };
 // A5 is covered by test-group-menus.ts after correction.
-await proof('A6: clearing a hidden group leaves the second plugin hidden', async () => {
-  vars.Groups.Group1 = 'Installed only';
-  const settings = {
-    installed: {
-      a: { groupInfo: { groupIndices: [1], hidden: true } },
-      b: { groupInfo: { groupIndices: [1], hidden: true } }
-    },
-    groups: { 1: { hidden: true } },
-    commPlugins: {},
-    groupsComm: {}
-  };
-  groupItems.length = 0;
-  groups.addRemoveGroupMenuItems(
-    { modalKind: 'installed', plugin: { settings } },
-    menu,
-    1
-  );
-  await groupItems[0].click();
-  assert.deepEqual(settings.installed.b.groupInfo.groupIndices, []);
-  assert.equal(settings.installed.b.groupInfo.hidden, true);
-});
+// A6 is covered by the group visibility regressions in test-group-menus.ts.
 await proof('A8: one activation failure stops the remaining group installs', async () => {
   const calls: string[] = [];
   const modal = {

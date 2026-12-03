@@ -182,3 +182,9 @@ Les suggestions sont maintenant spécifiques au champ : URL = fiche complète et
 `yarn test:group-menus` couvre quatre parcours (installed/community × desktop/mobile) sur les fonctions réelles : noms et nombres de groupes différents, ajout au groupe communautaire supplémentaire, propagation de son état masqué uniquement à la fiche communautaire, entrée déjà membre grisée sur desktop/omise sur mobile, retrait depuis le bon groupe et absence d'effet sur la fiche de même identifiant dans l'autre fenêtre. Les menus sans appartenance sont vides et chaque action rafraîchit sa fenêtre.
 
 Correctif A5 : choisir Groups ou GroupsComm pour l'énumération des menus Add to group / Remove from group. Le callback utilisait déjà la bonne collection d'appartenances ; le défaut ne démontrait pas de contamination des données entre fenêtres. Le retrait lisait déjà le bon nom, mais pouvait manquer les groupes supplémentaires. Ce changement ne concerne pas Install plugins in group, la sélection du filtre de groupe ni le recalcul de visibilité après retrait.
+
+### Visibilité après retrait des groupes — A6
+
+`yarn test:group-menus` couvre désormais huit parcours : quatre menus et quatre scénarios de visibilité (fenêtre installed/community × groupe initialement masqué/non masqué). Après vidage : tous les membres sans autre groupe masqué redeviennent visibles, les autres restent masqués, les fiches non membres et l'autre fenêtre sont inchangées. Le drapeau du groupe vidé est réinitialisé après traitement. Vérifie aussi retrait individuel avec/sans autre groupe masqué, puis retrait de toutes les appartenances.
+
+Le recalcul ne répare pas rétroactivement toutes les anciennes fiches orphelines ; il s'applique aux retraits effectués avec cette version. La réduction du nombre de groupes dans les réglages reste un chemin distinct, non modifié ici.

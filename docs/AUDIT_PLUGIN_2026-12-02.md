@@ -2,6 +2,8 @@
 
 ## Suivi des corrections
 
+- **Visibilité des groupes — A6 corrigé pour les retraits** : après vidage, chaque fiche recalcule son état masqué selon ses appartenances restantes ; le groupe vidé est réinitialisé une seule fois. Même règle pour retrait individuel et retrait de tous les groupes. Huit parcours dans `yarn test:group-menus`, dont quatre dédiés à la visibilité. Pas de réparation rétroactive des anciennes fiches orphelines ni de modification de la réduction du nombre de groupes. Le script d'audit conserve trois scénarios non corrigés.
+
 - **Menus de groupes — A5 corrigé** : les menus Add to group / Remove from group énumèrent les groupes de leur fenêtre. Les callbacks utilisaient déjà les appartenances de la bonne fenêtre : pas de contamination entre collections démontrée. Le menu d'ajout pouvait afficher les mauvais noms et le retrait manquer des groupes supplémentaires. Quatre parcours de régression desktop/mobile × installed/community : `yarn test:group-menus`. Le script d'audit conserve quatre scénarios non corrigés. A6 (visibilité après vidage) et A11 (sélection du groupe) restent distincts.
 
 - **Plateformes — A9 et A10 corrigés** : préservation de l'intention lors des changements de cible, blocage des activations sur plateforme exclue et lots ignorant ces plugins sans écraser leurs préférences. Menu à choix unique, plugins nativement desktop-only masqués dans la liste installée sur mobile. Voir [PLATFORM_SYNC.md](PLATFORM_SYNC.md). Trente-deux scénarios simulés ; synchronisation et UI sur appareils réels restent à valider. Le script d'audit conserve cinq scénarios non corrigés.

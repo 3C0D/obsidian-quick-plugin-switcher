@@ -496,6 +496,9 @@ export function addRemoveItemGroupMenuItems(
 						? (pluginItem as PluginInstalled).groupInfo?.groupIndices
 						: (pluginItem as PluginCommInfo).groupCommInfo?.groupIndices;
 					removeItem(indexes, groupIndex);
+					const info = isQPS ? (pluginItem as PluginInstalled).groupInfo : (pluginItem as PluginCommInfo).groupCommInfo;
+					const groupSettings = isQPS ? settings.groups : settings.groupsComm;
+					if (info) info.hidden = info.groupIndices.some((index) => groupSettings[index]?.hidden === true);
 					if (groupIsEmpty(groupIndex, modal)) {
 						settings.selectedGroup = 'SelectGroup';
 					}
@@ -557,35 +560,19 @@ export function addRemoveGroupMenuItems(
 		submenu.addItem((subitem) => {
 			subitem.setTitle(`${groupValue}`).onClick(async () => {
 				let pluginsRemoved = false;
-				if (modal.modalKind === 'installed') {
-					for (const id of Object.keys(installed)) {
-						const index =
-							installed[id].groupInfo.groupIndices.indexOf(groupNumber);
-						if (index !== -1) {
-							if (groups[groupNumber].hidden) {
-								groups[groupNumber].hidden = false;
-								installed[id].groupInfo.hidden = false;
-							}
-							installed[id].groupInfo.groupIndices.splice(index, 1);
-							pluginsRemoved = true;
-						}
-					}
-				} else {
-					for (const id of Object.keys(commPlugins)) {
-						const index =
-							commPlugins[id].groupCommInfo.groupIndices.indexOf(
-								groupNumber
-							);
-						if (index !== -1) {
-							if (groupsComm[groupNumber].hidden) {
-								groupsComm[groupNumber].hidden = false;
-								commPlugins[id].groupCommInfo.hidden = false;
-							}
-							commPlugins[id].groupCommInfo.groupIndices.splice(index, 1);
-							pluginsRemoved = true;
-						}
-					}
+				const isInstalled = modal.modalKind === 'installed';
+				const groupSettings = isInstalled ? groups : groupsComm;
+				const memberships = isInstalled
+					? Object.values(installed).map((item) => item.groupInfo)
+					: Object.values(commPlugins).map((item) => item.groupCommInfo);
+				for (const info of memberships) {
+					if (!info.groupIndices.includes(groupNumber)) continue;
+					info.groupIndices = info.groupIndices.filter((index) => index !== groupNumber);
+					info.hidden = info.groupIndices.some((index) => groupSettings[index]?.hidden === true);
+					pluginsRemoved = true;
 				}
+				// Reset the empty group's flag only after all members have been processed.
+				if (groupSettings[groupNumber]) groupSettings[groupNumber].hidden = false;
 				await reOpenModal(modal);
 				if (pluginsRemoved) {
 					new Notice(`All plugins removed from ${groupValue}`, 2500);
@@ -748,9 +735,11 @@ export async function rmvAllGroupsFromPlugin(
 	const { plugin } = modal;
 	if ('repo' in pluginItem) {
 		pluginItem.groupCommInfo.groupIndices = [];
+		pluginItem.groupCommInfo.hidden = false;
 		plugin.settings.selectedGroupComm = 'SelectGroup';
 	} else {
 		pluginItem.groupInfo.groupIndices = [];
+		pluginItem.groupInfo.hidden = false;
 		plugin.settings.selectedGroup = 'SelectGroup';
 	}
 	await reOpenModal(modal);
