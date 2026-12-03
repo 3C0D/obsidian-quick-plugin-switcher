@@ -1,3 +1,4 @@
+import { normalizeSettingsData } from './settings_normalization.ts';
 import { normalizeRepositoryHistory } from './repository_history.ts';
 import { isPluginPlatformMismatch, isPluginPlatformDependent } from './platform_policy.ts';
 import { Platform, Plugin, normalizePath } from 'obsidian';
@@ -576,7 +577,18 @@ export default class QuickPluginSwitcher extends Plugin implements CommunityCata
 	};
 
 	async loadSettings(): Promise<void> {
-		const saved = (await this.loadData()) as Partial<QPSSettings> | null;
+		const raw: unknown = await this.loadData();
+		const normalized = normalizeSettingsData(raw);
+		if (normalized.repaired) {
+			// Abort loading if backup fails: never let startup overwrite the only copy.
+			const dir = this.manifest.dir;
+			if (!dir) throw new Error('Cannot back up invalid QPS settings: plugin directory unavailable');
+			const source = normalizePath(`${dir}/data.json`);
+			const backup = normalizePath(`${dir}/data-before-repair-${Date.now()}-${Math.random().toString(36).slice(2)}.json`);
+			await this.app.vault.adapter.write(backup, await this.app.vault.adapter.read(source));
+			console.warn(`Quick Plugin Switcher repaired invalid settings; original saved to ${backup}`);
+		}
+		const saved = normalized.data;
 		this.settings = {
 			...DEFAULT_SETTINGS,
 			installed: {},

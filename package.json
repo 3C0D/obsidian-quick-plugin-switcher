@@ -35,7 +35,8 @@
     "test:repository-history": "tsx scripts/test-repository-history.ts",
     "test:group-menus": "tsx scripts/test-group-menus.ts",
     "test:action-errors": "tsx scripts/test-plugin-action-errors.ts",
-    "test:vault-import": "tsx scripts/test-vault-import.ts"
+    "test:vault-import": "tsx scripts/test-vault-import.ts",
+    "test:settings": "tsx scripts/test-settings.ts"
   },
   "keywords": [],
   "author": "3C0D",

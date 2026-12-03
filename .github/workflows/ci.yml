@@ -58,3 +58,6 @@ jobs:
 
       - name: Test - source vault import and chooser
         run: yarn test:vault-import
+
+      - name: Test - settings normalization and backup
+        run: yarn test:settings
