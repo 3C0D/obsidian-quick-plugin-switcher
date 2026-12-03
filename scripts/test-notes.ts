@@ -23,7 +23,9 @@ function element(tag = ''): any {
     value: '',
     addClass() {},
     empty() {},
-    setAttribute(name: string, value: string) { this[name] = value; },
+    setAttribute(name: string, value: string) {
+      this[name] = value;
+    },
     focus() {},
     createEl: (child: string) => element(child),
     createDiv: () => element()
@@ -284,3 +286,23 @@ await buttons.get('Delete note').action();
 assert.equal(deleted, true);
 assert.equal(closed, true);
 console.log('3 explicit deletion/empty save scenarios passed.');
+
+const directItem = { name: 'B', hasNote: true };
+const directModal = {
+  app: { vault },
+  onOpen: noop,
+  plugin: { settings: { commPluginsNotesFolder: '' }, saveSettings: noop }
+};
+content = '# A\n\nsame\n\n# B\n\nsame\n';
+await notes.deletePluginNote(directModal, directItem);
+assert.equal(content, '# A\n\nsame\n\n');
+assert.equal(directItem.hasNote, false);
+const previousWrites = writes;
+await notes.deletePluginNote(directModal, directItem);
+assert.equal(writes, previousWrites);
+content = '# B\n\n';
+directItem.hasNote = true;
+await notes.deletePluginNote(directModal, directItem);
+assert.equal(content, '');
+assert.equal(directItem.hasNote, false);
+console.log('3 direct deletion regression scenarios passed.');

@@ -1,6 +1,6 @@
 import { Menu, type MenuItem, Notice, Platform } from 'obsidian';
 import type { CPModal } from './community-plugins_modal.ts';
-import { handleNote } from './community_notes.ts';
+import { deletePluginNote, handleNote } from './community_notes.ts';
 import {
 	addRemoveGroupMenuItems,
 	addRemoveItemGroupMenuItems,
@@ -216,6 +216,15 @@ export function contextMenuCPM(
 			.setIcon('sticky-note')
 			.onClick(async () => {
 				await handleNote(evt, modal, matchingItem);
+			})
+	);
+	menu.addItem((item) =>
+		item
+			.setTitle('Delete note')
+			.setIcon('trash-2')
+			.setDisabled(!matchingItem.hasNote)
+			.onClick(async () => {
+				await deletePluginNote(modal, matchingItem);
 			})
 	);
 

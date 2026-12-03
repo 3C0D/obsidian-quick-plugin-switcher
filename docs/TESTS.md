@@ -140,3 +140,7 @@ L'éditeur utilise maintenant **Save** et **Cancel** ; la perte de focus ne fait
 Le bouton **Delete note** est maintenant la seule action de suppression. **Save** avec un texte vide conserve le titre du plugin, y compris pour une fiche vide. La courte indication en haut précise que le document Markdown est éditable et accepte les titres à partir du niveau 2. Ces règles remplacent les instructions précédentes sur l'effacement du texte.
 
 `yarn test:notes` : 28 scénarios. Vérifier dans Obsidian le placement de Delete note à droite de l'indication (retour à la ligne sur écran étroit), la conservation d'une fiche vide avec Save, et sa suppression uniquement avec Delete note.
+
+### Étape 5 — suppression depuis le menu contextuel
+
+Une entrée directe **Delete note** apparaît sous **Plugin notes**, désactivée si `hasNote` est faux. Elle retire seulement la section exacte du plugin et actualise son indicateur sans ouvrir l'éditeur. Une section absente n'est pas créée. `yarn test:notes` couvre trois cas supplémentaires : corps identiques dans deux sections, nouvelle suppression d'une section absente et suppression d'une section vide (31 scénarios au total). À vérifier dans Obsidian : placement et état grisé de l'entrée sur desktop/mobile, puis disparition de l'indicateur après suppression. La fiabilité de `hasNote` après édition externe reste un sujet séparé.

@@ -94,6 +94,27 @@ export async function handleNote(
 	).open();
 }
 
+/** Delete a plugin section directly, without opening or creating a note. */
+export async function deletePluginNote(modal: CPModal, pluginItem: PluginCommInfo): Promise<void> {
+	try {
+		const dir = modal.plugin.settings.commPluginsNotesFolder.trim();
+		const path = normalizePath(dir ? `${dir}/Community plugins notes.md` : 'Community plugins notes.md');
+		const note = modal.app.vault.getFileByPath(path);
+		if (note) {
+			const content = await modal.app.vault.read(note);
+			const section = findNoteSection(content, pluginItem.name);
+			if (section) {
+				await modal.app.vault.modify(note, content.slice(0, section.start) + content.slice(section.end));
+			}
+		}
+		await updatePluginSettings(modal, pluginItem, false);
+		reopenModals(modal);
+	} catch (error: unknown) {
+		console.warn('Quick Plugin Switcher could not delete the note:', error);
+		new Notice('Could not delete the note. Please try again.', 5000);
+	}
+}
+
 /** Callback from SeeNoteModal — handles the 4 possible outcomes: null, empty, unchanged, updated. */
 async function cb(
 	result: string | null,
