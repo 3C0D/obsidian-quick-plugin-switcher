@@ -335,6 +335,6 @@ Cette description remplace les essais successifs de présentation et de sauvegar
 - Vérifications de cette révision : build, lint, `test:notes` réussis ; tests simulés, essais Obsidian restant à faire.
 
 
-### Aide courte de l'éditeur et exemples de code
+### Aide courte de l'éditeur — règle finale
 
-Texte retenu : “Stored in ‘Community plugins notes.md’. Do not use H1 headings, except inside code blocks.” La validation permet désormais les H1 dans les blocs clôturés par backticks ou tildes. Les H1 extérieurs et les clôtures non fermées sont refusés sans perdre le brouillon ; une clôture non fermée pourrait absorber le titre de la section suivante. Tests notes, build, lint et `git diff --check` réussis ; pas de nouvel essai graphique.
+Texte : “Stored in ‘Community plugins notes.md’. Do not use H1 headings.” L'éditeur refuse les H1, y compris dans les blocs de code, comme auparavant. L'exception expérimentale a été retirée à la demande de l'utilisateur ; aucun nouvel analyseur de clôtures dans l'éditeur. L'analyseur du fichier conserve sa gestion existante des exemples clôturés, sans implication sur la saisie autorisée dans l'éditeur.
