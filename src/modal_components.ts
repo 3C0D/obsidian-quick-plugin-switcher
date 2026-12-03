@@ -567,13 +567,15 @@ export const itemTextComponent = (
 	const input = text.inputEl;
 	input.classList.add('qps-plugin-name');
 	input.readOnly = true;
+	const delayHint = pluginItem.id === 'quick-plugin-switcher'
+		? 'Delay unavailable.'
+		: Platform.isMobile
+			? 'Double-tap: startup delay.'
+			: 'Double-click: startup delay.';
 	setTooltip(
 		input,
-		pluginItem.id === 'quick-plugin-switcher'
-			? 'Delay unavailable.'
-			: Platform.isMobile
-				? 'Double-tap: startup delay.'
-				: 'Double-click: startup delay.',
+		pluginItem.isDesktopOnly ? `${delayHint}
+ᴰ: Desktop only.` : delayHint,
 		{ placement: 'top' }
 	);
 	return input;
