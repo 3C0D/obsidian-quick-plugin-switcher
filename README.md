@@ -279,11 +279,15 @@ Right-click any group in the Community Plugins bar to run catalog batch operatio
 
 - **Personal plugin notes**: click the **note button** (or hover a card and press **`n`**) to write notes about any community plugin. Cards with an existing note display a highlighted green note icon:
 
-![Note button indicator with tooltip](img/note_button.png)
+**With Note** shows only plugins with saved notes:
+
+![Community plugins filtered by saved notes](img/notes_filter.png)
 
 ![Community plugin note editor modal](img/notemodal.png)
 
   Notes are saved in **Community plugins notes.md**, sorted alphabetically by plugin name. Choose a different folder in settings if needed. Use **Save**, **Cancel**, or **Delete note** to manage your notes. Markdown is supported; use headings level 2 (`##`) or below, since level 1 separates plugin entries.
+
+![Alphabetically sorted plugin notes in the shared Markdown document](img/notes_document.png)
 
 - **Built-in GitHub README viewer**: **double-click** a card or press **`Ctrl`/`Cmd`** while hovering to read the plugin's GitHub README right inside Obsidian. Use it to read documentation, install plugins and access their notes or related actions:
 
