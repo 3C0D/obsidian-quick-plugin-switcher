@@ -1314,6 +1314,7 @@ export class ReadMeModal extends Modal {
  * H1 titles are forbidden since they are used as section separators in the shared notes file.
  */
 export class SeeNoteModal extends Modal {
+	private focusTimer?: ReturnType<typeof setTimeout>;
 	constructor(
 		app: App,
 		public modal: CPModal,
@@ -1386,9 +1387,20 @@ export class SeeNoteModal extends Modal {
 				remove.setDisabled(false);
 			}
 		});
+		// Obsidian applies its default modal focus after onOpen returns.
+		if (this.focusTimer !== undefined) clearTimeout(this.focusTimer);
+		this.focusTimer = setTimeout(() => {
+			this.focusTimer = undefined;
+			if (!editor.isConnected || this.modal.plugin.isUnloading()) return;
+			editor.focus();
+		}, 0);
 	}
 
 	onClose(): void {
+		if (this.focusTimer !== undefined) {
+			clearTimeout(this.focusTimer);
+			this.focusTimer = undefined;
+		}
 		this.modal.plugin.untrackModal(this);
 		this.contentEl.empty();
 	}

@@ -21,12 +21,13 @@ const notices: string[] = [];
 function element(tag = ''): any {
   const el: any = {
     value: '',
+    isConnected: true,
     addClass() {},
     empty() {},
     setAttribute(name: string, value: string) {
       this[name] = value;
     },
-    focus() {},
+    focus() { this.focused = true; },
     createEl: (child: string) => element(child),
     createDiv: () => element()
   };
@@ -63,7 +64,9 @@ const output = ts.transpileModule(declaration.getText(source), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
 }).outputText;
 const exports: any = {};
-new Function('exports', 'Modal', 'ButtonComponent', 'Notice', output)(
+const focusTasks = new Map<number, () => void>();
+let nextFocusTask = 0;
+new Function('exports', 'Modal', 'ButtonComponent', 'Notice', 'setTimeout', 'clearTimeout', output)(
   exports,
   Modal,
   ButtonComponent,
@@ -71,7 +74,9 @@ new Function('exports', 'Modal', 'ButtonComponent', 'Notice', output)(
     constructor(message: string) {
       notices.push(message);
     }
-  }
+  },
+  (cb: () => void) => { const id = ++nextFocusTask; focusTasks.set(id, cb); return id; },
+  (id: number) => focusTasks.delete(id)
 );
 let passed = 0;
 function openEditor(cb: (value: string, deleteNote?: boolean) => Promise<void>): any {
@@ -85,6 +90,9 @@ function openEditor(cb: (value: string, deleteNote?: boolean) => Promise<void>):
     cb
   );
   modal.onOpen();
+  assert.notEqual(editor.focused, true);
+  for (const [id, task] of focusTasks) { focusTasks.delete(id); task(); }
+  assert.equal(editor.focused, true, 'Note editor receives focus on opening');
   return modal;
 }
 for (const heading of ['# Invalid', '#', '   # Indented', '#\tTabbed', '#\r\nBody']) {
@@ -237,7 +245,7 @@ async function saveSection(
 }
 assert.equal(
   await saveSection('# GitHub\n\nOriginal\n', 'Git', 'New'),
-  '# GitHub\n\nOriginal\n\n# Git\n\nNew\n'
+  '# Git\n\nNew\n\n# GitHub\n\nOriginal\n'
 );
 assert.equal(
   await saveSection('# A\n\nsame\n\n# B\n\nsame\n', 'B', 'changed'),
@@ -249,7 +257,7 @@ assert.equal(
 );
 assert.equal(
   await saveSection('# A\n\nsame\n\n# B\n\nsame\n', 'B', '', true),
-  '# A\n\nsame\n\n'
+  '# A\n\nsame\n'
 );
 assert.equal(
   await saveSection('# A (test)+\n\nOld\n\n# B\n\nKeep\n', 'A (test)+', '', true),
@@ -261,7 +269,7 @@ assert.equal(
 );
 assert.equal(
   await saveSection('# A\nOld\n# B\nKeep\n', 'A', 'New'),
-  '# A\nNew\n\n# B\nKeep\n'
+  '# A\n\nNew\n\n# B\n\nKeep\n'
 );
 assert.equal(await saveSection('# A\n\nOld', 'A', 'New'), '# A\n\nNew\n');
 const fenced = '# A\n\nExample\n```md\n# B\n```\n\n# B\n\nReal\n';
@@ -276,8 +284,8 @@ assert.equal(
 );
 console.log('10 exact-section storage regression scenarios passed.');
 
-assert.equal(await saveSection('# A\n\nOld\n', 'A', ''), '# A\n\n\n');
-assert.equal(await saveSection('# A\n\n', 'A', ''), '# A\n\n');
+assert.equal(await saveSection('# A\n\nOld\n', 'A', ''), '# A\n');
+assert.equal(await saveSection('# A\n\n', 'A', ''), '# A\n');
 let deleted = false;
 openEditor(async (_value, remove) => {
   deleted = remove === true;
@@ -295,7 +303,7 @@ const directModal = {
 };
 content = '# A\n\nsame\n\n# B\n\nsame\n';
 await notes.deletePluginNote(directModal, directItem);
-assert.equal(content, '# A\n\nsame\n\n');
+assert.equal(content, '# A\n\nsame\n');
 assert.equal(directItem.hasNote, false);
 const previousWrites = writes;
 await notes.deletePluginNote(directModal, directItem);
@@ -306,3 +314,39 @@ await notes.deletePluginNote(directModal, directItem);
 assert.equal(content, '');
 assert.equal(directItem.hasNote, false);
 console.log('3 direct deletion regression scenarios passed.');
+
+
+for (const newline of ['\n', '\r\n']) {
+  const original = ['Preamble', '', '# Zebra', '', 'First', '', '', 'Second', '', '', '', '# alpha', '', 'Keep', '', '', '# Middle', '', ''].join(newline);
+  const formatted = notes.formatNoteSections(original);
+  assert.equal(formatted, ['Preamble', '', '# alpha', '', 'Keep', '', '# Middle', '', '# Zebra', '', 'First', '', '', 'Second', ''].join(newline));
+  assert.equal(notes.formatNoteSections(formatted), formatted);
+}
+let cycle = '# A\n\nKeep A\n\n# Z\n\nKeep Z\n';
+const baseline = cycle;
+for (let i = 0; i < 5; i++) {
+  cycle = await saveSection(cycle, 'Middle', 'Text\n\nParagraph');
+  assert.ok(cycle.indexOf('# A') < cycle.indexOf('# Middle'));
+  assert.ok(cycle.indexOf('# Middle') < cycle.indexOf('# Z'));
+  cycle = await saveSection(cycle, 'Middle', '', true);
+  assert.equal(cycle, baseline);
+}
+assert.equal(notes.formatNoteSections('# B\n\n```md\n# A\n```\n\n# A\n\nReal\n'), '# A\n\nReal\n\n# B\n\n```md\n# A\n```\n');
+console.log('PASS alphabetical order, stable add/delete cycles, LF/CRLF, preamble, fences and internal blank lines.');
+
+const focusModal = openEditor(async () => {});
+focusModal.onOpen();
+assert.ok(focusTasks.size > 0);
+focusModal.onClose();
+assert.equal(focusTasks.size, 0);
+console.log('PASS deferred note focus and cancellation on close.');
+
+content = '# A\n\nExisting\n';
+const beforeOpenWrites = writes;
+await notes.handleNote({}, directModal, { name: 'Never saved' });
+assert.equal(content, '# A\n\nExisting\n');
+assert.equal(writes, beforeOpenWrites);
+await callback!(null);
+assert.equal(content, '# A\n\nExisting\n');
+assert.equal(writes, beforeOpenWrites);
+console.log('PASS opening/cancelling a missing section writes no heading.');

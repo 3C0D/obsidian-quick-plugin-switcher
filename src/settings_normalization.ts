@@ -7,6 +7,23 @@ const delay = (value: unknown): number => typeof value === 'number' && Number.is
 const count = (value: unknown): number => typeof value === 'number' && Number.isInteger(value) ? Math.min(6, Math.max(1, value)) : 4;
 const indices = (value: unknown): number[] => Array.isArray(value) ? [...new Set(value.filter((n): n is number => Number.isInteger(n) && n >= 1 && n <= 6))] : [];
 
+/** Compare only normalized values. Shared branches (notably the catalog) are skipped.
+ * Object key order is irrelevant; no serialization or traversal of untouched data.
+ */
+function sameSettingValue(before: unknown, after: unknown): boolean {
+	if (Object.is(before, after)) return true;
+	if (Array.isArray(before) || Array.isArray(after)) {
+		return Array.isArray(before) && Array.isArray(after) &&
+			before.length === after.length && before.every((value, index) => sameSettingValue(value, after[index]));
+	}
+	if (before === null || after === null || typeof before !== 'object' || typeof after !== 'object') return false;
+	const left = before as Data;
+	const right = after as Data;
+	const keys = Object.keys(left);
+	return keys.length === Object.keys(right).length && keys.every((key) =>
+		Object.hasOwn(right, key) && sameSettingValue(left[key], right[key]));
+}
+
 /** Pure, preserves unknown fields; omitted legacy fields receive defaults without coercion. */
 export function normalizeSettingsData(raw: unknown): { data: Partial<QPSSettings>; repaired: boolean } {
 	if (raw === null || raw === undefined) return { data: {}, repaired: false };
@@ -46,5 +63,5 @@ export function normalizeSettingsData(raw: unknown): { data: Partial<QPSSettings
 			...Object.fromEntries(['commandified', 'toUpdate', 'isDesktopOnly'].filter((key) => key in item).map((key) => [key, bool(item[key])]))
 		}];
 	}));
-	return { data: data as Partial<QPSSettings>, repaired: JSON.stringify(source) !== JSON.stringify(data) || Array.isArray(raw) || typeof raw !== 'object' };
+	return { data: data as Partial<QPSSettings>, repaired: !sameSettingValue(raw, data) };
 }

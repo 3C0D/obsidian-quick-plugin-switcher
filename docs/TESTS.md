@@ -250,3 +250,17 @@ L'utilisateur indique avoir effectué des essais dans Obsidian au cours de cette
 ### Couverture CI après revue
 
 Les neuf suites notes/startup/platform/mobile-load/mobile-actions/desktop-filter/repository-history/group-menus/action-errors ont été ajoutées à la CI, en complément des tests déjà déclarés. Toutes ont été relancées localement avec succès lors de cet ajout. Le test structurel des modales exige maintenant un `if (!…trackModal(this)) return;` comme première instruction, en plus des tests exécutables du déchargement réel et de ConfirmModal. Les gardes synchrones redondantes en tête des handlers de clic ont été retirées ; les contrôles des reprises asynchrones restent en place.
+
+## Notes : espacement stable et tri alphabétique
+
+Les écritures de notes passent par `formatNoteSections` (`src/community_notes.ts`) : sections H1 triées par nom (comparaison anglaise sans distinction de casse, nombres naturels), une ligne vide entre sections et après un titre avec contenu, une fin de ligne finale. Un titre vide reste présent. Seules les lignes blanches aux limites des sections sont normalisées ; paragraphes internes et préambule sont conservés. L'ajout d'une section, Save (même sans changement de texte) et les deux chemins Delete appliquent ce formatage ; l'ouverture seule d'une section existante ne le fait pas. Le fichier entier peut donc changer d'ordre lors d'une écriture. Pas de réparation des modifications concurrentes (A2 toujours différé).
+
+`yarn test:notes` vérifie cinq cycles ajout/suppression entre voisins, ordre alphabétique, idempotence, LF/CRLF, préambule, lignes vides internes et titres dans les blocs de code. Build et lint réussis. Aucun essai graphique supplémentaire effectué.
+
+### Création de note uniquement au Save
+
+L'ouverture d'une note absente n'ajoute plus son titre au fichier. Création du dossier, du fichier et de la section différée jusqu'au Save explicite ; Cancel, croix et Échap ne déclenchent pas ces écritures. Save vide conserve/crée volontairement la section. Le test de notes vérifie qu'ouvrir puis annuler une section absente ne modifie ni contenu ni compteur d'écritures.
+
+### Dossier des notes dans les réglages
+
+Le champ ne sauvegarde plus chaque frappe : au blur, `commitNotesFolder` valide et normalise le chemin, crée le dossier absent via `vault.createFolder` (chemins imbriqués autorisés), puis enregistre le réglage. Notice seulement si création ; un fichier au même emplacement ou une erreur de création conserve le choix précédent. Sélection d'un dossier existant via les suggestions : valeur du champ mise à jour, engagement au blur. Champ vide = racine, sans création. Le fichier Markdown reste créé uniquement au Save d'une note. Les essais automatisés exécutent la vraie méthode avec adaptateur simulé ; vérifier le sélecteur et les dossiers imbriqués dans Obsidian.
