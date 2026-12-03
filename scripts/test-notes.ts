@@ -350,3 +350,48 @@ await callback!(null);
 assert.equal(content, '# A\n\nExisting\n');
 assert.equal(writes, beforeOpenWrites);
 console.log('PASS opening/cancelling a missing section writes no heading.');
+
+// Note indicators must agree with section editing, including fenced examples.
+for (const newline of ['\n', '\r\n']) {
+  const text = [
+    '# Real', '', 'Body', '```md', '# Backtick example', '```',
+    '~~~md', '# Tilde example', '~~~', '# Empty', '',
+    '# Name [exact]', 'Text', '```md', '# Unclosed example'
+  ].join(newline);
+  const entries = Object.fromEntries([
+    'Real', 'Backtick example', 'Tilde example', 'Empty',
+    'Name [exact]', 'Name', 'real', 'Unclosed example'
+  ].map(name => [name, { name, hasNote: true }]));
+  const settings: any = { commPluginsNotesFolder: 'Notes', commPlugins: {} };
+  let reads = 0;
+  let ensured = 0;
+  const host = {
+    settings,
+    ensureCatalog: async () => { ensured++; settings.commPlugins = entries; },
+    app: { vault: {
+      getFileByPath: (path: string) => {
+        assert.equal(path, 'Notes/Community plugins notes.md');
+        return file;
+      },
+      read: async () => { reads++; return text; }
+    } }
+  };
+  await notes.updateNotes(host);
+  assert.equal(ensured, 1);
+  assert.equal(reads, 1);
+  for (const item of Object.values(entries)) {
+    assert.equal(item.hasNote, !!notes.findNoteSection(text, item.name), item.name);
+    assert.equal(item.hasNote, ['Real', 'Empty', 'Name [exact]'].includes(item.name), item.name);
+  }
+}
+{
+  const entries = { a: { name: 'A', hasNote: true }, b: { name: 'B', hasNote: true } };
+  await notes.updateNotes({
+    settings: { commPluginsNotesFolder: '', commPlugins: entries },
+    ensureCatalog: async () => {},
+    app: { vault: { getFileByPath: () => null, read: async () => { throw new Error('unexpected read'); } } }
+  });
+  assert.equal(entries.a.hasNote, false);
+  assert.equal(entries.b.hasNote, false);
+}
+console.log('PASS note indicators match actual sections: LF/CRLF, fences, exact titles, empty sections and missing file.');

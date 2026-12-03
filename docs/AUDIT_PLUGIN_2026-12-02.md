@@ -29,7 +29,7 @@ Une case ne doit être cochée qu'après correction et compte rendu des validati
 
 - [x] I2 — délai de groupe : validation, anti-double déclenchement, isolation des erreurs.
 - [x] I4 — visibilité après réduction du nombre de groupes.
-- [ ] M4 — même analyseur pour détection et édition des notes.
+- [x] M4 — même analyseur pour détection et édition des notes.
 - [ ] M3 — chemin de repli fondé sur `vault.configDir`.
 - [ ] I3 — cycle de vie des interactions tactiles et minuteurs.
 - [ ] M2 — mesure du démarrage, puis éventuelle suppression des sauvegardes inutiles.
@@ -148,7 +148,7 @@ Le repli utilise `adapter.getFullPath('.obsidian/plugins')`.
 
 **Risque : faible. Effort : faible.**
 
-### M4 — Détection des notes différente de l'analyse des sections
+### M4 — Détection des notes différente de l'analyse des sections — corrigé
 
 **Source :** `src/community_notes.ts`, `updateNotes()` / `noteHeadings()`.
 
@@ -306,6 +306,16 @@ Le fonctionnement des délais au démarrage n'est pas déclaré défectueux : le
 - Le test a d'abord reproduit le défaut (`removedOnly`, `hidden` restait vrai), puis réussi après correction. Une erreur de typage dans le test ajouté a été corrigée avant validation finale.
 - Vérifications réussies : build, lint, `test:group-menus`, `test:settings`, `test:mobile-actions` et `git diff --check`.
 - Essai Obsidian restant : masquer un groupe de test puis le supprimer en réduisant le nombre de groupes ; vérifier la réapparition et le maintien du masquage si une autre appartenance masquée subsiste, dans les deux fenêtres.
+- Validation utilisateur : réapparition confirmée dans la liste communautaire après suppression du groupe masqué. La liste installée reste couverte par les tests, sans nouvelle confirmation manuelle.
 - Portée : recalcul lors d'une réduction ; pas de migration automatique de toutes les fiches anciennement orphelines au démarrage.
 
-**Prochaine correction proposée : M4, unifier la détection des notes avec l'analyseur des sections.** Attendre l'accord utilisateur avant de commencer.
+### Correction M4 réalisée
+
+- `updateNotes()` réutilise `noteHeadings()` pour construire un ensemble de noms exacts ; aucun nouvel analyseur ni changement du format des notes.
+- Les titres montrés dans des blocs clôturés par backticks ou tildes ne créent plus de faux indicateurs. Les sections vides restent reconnues.
+- Tests ajoutés pour LF/CRLF, clôtures et bloc non fermé, noms exacts/casse, section vide, catalogue chargé avant parcours et fichier absent.
+- Le test a d'abord reproduit le faux indicateur (`Backtick example`), puis réussi après correction.
+- Vérifications : `test:notes`, build, lint, `test:desktop-filter` et `git diff --check` réussis. Pas d'essai graphique Obsidian pour ce point.
+- Aucun changement de sauvegarde ou de concurrence des notes : A2 reste différé.
+
+**Prochaine correction proposée : M3, chemin de repli du dossier des plugins fondé sur `vault.configDir`.** Attendre l'accord utilisateur avant de commencer.

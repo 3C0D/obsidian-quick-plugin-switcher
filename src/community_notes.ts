@@ -16,13 +16,10 @@ export async function updateNotes(plugin: QuickPluginSwitcher): Promise<void> {
 	if (note) {
 		// The note file exists, we update the hasNote values according to the content
 		const content = await plugin.app.vault.read(note);
-		const h1Titles: string[] = content
-			.split('\n')
-			.filter((line: string) => line.startsWith('# '))
-			.map((line: string) => line.substring(2).trim());
+		const h1Titles = new Set(noteHeadings(content).map((heading) => heading.name));
 
-		for (const plugin of Object.values(commPlugins)) {
-			plugin.hasNote = h1Titles.includes(plugin.name);
+		for (const item of Object.values(commPlugins)) {
+			item.hasNote = h1Titles.has(item.name);
 		}
 	} else {
 		// The note file does not exist, we set all hasNote values to false
