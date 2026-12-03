@@ -158,3 +158,7 @@ Voir [PLATFORM_SYNC.md](PLATFORM_SYNC.md) pour le contrat fonctionnel, la réali
 ## Chargement initial sans Node.js
 
 `yarn test:mobile-load` vérifie le bundle complet dans un contexte simulé mobile, sans packages Node disponibles. Régression ciblée : import de `module.createRequire` via l'entrée Node de fflate. Il ne démarre pas le cycle de vie Obsidian. Réexécuter l'émulation mobile dans Obsidian après déploiement pour confirmer le chargement réel.
+
+## Boutons mobile : menus et notes
+
+`yarn test:mobile-actions` vérifie le routage des clics à partir de leur cible, l'absence de timer tactile pour les contrôles natifs et l'inscription/retrait du listener click hors des branches desktop. Voir PLATFORM_SYNC.md pour les vérifications manuelles nécessaires. Ces mocks ne reproduisent pas la séquence d'événements complète d'un écran tactile.

@@ -764,7 +764,7 @@ export async function handleClick(
 	evt: MouseEvent | TouchEvent,
 	modal: QPSModal | CPModal
 ): Promise<void> {
-	const elementFromPoint = getElementFromMousePosition(modal)?.parentElement;
+	const elementFromPoint = (evt.target as Element | null)?.closest('.button-container, .button-container1');
 	if (elementFromPoint?.classList.contains('button-container')) {
 		const matchingItem = findMatchingItem(
 			modal,
@@ -774,7 +774,7 @@ export async function handleClick(
 			if (modal.modalKind === 'installed') {
 				await contextMenuQPS(evt, modal, matchingItem as PluginInstalled);
 			} else {
-				contextMenuCPM(evt, modal, matchingItem as PluginCommInfo);
+				await contextMenuCPM(evt, modal, matchingItem as PluginCommInfo);
 			}
 		}
 	} else if (elementFromPoint?.classList.contains('button-container1')) {
@@ -783,7 +783,7 @@ export async function handleClick(
 			elementFromPoint.parentElement as HTMLElement
 		);
 		if (matchingItem && modal.modalKind === 'community') {
-			handleNote(evt, modal, matchingItem as PluginCommInfo);
+			await handleNote(evt, modal, matchingItem as PluginCommInfo);
 		}
 	}
 }
@@ -797,6 +797,8 @@ let element: HTMLElement;
  * Single tap → context menu, double tap → dblclick handler.
  */
 export function handleTouchStart(evt: TouchEvent, modal: QPSModal | CPModal): void {
+	// Native buttons emit click after a tap. Do not also run the single/double-tap timer.
+	if ((evt.target as Element | null)?.closest('button, input, textarea, select, a')) return;
 	const touch = evt.changedTouches[0];
 	if (touch) modal.mousePosition = { x: touch.clientX, y: touch.clientY };
 	touchCount++;

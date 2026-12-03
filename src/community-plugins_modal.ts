@@ -146,9 +146,10 @@ export class CPModal extends Modal {
 		this.modalEl.removeEventListener('mousemove', this.getMousePosition);
 		document.removeEventListener('keydown', this.getHandleKeyDown);
 		this.modalEl.removeEventListener('contextmenu', this.getHandleContextMenu);
+		this.modalEl.removeEventListener('click', this.getHandleClick);
 		if (Platform.isDesktop) {
 			this.modalEl.removeEventListener('dblclick', this.getHandleDblClick);
-			this.modalEl.removeEventListener('click', this.getHandleClick);
+
 		}
 		if (Platform.isMobile) {
 			this.modalEl.removeEventListener('touchstart', this.getHandleTouch);
@@ -196,9 +197,10 @@ export class CPModal extends Modal {
 		this.modalEl.addEventListener('mousemove', this.getMousePosition);
 		document.addEventListener('keydown', this.getHandleKeyDown);
 		this.modalEl.addEventListener('contextmenu', this.getHandleContextMenu);
+		this.modalEl.addEventListener('click', this.getHandleClick);
 		if (Platform.isDesktop) {
 			this.modalEl.addEventListener('dblclick', this.getHandleDblClick);
-			this.modalEl.addEventListener('click', this.getHandleClick);
+
 		}
 		if (Platform.isMobile) {
 			this.modalEl.addEventListener('touchstart', this.getHandleTouch);

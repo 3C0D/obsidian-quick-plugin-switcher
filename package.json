@@ -29,7 +29,8 @@
     "test:notes": "tsx scripts/test-notes.ts",
     "test:startup": "tsx scripts/test-startup.ts",
     "test:platform": "tsx scripts/test-platform.ts",
-    "test:mobile-load": "tsx scripts/test-mobile-load.ts"
+    "test:mobile-load": "tsx scripts/test-mobile-load.ts",
+    "test:mobile-actions": "tsx scripts/test-mobile-actions.ts"
   },
   "keywords": [],
   "author": "3C0D",

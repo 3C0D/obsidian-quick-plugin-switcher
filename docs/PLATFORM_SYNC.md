@@ -52,3 +52,9 @@ Tester la matrice cible × plateforme × enabled × compatibilité native, les t
 Le journal de l'émulation Obsidian a révélé un blocage avant même `onload` : l'entrée Node de `fflate` importait `module.createRequire` pour ses workers. Le build utilise `platform: node` ; importer `fflate` sélectionnait donc cette entrée, même si QPS n'utilise que `unzipSync`. `src/plugin_zip.ts` importe désormais explicitement `fflate/browser`, utilisable aussi sur desktop.
 
 `yarn test:mobile-load` compile le plugin complet avec le résolveur Node puis évalue le bundle dans un contexte VM où seul `obsidian` est disponible et où toute demande de package Node échoue. Il vérifie aussi la sélection de l'entrée navigateur de fflate. Ce test couvre l'évaluation initiale du bundle, pas le cycle `onload`, le DOM ou un appareil réel. Les erreurs d'autres plugins (REST API, outils locaux…) ne sont pas corrigées par QPS.
+
+## Boutons ⋮ et notes en émulation mobile
+
+Retour utilisateur : le clic sur ⋮ ne répond pas en mode mobile émulé. Les fenêtres n'enregistraient `click` qu'en desktop ; mobile reposait sur `touchstart` et une position de pointeur mémorisée. Les clics sont désormais écoutés sur les deux plateformes et l'action est identifiée depuis `event.target.closest(...)`, sans dépendre d'un précédent mouvement de souris. Les boutons natifs sont exclus du compteur de taps afin que le click produit après un tap soit la seule ouverture. Le double tap sur le reste d'une carte conserve son comportement existant, sans refonte générale des gestes.
+
+`yarn test:mobile-actions` : treize contrôles de routage et inscription des événements. À confirmer dans Obsidian émulé puis sur appareil physique : clic/tap ⋮ ouvre une seule fois le menu ; le bouton notes ouvre une seule fois l'éditeur ; défilement sans ouverture intempestive ; fonctionnement desktop conservé. Les autres problèmes d'affichage mobile ne sont pas traités par cette correction ciblée.
