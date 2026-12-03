@@ -292,6 +292,8 @@ Le message est “Stored in ‘Community plugins notes.md’. Do not use H1 head
 
 ## Diagnostic de démarrage QPS — M2
 
+Pour une explication accessible du fonctionnement et des mesures, voir [Comprendre le démarrage de QPS](DEMARRAGE_QPS.md).
+
 Diagnostic temporaire, désactivé par défaut et sans nouveau réglage ni écriture de fichier :
 
 1. Ouvrir la console des outils de développement d'Obsidian desktop.

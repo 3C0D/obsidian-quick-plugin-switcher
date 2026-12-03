@@ -388,3 +388,8 @@ Mesures utilisateur avant correction (réactivation, pas démarrage Windows à f
 - Essai manuel restant : installer puis réactiver une première fois pour enregistrer les éventuelles modifications ; réactiver encore sans changement. La ligne de sauvegarde doit disparaître du diagnostic lorsque rien ne nécessite d'écriture. Ne pas promettre un gain à froid à partir de ce test.
 
 **Prochain point proposé : M5, retour explicite des erreurs de sauvegarde des réglages.**
+
+
+### M2 — retour utilisateur après optimisation
+
+Deux réactivations sans changement : ligne de sauvegarde absente, synchronisation 0,2 ms dans les deux cas ; total des étapes 42,5 puis 11,3 ms. Cela confirme l'absence d'écriture inutile sur ces essais, pas la résolution du démarrage Windows à froid. Fonctionnement et diagnostic expliqués dans [DEMARRAGE_QPS.md](DEMARRAGE_QPS.md).
