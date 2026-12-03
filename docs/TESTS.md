@@ -289,3 +289,19 @@ Le message est “Stored in ‘Community plugins notes.md’. Do not use H1 head
 ## Interactions tactiles et minuteurs de fenêtre (I3)
 
 `test:mobile-actions` exerce l'ordonnanceur réel avec des minuteurs simulés : état tactile propre à chaque fenêtre, double tap local, annulation des tâches, gardes de connexion/déchargement et nettoyage lors de l'ouverture/reconstruction et fermeture. README mobile et délai individuel utilisent le même ordonnanceur. Les tâches en attente sont annulées ; les écritures déjà engagées ne sont pas interrompues. Tests physiques des gestes et fermetures rapides restant nécessaires.
+
+## Diagnostic de démarrage QPS — M2
+
+Diagnostic temporaire, désactivé par défaut et sans nouveau réglage ni écriture de fichier :
+
+1. Ouvrir la console des outils de développement d'Obsidian desktop.
+2. Exécuter `window.qpsDebugStartup = true`.
+3. Désactiver puis réactiver QPS depuis les plugins communautaires des réglages **d'Obsidian**.
+4. Relever le tableau `step` / `milliseconds` affiché après l'initialisation.
+5. Désactiver le diagnostic avec `delete window.qpsDebugStartup`.
+
+Étapes : chargement/validation des réglages, attente du layout, nettoyage des anciennes entrées, wrappers, synchronisation, sauvegarde incluse dans la synchronisation et préparation des délais. **Ne pas additionner les lignes imbriquées** : la sauvegarde est incluse dans la synchronisation. L'attente du layout n'est pas du temps CPU QPS ; la préparation des délais ne mesure pas l'attente volontaire ni les activations futures. Migration du catalogue et préchauffage exécutés en arrière-plan non inclus dans ce tableau.
+
+Ce protocole mesure une réactivation dans une session existante, pas un véritable démarrage à froid. Le drapeau est en mémoire et ne survit pas à un redémarrage complet. Ne pas extrapoler ces résultats au coût à froid précédemment observé. Répéter plusieurs fois et relever séparément le premier essai et les suivants.
+
+`test:startup` vérifie la collecte optionnelle, les résultats des fonctions et la propagation des erreurs ; `test:platform` vérifie les chemins de synchronisation avec l'instrumentation désactivée. Aucun gain de performance réel n'est établi par les tests simulés.

@@ -366,3 +366,11 @@ Texte affiché : “Stored in ‘Community plugins notes.md’. Do not use H1 he
 - Essais Obsidian restant : simple/double tap sur appareil mobile, fermer pendant les 250 ms avant README, fermer pendant les 100 ms avant validation du délai, et rafraîchir sans action tardive. Aucun appareil mobile physique testé ici.
 
 **Prochain point : M2, mesurer le démarrage avant toute optimisation de sauvegarde.**
+
+### M2 — première étape : instrumentation, sans optimisation appliquée
+
+- Diagnostic opt-in par `window.qpsDebugStartup = true`, puis réactivation de QPS. Tableau console après initialisation ; désactivé par défaut, aucun réglage persistant, aucun nouveau fichier.
+- Mesure du chargement des réglages, de l'attente layout et des étapes d'initialisation, avec mesure distincte de la sauvegarde imbriquée dans `syncEnabled`.
+- Aucune sauvegarde supprimée, aucune validation retirée, aucune étape métier déplacée. La sauvegarde existante continue à enregistrer version, nettoyages et réparations.
+- Les 17 suites, build et lint réussissent. Aucun chiffre Obsidian réel disponible dans cet environnement ; pas de gain revendiqué. M2 reste ouvert en attendant les mesures et une décision de correction.
+- Le protocole de réactivation est détaillé dans `TESTS.md` ; il ne prouve pas le coût d'un démarrage à froid, ni celui des travaux du catalogue en arrière-plan. Les lignes imbriquées ne doivent pas être additionnées.

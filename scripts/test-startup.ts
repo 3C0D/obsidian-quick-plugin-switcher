@@ -10,7 +10,7 @@ const source = ts.createSourceFile(
   true
 );
 const cls = source.statements.find(ts.isClassDeclaration)!;
-const methods = ['handleDelayedPlugins', 'initializePlugin']
+const methods = ['handleDelayedPlugins', 'initializePlugin', 'measureStartupStep']
   .map((name) =>
     cls.members.find((member) => member.name?.getText(source) === name)!.getText(source)
   )
@@ -151,3 +151,19 @@ for (const reason of ['disabled', 'mismatch', 'loaded']) {
   passed++;
 }
 console.log(`${passed} startup regression scenarios passed.`);
+
+
+{
+  const subject = new exports.Subject();
+  const order: string[] = [];
+  assert.equal(await subject.measureStartupStep('disabled', async () => { order.push('disabled'); return 7; }), 7);
+  assert.equal(subject.startupTimings, undefined);
+  subject.startupTimings = [];
+  assert.equal(await subject.measureStartupStep('enabled', async () => { order.push('enabled'); return 9; }), 9);
+  const failure = new Error('expected timing failure');
+  await assert.rejects(subject.measureStartupStep('failed', async () => { throw failure; }), error => error === failure);
+  assert.deepEqual(subject.startupTimings.map((row: any) => row.step), ['enabled', 'failed']);
+  assert.ok(subject.startupTimings.every((row: any) => Number.isFinite(row.milliseconds) && row.milliseconds >= 0));
+  assert.deepEqual(order, ['disabled', 'enabled']);
+}
+console.log('PASS opt-in startup timing preserves values, errors and execution with no disabled collection.');

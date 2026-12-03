@@ -119,7 +119,21 @@ export default class QuickPluginSwitcher extends Plugin implements CommunityCata
 		this.activeModals.delete(modal);
 	}
 
+	private startupTimings?: { step: string; milliseconds: number }[];
+
+	/** Session-only diagnostics: no settings, disk writes or production logging. */
+	private async measureStartupStep<T>(step: string, task: () => Promise<T>): Promise<T> {
+		if (!this.startupTimings) return task();
+		const start = performance.now();
+		try {
+			return await task();
+		} finally {
+			this.startupTimings.push({ step, milliseconds: performance.now() - start });
+		}
+	}
+
 	async onload(): Promise<void> {
+		this.startupTimings = (globalThis as typeof globalThis & { qpsDebugStartup?: boolean }).qpsDebugStartup === true ? [] : undefined;
 		this.unloading = false;
 		this.register(() => {
 			this.unloading = true;
@@ -138,7 +152,7 @@ export default class QuickPluginSwitcher extends Plugin implements CommunityCata
 			this.delayedPluginTimeouts.clear();
 			this.catalogManager?.reset();
 		});
-		await this.loadSettings();
+		await this.measureStartupStep('Load and validate settings', () => this.loadSettings());
 		// A legacy inline catalog is moved to the cache file in the background. data.json
 		// keeps its full content until that write has been verified.
 		void this.catalog.migrateLegacyCatalog().catch((error: unknown) => {
@@ -147,10 +161,15 @@ export default class QuickPluginSwitcher extends Plugin implements CommunityCata
 				error
 			);
 		});
+		const layoutWaitStart = this.startupTimings ? performance.now() : 0;
 		this.app.workspace.onLayoutReady(() => {
+			this.startupTimings?.push({ step: 'Wait for workspace layout (not QPS CPU time)', milliseconds: performance.now() - layoutWaitStart });
 			if (this.unloading) return;
 			this.initializationPromise = this.initializePlugin().catch((error: unknown) => {
 				console.error('Quick Plugin Switcher failed to initialize:', error);
+			}).finally(() => {
+				if (this.startupTimings) console.table(this.startupTimings);
+				this.startupTimings = undefined;
 			});
 		});
 		this.addSettingTab(new QPSSettingTab(this.app, this));
@@ -160,10 +179,10 @@ export default class QuickPluginSwitcher extends Plugin implements CommunityCata
 	/** Initializes the plugin on startup */
 	private async initializePlugin(): Promise<void> {
 		this.settings.savedVersion = this.manifest.version;
-		await this.updateInstalledPlugins();
-		await this.setupPluginWrappers();
-		await this.syncEnabled();
-		await this.handleDelayedPlugins();
+		await this.measureStartupStep('Remove uninstalled plugin entries', () => this.updateInstalledPlugins());
+		await this.measureStartupStep('Install plugin manager wrappers', () => this.setupPluginWrappers());
+		await this.measureStartupStep('Synchronize enabled states (includes save below)', () => this.syncEnabled());
+		await this.measureStartupStep('Prepare delayed plugins (not delay countdown)', () => this.handleDelayedPlugins());
 		this.scheduleCatalogWarmup();
 	}
 
@@ -213,7 +232,7 @@ export default class QuickPluginSwitcher extends Plugin implements CommunityCata
 				installed[id].enabled = !installed[id].enabled;
 			}
 		}
-		await this.saveSettings();
+		await this.measureStartupStep('Save settings inside state synchronization', () => this.saveSettings());
 	}
 
 	/** Returns true if the plugin is configured for a platform other than the current one. */
