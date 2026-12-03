@@ -4,7 +4,7 @@ import type { CPModal } from './community-plugins_modal.ts';
 import type QuickPluginSwitcher from './main.ts';
 import { type ReadMeModal, SeeNoteModal } from './secondary_modals.ts';
 
-export async function updateNotes(plugin: QuickPluginSwitcher): Promise<void> {
+export async function updateNotes(plugin: QuickPluginSwitcher): Promise<boolean> {
 	const name = 'Community plugins notes';
 	const dir = plugin.settings.commPluginsNotesFolder;
 	const path = normalizePath(dir ? `${dir}/${name}.md` : `${name}.md`);
@@ -13,6 +13,7 @@ export async function updateNotes(plugin: QuickPluginSwitcher): Promise<void> {
 	// hasNote flags are stored per community plugin: make sure the catalog is in memory.
 	await plugin.ensureCatalog();
 	const { commPlugins } = plugin.settings;
+	let changed = false;
 
 	if (note) {
 		// The note file exists, we update the hasNote values according to the content
@@ -40,14 +41,18 @@ export async function updateNotes(plugin: QuickPluginSwitcher): Promise<void> {
 		const legacyNames = new Set(headings.filter((heading) => !heading.id).map((heading) => heading.name));
 
 		for (const item of Object.values(commPlugins)) {
-			item.hasNote = ids.has(item.id) || legacyNames.has(item.name);
+			const hasNote = ids.has(item.id) || legacyNames.has(item.name);
+			if (item.hasNote !== hasNote) changed = true;
+			item.hasNote = hasNote;
 		}
 	} else {
 		// The note file does not exist, we set all hasNote values to false
 		for (const item of Object.values(commPlugins)) {
+			if (item.hasNote !== false) changed = true;
 			item.hasNote = false;
 		}
 	}
+	return changed;
 }
 
 /**
@@ -244,14 +249,14 @@ export function formatNoteSections(content: string): string {
 
 /** The explicit suffix identifies new sections; ordinary H1s remain legacy boundaries. */
 function parseNoteTitle(title: string): { name: string; id?: string } {
-	const match = /^(.*?) \(id: ([A-Za-z0-9._-]+)\)$/.exec(title);
+	const match = /^(.*?) \{id: ([A-Za-z0-9._-]+)\}$/.exec(title);
 	return match && isValidPluginId(match[2])
 		? { name: match[1], id: match[2] }
 		: { name: title };
 }
 
 function noteTitle(item: { name: string; id?: string }): string {
-	return isValidPluginId(item.id) ? `${item.name} (id: ${item.id})` : item.name;
+	return isValidPluginId(item.id) ? `${item.name} {id: ${item.id}}` : item.name;
 }
 
 /** Change heading text only: preserve bodies, fences, line endings and unknown titles. */

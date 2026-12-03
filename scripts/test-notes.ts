@@ -406,8 +406,8 @@ for (const newline of ['\n', '\r\n']) {
   const original = ['Preamble', '# Beta', '', 'Body  ', '', '```md', '# Alpha', '```',
     '# Alpha', '', 'Paragraph', '', '~~~md', '# Beta', '~~~',
     '# Unknown', 'Keep', '# Ambiguous', 'Keep too'].join(newline);
-  const expected = original.replace('# Beta' + newline, '# Beta (id: beta)' + newline)
-    .replace('```' + newline + '# Alpha' + newline, '```' + newline + '# Alpha (id: alpha)' + newline);
+  const expected = original.replace('# Beta' + newline, '# Beta {id: beta}' + newline)
+    .replace('```' + newline + '# Alpha' + newline, '```' + newline + '# Alpha {id: alpha}' + newline);
   const converted = notes.convertLegacyNoteHeadings(original, migrationPlugins);
   assert.equal(converted, expected);
   assert.equal(notes.convertLegacyNoteHeadings(converted, migrationPlugins), converted);
@@ -416,14 +416,14 @@ for (const newline of ['\n', '\r\n']) {
   assert.equal(notes.findNoteSection(converted, 'Alpha'), undefined);
   assert.ok(notes.findNoteSection(original, 'Alpha', 'alpha'));
 }
-for (const original of ['# Alpha', '# Alpha\n# Alpha\n', '# Alpha (id: alpha)\n# Alpha\n']) {
+for (const original of ['# Alpha', '# Alpha\n# Alpha\n', '# Alpha {id: alpha}\n# Alpha\n']) {
   const converted = notes.convertLegacyNoteHeadings(original, migrationPlugins);
-  assert.equal(converted, original === '# Alpha' ? '# Alpha (id: alpha)' : original);
+  assert.equal(converted, original === '# Alpha' ? '# Alpha {id: alpha}' : original);
 }
-const priority = '# New name\nlegacy\n# Old name (id: alpha)\nidentified\n';
+const priority = '# New name\nlegacy\n# Old name {id: alpha}\nidentified\n';
 const selectedById = notes.findNoteSection(priority, 'New name', 'alpha');
 assert.equal(priority.slice(selectedById.bodyStart, selectedById.end), 'identified\n');
-assert.equal(notes.findNoteSection('# Alpha (id: other)\n', 'Alpha', 'alpha'), undefined);
+assert.equal(notes.findNoteSection('# Alpha {id: other}\n', 'Alpha', 'alpha'), undefined);
 
 // Actual migration: exact backup before process, no repeat writes, safe failures/conflicts.
 for (const mode of ['success', 'backup-failure', 'process-failure', 'concurrent-edit']) {
@@ -461,7 +461,7 @@ for (const mode of ['success', 'backup-failure', 'process-failure', 'concurrent-
   try { await notes.updateNotes(host); } finally { console.warn = oldWarn; }
   assert.equal(entry.hasNote, true);
   if (mode === 'success') {
-    assert.equal(text, '# Alpha (id: alpha)\n\nOriginal body\n');
+    assert.equal(text, '# Alpha {id: alpha}\n\nOriginal body\n');
     assert.deepEqual(operations, ['backup', 'process']);
     entry.name = 'Renamed';
     await notes.updateNotes(host);
@@ -488,11 +488,11 @@ for (const mode of ['success', 'backup-failure', 'process-failure', 'concurrent-
     plugin: { settings: { commPluginsNotesFolder: '' }, saveSettings: noop } };
   await notes.handleNote({}, modal, entry);
   await callback!('Body');
-  assert.equal(text, '# Alpha (id: alpha)\n\nBody\n');
+  assert.equal(text, '# Alpha {id: alpha}\n\nBody\n');
   entry.name = 'Renamed';
   await notes.handleNote({}, modal, entry);
   await callback!('Updated');
-  assert.equal(text, '# Alpha (id: alpha)\n\nUpdated\n');
+  assert.equal(text, '# Alpha {id: alpha}\n\nUpdated\n');
   await notes.deletePluginNote(modal, entry);
   assert.equal(text, '');
   assert.equal(entry.hasNote, false);
@@ -501,10 +501,10 @@ console.log('PASS ID headings: legacy compatibility, safe/idempotent migration, 
 
 
 for (const newline of ['\n', '\r\n']) {
-  const mixed = ['# Old (display) (id: removed-plugin)', 'Keep body',
-    '# Alpha (id: alpha)', 'Alpha body', '```md', '# Beta - id: beta', '```',
+  const mixed = ['# Old (display) {id: removed-plugin}', 'Keep body',
+    '# Alpha {id: alpha}', 'Alpha body', '```md', '# Beta - id: beta', '```',
     '# Beta', 'Beta body'].join(newline);
-  const expected = mixed.replace('# Beta' + newline, '# Beta (id: beta)' + newline);
+  const expected = mixed.replace('# Beta' + newline, '# Beta {id: beta}' + newline);
   const converted = notes.convertLegacyNoteHeadings(mixed, migrationPlugins);
   assert.equal(converted, expected);
   assert.equal(notes.convertLegacyNoteHeadings(converted, migrationPlugins), converted);
@@ -512,4 +512,58 @@ for (const newline of ['\n', '\r\n']) {
   assert.ok(notes.findNoteSection(converted, 'Renamed Alpha', 'alpha'));
   assert.equal(notes.findNoteSection(converted, 'Alpha', 'wrong'), undefined);
 }
-console.log('PASS parenthesized ID format: legacy and parenthesized formats, unknown IDs, fences and idempotence.');
+console.log('PASS braced ID format: legacy and braced formats, unknown IDs, fences and idempotence.');
+
+// The installed window no longer schedules notes; the community window starts after rendering.
+const communityFile = ts.createSourceFile('community.ts', fs.readFileSync('src/community-plugins_modal.ts', 'utf8'), ts.ScriptTarget.Latest, true);
+const communityClass = communityFile.statements.find(node => ts.isClassDeclaration(node) && node.name?.text === 'CPModal') as ts.ClassDeclaration;
+const refreshMethod = communityClass.members.find(node => node.name?.getText(communityFile) === 'refreshNotesAfterRender')!;
+const communityOpen = communityClass.members.find(node => node.name?.getText(communityFile) === 'onOpen')!.getText(communityFile);
+assert.ok(communityOpen.indexOf('this.refreshNotesAfterRender()') > communityOpen.indexOf('await this.addItems('));
+assert.ok(!fs.readFileSync('src/main.ts', 'utf8').includes('updateNotes'));
+const closeMethod = communityClass.members.find(node => node.name?.getText(communityFile) === 'onClose')!.getText(communityFile);
+assert.ok(closeMethod.includes('this.notesRefreshToken++'));
+const refreshCode = ts.transpileModule(`class RefreshHarness {
+  notesRefreshStarted = false; notesRefreshToken = 0;
+  ${refreshMethod.getText(communityFile)}
+}`, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
+for (const outcome of ['open', 'unchanged', 'closed', 'unloading', 'invalidated', 'error']) {
+  let loaded = false;
+  let reads = 0;
+  let refreshes = 0;
+  let resolveRead!: (changed: boolean) => void;
+  let rejectRead!: (error: Error) => void;
+  const RefreshHarness = new Function('updateNotes', 'isCommunityPluginCatalogLoaded', 'reOpenModal', refreshCode + ';return RefreshHarness;')(
+    () => { reads++; return new Promise<boolean>((resolve, reject) => { resolveRead = resolve; rejectRead = reject; }); },
+    () => loaded,
+    async (_modal: unknown, searchInit: boolean, persist: boolean, scroll: boolean) => {
+      assert.equal(searchInit, false); assert.equal(persist, false); assert.equal(scroll, true);
+      refreshes++;
+    }
+  );
+  let unloading = false;
+  const modal = new RefreshHarness();
+  modal.plugin = { settings: {}, isUnloading: () => unloading };
+  modal.containerEl = { isConnected: true };
+  modal.refreshNotesAfterRender();
+  assert.equal(reads, 0);
+  loaded = true;
+  modal.refreshNotesAfterRender();
+  modal.refreshNotesAfterRender();
+  assert.equal(reads, 1);
+  assert.equal(refreshes, 0);
+  if (outcome === 'closed') modal.containerEl.isConnected = false;
+  if (outcome === 'unloading') unloading = true;
+  if (outcome === 'invalidated') modal.notesRefreshToken++;
+  const oldWarn = console.warn;
+  console.warn = () => {};
+  try {
+    if (outcome === 'error') rejectRead(new Error('expected read error'));
+    else resolveRead(outcome !== 'unchanged');
+    await new Promise<void>(resolve => setImmediate(resolve));
+  } finally { console.warn = oldWarn; }
+  assert.equal(refreshes, outcome === 'open' ? 1 : 0);
+  modal.refreshNotesAfterRender();
+  assert.equal(reads, 1);
+}
+console.log('PASS notes refresh: community-only, after render, single flight, catalog readiness and lifecycle/error guards.');

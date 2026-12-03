@@ -7,7 +7,6 @@ import { QPSModal } from './main_modal.ts';
 import { isEnabled } from './utils.ts';
 import { QPSSettingTab } from './settings.ts';
 import { CPModal } from './community-plugins_modal.ts';
-import { updateNotes } from './community_notes.ts';
 import { fetchData } from './github_api.ts';
 import {
 	COMMPLUGINS,
@@ -388,9 +387,6 @@ export default class QuickPluginSwitcher extends Plugin implements CommunityCata
 		if (this.unloading) return;
 		const modal = this.openInstalledModal();
 		focusSearchInput(10);
-		this.scheduleTimeout(async () => {
-			await updateNotes(this);
-		}, 700);
 		void this.exeAfterDelay(this.pluginsCommInfo.bind(this))
 			.then(async (communityInfoUpdated) => {
 				if (
