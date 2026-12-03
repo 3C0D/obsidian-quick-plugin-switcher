@@ -18,6 +18,7 @@ import {
 	openGitHubRepo,
 	searchDivButtons,
 	addSearch,
+	clearModalInteractions,
 	handleDblClick,
 	findMatchingItem,
 	doSearchQPS,
@@ -75,6 +76,8 @@ export class QPSModal extends Modal {
 	groups: HTMLElement;
 	hotkeysDesc: HTMLElement;
 	searchTyping = true;
+	interactionTimers = new Set<ReturnType<typeof setTimeout>>();
+	touchState?: { element: HTMLElement; timer: ReturnType<typeof setTimeout> };
 	isDblClick = false;
 	mousePosition: { x: number; y: number };
 	pressed = false;
@@ -158,6 +161,7 @@ export class QPSModal extends Modal {
 
 	async onOpen(): Promise<void> {
 		if (!this.plugin.trackModal(this)) return;
+		clearModalInteractions(this);
 		this.removeListeners();
 		const { plugin, contentEl } = this;
 		const { settings } = plugin;
@@ -466,6 +470,7 @@ export class QPSModal extends Modal {
 	};
 
 	onClose(): void {
+		clearModalInteractions(this);
 		this.plugin.untrackModal(this);
 		const { contentEl } = this;
 		contentEl.empty();

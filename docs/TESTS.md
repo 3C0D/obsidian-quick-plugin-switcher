@@ -284,3 +284,8 @@ Essais Obsidian : ouvrir la fenêtre communautaire avec notes anciennes, vérifi
 ### Règle H1 de l'éditeur, alignée sur le fichier
 
 Le message est “Stored in ‘Community plugins notes.md’. Do not use H1 headings.” Le contrôle Save ignore les H1 dans les blocs fermés avec au moins trois backticks ou tildes. Un backtick simple n'est pas une clôture. Les H1 extérieurs et les blocs non fermés sont refusés sans perdre le brouillon. Les tests notes exercent l'éditeur réel avec dépendances simulées ; vérifier également un collage de code dans Obsidian.
+
+
+## Interactions tactiles et minuteurs de fenêtre (I3)
+
+`test:mobile-actions` exerce l'ordonnanceur réel avec des minuteurs simulés : état tactile propre à chaque fenêtre, double tap local, annulation des tâches, gardes de connexion/déchargement et nettoyage lors de l'ouverture/reconstruction et fermeture. README mobile et délai individuel utilisent le même ordonnanceur. Les tâches en attente sont annulées ; les écritures déjà engagées ne sont pas interrompues. Tests physiques des gestes et fermetures rapides restant nécessaires.

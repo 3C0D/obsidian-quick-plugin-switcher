@@ -31,7 +31,7 @@ Une case ne doit être cochée qu'après correction et compte rendu des validati
 - [x] I4 — visibilité après réduction du nombre de groupes.
 - [x] M4 — même analyseur pour détection et édition des notes.
 - [x] M3 — chemin de repli fondé sur `vault.configDir`.
-- [ ] I3 — cycle de vie des interactions tactiles et minuteurs.
+- [x] I3 — cycle de vie des interactions tactiles et minuteurs.
 - [ ] M2 — mesure du démarrage, puis éventuelle suppression des sauvegardes inutiles.
 - [ ] M5 — retour explicite des erreurs de sauvegarde des réglages.
 - [ ] M6 — import externe : isoler les manifests invalides.
@@ -76,7 +76,7 @@ A2 était déjà identifié et volontairement différé. Ne pas l'appliquer sans
 
 **Risque : moyen. Effort : moyen.** Défauts de code confirmés ; double déclenchement UI à reproduire.
 
-### I3 — État tactile partagé et minuteurs d'interface non suivis
+### I3 — État tactile partagé et minuteurs d'interface non suivis — corrigé
 
 **Source :** `src/modal_components.ts`, environ 792–920, `handleTouchStart()`, `handleDblClick()`, `pressDelay()` et éditeur du délai individuel.
 
@@ -354,3 +354,15 @@ Texte affiché : “Stored in ‘Community plugins notes.md’. Do not use H1 he
 - Essai manuel restant sur desktop : ouvrir un dossier réel de plugin et vérifier le repli avec un dossier de configuration personnalisé. Aucun essai natif de l'explorateur Windows/macOS/Linux dans cet environnement.
 
 **Prochain point proposé : I3, état tactile et minuteurs liés au cycle de vie des fenêtres.**
+
+
+### Correction I3 — interactions appartenant à leur fenêtre
+
+- Suppression de l'état tactile partagé du module. Chaque fenêtre possède son premier tap et son minuteur : deux fenêtres ou deux cibles différentes ne constituent plus un double tap.
+- Les trois temporisations de `modal_components.ts` (tap simple, ouverture README mobile et validation différée du délai individuel) passent par un ordonnanceur commun, avec minuteurs détenus par la fenêtre.
+- Annulation et remise à zéro dans `onOpen` et `onClose` des deux fenêtres principales. Garde de connexion/déchargement avant exécution et capture des rejets asynchrones. Pas de nouveau registre global, pas d'abstraction ManagedModal.
+- Les opérations déjà démarrées ne sont pas annulées transactionnellement. Les autres minuteurs du plugin restent hors de cette correction ciblée.
+- Tests : isolation entre fenêtres, double tap local, annulation, fermeture/déchargement et branchements réels des hooks ; adaptation du test d'édition du délai à l'ordonnanceur. Les 17 suites réussissent ; build/lint à nouveau exécutés avant commit.
+- Essais Obsidian restant : simple/double tap sur appareil mobile, fermer pendant les 250 ms avant README, fermer pendant les 100 ms avant validation du délai, et rafraîchir sans action tardive. Aucun appareil mobile physique testé ici.
+
+**Prochain point : M2, mesurer le démarrage avant toute optimisation de sauvegarde.**

@@ -789,33 +789,49 @@ export async function handleClick(
 	}
 }
 
-let touchCount = 0;
-const touchDelay = 300;
-let clickTimeout: NodeJS.Timeout;
-let element: HTMLElement;
-/**
- * Simulates single/double tap on mobile by counting touches within a 300ms window.
- * Single tap → context menu, double tap → dblclick handler.
- */
+/** Pending interactions belong to the window that created them. */
+export function clearModalInteractions(modal: QPSModal | CPModal): void {
+	for (const timer of modal.interactionTimers) clearTimeout(timer);
+	modal.interactionTimers.clear();
+	modal.touchState = undefined;
+	modal.isDblClick = false;
+}
+
+export function scheduleModalInteraction(modal: QPSModal | CPModal, callback: () => void | Promise<void>, delay: number): ReturnType<typeof setTimeout> {
+	const timer = setTimeout(() => {
+		modal.interactionTimers.delete(timer);
+		if (modal.plugin.isUnloading() || !modal.containerEl.isConnected) return;
+		void Promise.resolve().then(callback).catch((error: unknown) => {
+			console.warn('Quick Plugin Switcher interaction failed:', error);
+		});
+	}, delay);
+	modal.interactionTimers.add(timer);
+	return timer;
+}
+
+/** Single tap opens the context menu; double tap is scoped to one target/window. */
 export function handleTouchStart(evt: TouchEvent, modal: QPSModal | CPModal): void {
-	// Native buttons emit click after a tap. Do not also run the single/double-tap timer.
 	if ((evt.target as Element | null)?.closest('button, input:not(.qps-plugin-name[readonly]), textarea, select, a')) return;
 	const touch = evt.changedTouches[0];
 	if (touch) modal.mousePosition = { x: touch.clientX, y: touch.clientY };
-	touchCount++;
-	if (touchCount === 1) {
-		element = evt.target as HTMLElement;
-		clickTimeout = setTimeout(() => {
-			handleClick(evt, modal);
-			touchCount = 0;
-		}, touchDelay);
-	}
-
-	if (touchCount === 2) {
+	const element = evt.target as HTMLElement;
+	const previous = modal.touchState;
+	if (previous && previous.element === element) {
+		clearTimeout(previous.timer);
+		modal.interactionTimers.delete(previous.timer);
+		modal.touchState = undefined;
 		handleDblClick(evt, modal, element);
-		touchCount = 0;
-		clearTimeout(clickTimeout);
+		return;
 	}
+	if (previous) {
+		clearTimeout(previous.timer);
+		modal.interactionTimers.delete(previous.timer);
+	}
+	const timer = scheduleModalInteraction(modal, async () => {
+		modal.touchState = undefined;
+		await handleClick(evt, modal);
+	}, 300);
+	modal.touchState = { element, timer };
 }
 
 export function handleDblClick(
@@ -841,7 +857,7 @@ export function handleDblClick(
 		const matchingItem = findMatchingItem(modal, targetBlock);
 		if (!matchingItem) return;
 		if (Platform.isMobile) {
-			setTimeout(() => {
+			scheduleModalInteraction(modal, () => {
 				new ReadMeModal(
 					modal.plugin.app,
 					modal as CPModal,
@@ -914,7 +930,7 @@ export const openDelayEditor = (
 		saved = true;
 		input.onblur = null;
 		input.onkeydown = null;
-		setTimeout(async () => {
+		scheduleModalInteraction(modal, async () => {
 			try {
 				await modal.addDelay(pluginItem.id, input);
 			} catch (error: unknown) {

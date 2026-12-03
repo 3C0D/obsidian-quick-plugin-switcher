@@ -29,6 +29,7 @@ import {
 import { handleContextMenu } from './context_menus.ts';
 import {
 	addSearch,
+	clearModalInteractions,
 	checkbox,
 	doSearchCPM,
 	findMatchingItem,
@@ -98,6 +99,8 @@ export class CPModal extends Modal {
 	searchTyping = true;
 	groups: HTMLElement;
 	hotkeysDesc: HTMLElement;
+	interactionTimers = new Set<ReturnType<typeof setTimeout>>();
+	touchState?: { element: HTMLElement; timer: ReturnType<typeof setTimeout> };
 	isDblClick = false;
 	pressed = false;
 	mousePosition: { x: number; y: number };
@@ -212,6 +215,7 @@ export class CPModal extends Modal {
 
 	async onOpen(): Promise<void> {
 		if (!this.plugin.trackModal(this)) return;
+		clearModalInteractions(this);
 		this.cancelPendingCommunityWork();
 		this.removeListeners();
 		const { plugin, contentEl } = this;
@@ -658,6 +662,7 @@ export class CPModal extends Modal {
 	}
 
 	async onClose(): Promise<void> {
+		clearModalInteractions(this);
 		this.notesRefreshToken++;
 		this.notesRefreshStarted = false;
 		this.plugin.untrackModal(this);
