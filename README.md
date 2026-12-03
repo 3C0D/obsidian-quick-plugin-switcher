@@ -39,11 +39,11 @@ QPS is built around two windows that share your current vault settings:
 
 ### Installed Plugins Window
 
-![Installed Plugins main window overview](img/new/main_window.png)
+![Installed Plugins main window overview](img/main_window.png)
 
 ### Community Plugins Window
 
-![Community Plugins window overview](img/new/second_window.png)
+![Community Plugins window overview](img/second_window.png)
 
 ### Highlights
 
@@ -64,7 +64,7 @@ QPS is built around two windows that share your current vault settings:
 
 ### Search Bar & Action Toolbar
 
-![Search bar and action toolbar](img/new/searchbar.png)
+![Search bar and action toolbar](img/searchbar.png)
 
 - **Search plugins**: filters immediately by plugin name. Check **Author** to include author names in the search.
 - **Plugin tools (`⋮`)**: install an unofficial plugin from GitHub, save or install plugin lists, toggle plugins in bulk, manage Command Palette switch commands, or open Obsidian's **Startup time** breakdown.
@@ -76,9 +76,9 @@ QPS is built around two windows that share your current vault settings:
 
 Clicking **`⋮`** (**Plugin tools**) in the top-right toolbar opens additional plugin management tools, including **Toggle plugins** and **Save & install plugins**:
 
-![Plugin tools menu](img/new/more_actions_menu.png)
+![Plugin tools menu](img/more_actions_menu.png)
 
-![Toggle plugins submenu with global and per-group actions](img/new/toggle_plugins_menu.png)
+![Toggle plugins submenu with global and per-group actions](img/toggle_plugins_menu.png)
 
 #### Command Palette Switch Commands
 
@@ -110,7 +110,7 @@ Opens Obsidian's built-in **Startup time** breakdown modal and automatically exp
 
 Click the **rocket icon** to manage updates separately for official community catalog plugins and unofficial/GitHub plugins:
 
-![Updates menu for official and unofficial plugins](img/new/updates_menu.png)
+![Updates menu for official and unofficial plugins](img/updates_menu.png)
 
 - **Search** checks for newer releases and marks plugins with pending updates (gold double border for official plugins, orange double border for unofficial plugins).
 - **Cancel pending** clears all pending update markers for that category (or right-click an individual marked plugin and choose **`Cancel pending update`** to exclude it from bulk apply).
@@ -128,7 +128,7 @@ Pending updates use distinct border colors depending on plugin provenance—a **
 
 Use the top-left dropdown to narrow the installed plugin list. Enable **Keep dropdowns last value** in QPS settings (on by default) to preserve your selected filter when reopening the window.
 
-![Installed plugins filter dropdown](img/new/filters.png)
+![Installed plugins filter dropdown](img/filters.png)
 
 Available filters:
 - **All**, **Enabled**, **Disabled**, **Enabled First**
@@ -198,11 +198,11 @@ Delay specific plugins after Obsidian starts—either per plugin or for an entir
 
 Right-click any plugin card on desktop (or tap its action button on mobile) to access per-plugin actions:
 
-![Installed plugin right-click context menu](img/new/contextmenu.png)
+![Installed plugin right-click context menu](img/contextmenu.png)
 
 - **Plugin features**: open quick info, official community page, GitHub repo, plugin settings, or Obsidian hotkeys.
 
-![Quick plugin info with version, author and description](img/new/quick_info.png)
+![Quick plugin info with version, author and description](img/quick_info.png)
 
 - **Plugin folder (`f`)**: reveal the plugin's folder in your OS file manager (desktop).
 - **Run on Desktop / Mobile / Both**: store a platform target in QPS settings without modifying the plugin's manifest. Useful when syncing a vault across desktop and mobile devices—at startup, QPS disables plugins that don't match the current device for the session and enables matching ones (immediately or after their delay).
@@ -213,27 +213,27 @@ Right-click any plugin card on desktop (or tap its action button on mobile) to a
 
 ### Floating Groups Bar
 
-![Floating groups bar](img/new/groupbar.png)
+![Floating groups bar](img/groupbar.png)
 
 - Configure **1 to 6 groups** in settings (4 by default). Installed plugins and Community Plugins have separate group sets.
 - **Double-click a group name** to rename it.
 
-![Renaming a group inline](img/new/group_rename.png)
+![Renaming a group inline](img/group_rename.png)
 
 - **Double-click a group's colored circle** to set a shared startup delay for all plugins in that group.
 - Hover a group and press **`h`** (or use its context menu) to **hide or show** its plugins.
 
-![Hidden group name and group tooltip](img/new/group_hidden.png)
+![Hidden group name and group tooltip](img/group_hidden.png)
 
 - **Right-click a group** to open batch group actions:
 
-![Installed plugins group context menu](img/new/groupcontext.png)
+![Installed plugins group context menu](img/groupcontext.png)
 
 ### Keyboard Shortcuts (Installed Plugins)
 
 Hover over a plugin card and press a key (you can toggle the on-screen helper bar in settings under **Show hotkeys line reminder**):
 
-![Installed plugins shortcuts bar](img/new/shortcuts.png)
+![Installed plugins shortcuts bar](img/shortcuts.png)
 
 | Key / Gesture | Action |
 | --- | --- |
@@ -257,7 +257,7 @@ Click the **cloud button** in the main window to open the Community Plugins brow
 
 ### Filters & Sorting
 
-![Community plugins filter dropdown, sort button, invert checkbox and search](img/new/comfilters.png)
+![Community plugins filter dropdown, sort button, invert checkbox and search](img/comfilters.png)
 
 - **Filters**: `All`, `Enabled`, `Installed`, `Not Installed`, `By Group`, `Hidden`, and `With Note`.
 - **Sort**: click the sort button for downloads, alphabetical, recently updated, or recently released—plus **`Inv`** to invert the sort direction.
@@ -267,7 +267,7 @@ Click the **cloud button** in the main window to open the Community Plugins brow
 
 Open **`⋮` → Save & install plugins** in the Installed Plugins window to migrate or replicate plugin setups across vaults (desktop for imports):
 
-![Save and install plugins submenu for vault imports and JSON lists](img/new/save_install_menu.png)
+![Save and install plugins submenu for vault imports and JSON lists](img/save_install_menu.png)
 
 - **Install (or Install & enable) plugins based on another Vault**: scans `.obsidian/plugins` in another vault (skipping dev folders) and installs matching community plugins into the current vault.
 - **Save installed plugins to JSON list**: exports a JSON array of installed plugin IDs.
@@ -277,11 +277,11 @@ Open **`⋮` → Save & install plugins** in the Installed Plugins window to mig
 
 Right-click any group in the Community Plugins bar to run catalog batch operations (install, install & enable, uninstall, or clear group memberships without uninstalling plugins):
 
-![Community plugins group context menu](img/new/commgroupcontext.png)
+![Community plugins group context menu](img/commgroupcontext.png)
 
 ### Plugin Cards, Notes & Built-in README
 
-![Community plugin cards with notes and enabled status](img/new/compluginitems.png)
+![Community plugin cards with notes and enabled status](img/compluginitems.png)
 
 - **Status indicators**: the purple **Installed** badge marks installed plugins; the green power icon marks enabled plugins.
 
@@ -295,7 +295,7 @@ Right-click any group in the Community Plugins bar to run catalog batch operatio
 
 - **Built-in GitHub README viewer**: **double-click** a card or press **`Ctrl`/`Cmd`** while hovering to read the plugin's GitHub README right inside Obsidian. For plugins that are not installed, **Install & enable** comes first, followed by **Install**; enabling or disabling an installed plugin is done in the main window. The README also provides GitHub Repo, Uninstall, Settings, Hotkeys, and Notes actions:
 
-![Built-in GitHub README modal](img/new/readme.png)
+![Built-in GitHub README modal](img/readme.png)
 
   Loading failures show an explanation and a **Retry** button. QPS also discovers alternate README names and locations via GitHub when needed; non-Markdown formats are shown as plain text.
 
@@ -305,7 +305,7 @@ Right-click any group in the Community Plugins bar to run catalog batch operatio
 
 Hover over a community plugin card and press:
 
-![Community plugins shortcuts bar](img/new/comshortcuts.png)
+![Community plugins shortcuts bar](img/comshortcuts.png)
 
 | Key / Gesture | Action |
 | --- | --- |
