@@ -150,7 +150,7 @@ new Function(
 );
 let saves = 0;
 const plugin = {
-  isUnloading: () => false, trackModal: () => {}, untrackModal: () => {},
+  isUnloading: () => false, trackModal: () => true, untrackModal: () => {},
   settings: { repositoryHistory: [entry] },
   saveSettings: async () => {
     saves++;

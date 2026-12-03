@@ -209,7 +209,7 @@ export class CPModal extends Modal {
 	}
 
 	async onOpen(): Promise<void> {
-		this.plugin.trackModal(this);
+		if (!this.plugin.trackModal(this)) return;
 		this.cancelPendingCommunityWork();
 		this.removeListeners();
 		const { plugin, contentEl } = this;

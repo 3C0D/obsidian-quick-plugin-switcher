@@ -75,11 +75,7 @@ export class DescriptionModal extends Modal {
 	}
 
 	onOpen(): void {
-		if (this.plugin.isUnloading()) {
-			this.close();
-			return;
-		}
-		this.plugin.trackModal(this);
+		if (!this.plugin.trackModal(this)) return;
 		const { contentEl, pluginItem } = this;
 		contentEl.empty();
 		contentEl
@@ -123,11 +119,7 @@ export class PluginCommandAddedModal extends Modal {
 	}
 
 	onOpen(): void {
-		if (this.plugin.isUnloading()) {
-			this.close();
-			return;
-		}
-		this.plugin.trackModal(this);
+		if (!this.plugin.trackModal(this)) return;
 		this.setTitle('Plugin switch command added');
 		const { contentEl } = this;
 		contentEl.empty();
@@ -165,11 +157,7 @@ export class PluginCommandsModal extends Modal {
 	}
 
 	onOpen(): void {
-		if (this.plugin.isUnloading()) {
-			this.close();
-			return;
-		}
-		this.plugin.trackModal(this);
+		if (!this.plugin.trackModal(this)) return;
 		this.setTitle('Plugin switch commands');
 		this.renderCommands();
 	}
@@ -356,11 +344,7 @@ export class AddGitHubPluginModal extends Modal {
 	}
 
 	onOpen(): void {
-		if (this.plugin.isUnloading()) {
-			this.close();
-			return;
-		}
-		this.plugin.trackModal(this);
+		if (!this.plugin.trackModal(this)) return;
 		this.setTitle('Install unofficial plugin from GitHub');
 		const { contentEl } = this;
 		contentEl.empty();
@@ -770,11 +754,7 @@ export class ConfigureGitHubRepoModal extends Modal {
 	}
 
 	onOpen(): void {
-		if (this.plugin.isUnloading()) {
-			this.close();
-			return;
-		}
-		this.plugin.trackModal(this);
+		if (!this.plugin.trackModal(this)) return;
 		this.setTitle('Configure GitHub repository');
 		const { contentEl } = this;
 		contentEl.empty();
@@ -931,11 +911,7 @@ class ConfirmModal extends Modal {
 	}
 
 	onOpen(): void {
-		if (this.options.plugin.isUnloading()) {
-			this.close();
-			return;
-		}
-		this.options.plugin.trackModal(this);
+		if (!this.options.plugin.trackModal(this)) return;
 		const { contentEl } = this;
 		contentEl.empty();
 		if (this.width) {
@@ -1157,12 +1133,7 @@ export class ReadMeModal extends Modal {
 	}
 
 	async onOpen(): Promise<void> {
-		if (this.modal.plugin.isUnloading()) {
-			this.close();
-			return;
-		}
-		this.modal.plugin.trackModal(this);
-		if (this.modal.plugin.isUnloading()) return;
+		if (!this.modal.plugin.trackModal(this)) return;
 		const { contentEl, pluginItem } = this;
 		this.readmeIsOpen = true;
 		this.comp.load();
@@ -1367,11 +1338,7 @@ export class SeeNoteModal extends Modal {
 	}
 
 	onOpen(): void {
-		if (this.modal.plugin.isUnloading()) {
-			this.close();
-			return;
-		}
-		this.modal.plugin.trackModal(this);
+		if (!this.modal.plugin.trackModal(this)) return;
 		const { contentEl } = this;
 		this.modalEl.addClass('qps-note-modal');
 		contentEl.empty();

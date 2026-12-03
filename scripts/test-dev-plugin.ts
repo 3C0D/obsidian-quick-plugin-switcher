@@ -375,7 +375,7 @@ export class Setting {
 
 	let readdZipDuringRefresh = true;
 	const fakePlugin = {
-		trackModal: () => {},
+		trackModal: () => true,
 		untrackModal: () => {},
 		settings: {
 			unofficialPluginRepos: {
@@ -526,7 +526,7 @@ export class Setting {
 			},
 			plugin: {
 				isUnloading: () => false,
-				trackModal: () => {},
+				trackModal: () => true,
 				untrackModal: () => {},
 				saveSettings: async () => {},
 				installedUpdate: async () => {},
@@ -672,7 +672,7 @@ export class Setting {
 	{
 		const modalPlugin = {
 			isUnloading: () => false,
-			trackModal: () => {},
+			trackModal: () => true,
 			untrackModal: () => {},
 			settings: {
 				unofficialPluginRepos: {} as Record<string, string>,
@@ -723,7 +723,7 @@ export class Setting {
 		};
 		const modalPlugin = {
 			isUnloading: () => false,
-			trackModal: () => {},
+			trackModal: () => true,
 			untrackModal: () => {},
 			settings: {
 				unofficialPluginRepos: {} as Record<string, string>,
@@ -777,7 +777,7 @@ export class Setting {
 		};
 		const modalPlugin = {
 			isUnloading: () => false,
-			trackModal: () => {},
+			trackModal: () => true,
 			untrackModal: () => {},
 			settings: {
 				unofficialPluginRepos: {} as Record<string, string>,
@@ -829,7 +829,7 @@ export class Setting {
 		};
 		const modalPlugin = {
 			isUnloading: () => false,
-			trackModal: () => {},
+			trackModal: () => true,
 			untrackModal: () => {},
 			settings: {
 				unofficialPluginRepos: {} as Record<string, string>,
@@ -913,7 +913,7 @@ export class Setting {
 			plugin: {
 				settings: { installed: { 'toggle-me': toggled } },
 				isUnloading: () => false,
-				trackModal: () => {},
+				trackModal: () => true,
 				untrackModal: () => {},
 				cancelDelayedPluginEnable(): void {},
 				getLength(): void {},
@@ -974,7 +974,7 @@ export class Setting {
 			const owner = {
 				settings: { installed: { 'temporary-me': item } },
 				isUnloading: () => false,
-				trackModal: () => {},
+				trackModal: () => true,
 				untrackModal: () => {},
 				cancelDelayedPluginEnable(): void {},
 				getLength(): void {},

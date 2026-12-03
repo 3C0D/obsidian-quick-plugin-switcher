@@ -79,7 +79,7 @@ function openEditor(cb: (value: string, deleteNote?: boolean) => Promise<void>):
   buttons.clear();
   const modal = new exports.SeeNoteModal(
     {},
-    { plugin: { isUnloading: () => false, trackModal: () => {}, untrackModal: () => {} } },
+    { plugin: { isUnloading: () => false, trackModal: () => true, untrackModal: () => {} } },
     { name: 'A', author: 'Author' },
     'Original',
     cb

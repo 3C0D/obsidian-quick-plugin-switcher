@@ -157,7 +157,7 @@ export class QPSModal extends Modal {
 	}
 
 	async onOpen(): Promise<void> {
-		this.plugin.trackModal(this);
+		if (!this.plugin.trackModal(this)) return;
 		this.removeListeners();
 		const { plugin, contentEl } = this;
 		const { settings } = plugin;

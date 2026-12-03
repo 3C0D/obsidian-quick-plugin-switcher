@@ -107,12 +107,13 @@ export default class QuickPluginSwitcher extends Plugin implements CommunityCata
 		return this.unloading;
 	}
 
-	trackModal(modal: Modal): void {
+	trackModal(modal: Modal): boolean {
 		if (this.unloading) {
 			modal.close();
-			return;
+			return false;
 		}
 		this.activeModals.add(modal);
+		return true;
 	}
 
 	untrackModal(modal: Modal): void {

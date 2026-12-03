@@ -33,13 +33,13 @@ const modal = {
     registry.untrackModal(modal);
   }
 };
-registry.trackModal(modal);
-registry.trackModal(modal);
+assert.equal(registry.trackModal(modal), true);
+assert.equal(registry.trackModal(modal), true);
 assert.equal(registry.activeModals.size, 1);
 modal.close();
 assert.equal(registry.activeModals.size, 0);
 registry.unloading = true;
-registry.trackModal(modal);
+assert.equal(registry.trackModal(modal), false);
 assert.equal(closes, 2);
 assert.equal(registry.activeModals.size, 0);
 const secondary = ts.createSourceFile(
