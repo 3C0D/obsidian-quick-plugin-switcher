@@ -574,8 +574,7 @@ export const itemTextComponent = (
 			: 'Double-click: startup delay.';
 	setTooltip(
 		input,
-		pluginItem.isDesktopOnly ? `${delayHint}
-ᴰ: Desktop only.` : delayHint,
+		`${delayHint}\nᴰ prefix = desktop only`,
 		{ placement: 'top' }
 	);
 	return input;
