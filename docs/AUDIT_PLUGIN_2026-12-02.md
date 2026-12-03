@@ -30,7 +30,7 @@ Une case ne doit être cochée qu'après correction et compte rendu des validati
 - [x] I2 — délai de groupe : validation, anti-double déclenchement, isolation des erreurs.
 - [x] I4 — visibilité après réduction du nombre de groupes.
 - [x] M4 — même analyseur pour détection et édition des notes.
-- [ ] M3 — chemin de repli fondé sur `vault.configDir`.
+- [x] M3 — chemin de repli fondé sur `vault.configDir`.
 - [ ] I3 — cycle de vie des interactions tactiles et minuteurs.
 - [ ] M2 — mesure du démarrage, puis éventuelle suppression des sauvegardes inutiles.
 - [ ] M5 — retour explicite des erreurs de sauvegarde des réglages.
@@ -138,7 +138,7 @@ La taille seule n'est pas un défaut. En revanche, `modal_utils.ts` mélange tri
 
 **Risque : faible à moyen. Effort : faible pour la garde, mesure préalable nécessaire.**
 
-### M3 — Repli `.obsidian` codé en dur
+### M3 — Repli `.obsidian` codé en dur — corrigé
 
 **Source :** `src/modal_utils.ts`, environ 128–139, `openDirectoryInFileManager()`.
 
@@ -343,3 +343,14 @@ Texte : “Stored in ‘Community plugins notes.md’. Do not use H1 headings ou
 ### Formulation finale simplifiée
 
 Texte affiché : “Stored in ‘Community plugins notes.md’. Do not use H1 headings.” Aucun changement de validation : les lignes de code dans les blocs clôturés ne sont pas des titres Markdown. L'explication des clôtures reste dans les détails techniques, pas dans l'aide courte.
+
+
+### Correction M3 — ouverture du dossier sur desktop
+
+- L'ouverture vise toujours d'abord le chemin réel du plugin. En cas d'échec, le repli utilise désormais `${vault.configDir}/plugins`, normalisé, au lieu de `.obsidian/plugins` en dur.
+- `shell.openPath()` renvoie normalement une chaîne vide sur réussite et une description sur échec : le repli traite ce retour, ainsi que les exceptions. Échec des deux chemins : notice et journal, sans rejet non géré de cette opération.
+- Huit scénarios ajoutés au test du bundle réel (`test:dev-plugin`) : configuration standard/personnalisée, premier chemin réussi, erreur textuelle, rejet, repli échoué.
+- Vérifications réussies : build, lint, `test:dev-plugin`, `test:mobile-load` et `git diff --check`. Une annotation manquante dans le test ajouté a été corrigée avant le build final.
+- Essai manuel restant sur desktop : ouvrir un dossier réel de plugin et vérifier le repli avec un dossier de configuration personnalisé. Aucun essai natif de l'explorateur Windows/macOS/Linux dans cet environnement.
+
+**Prochain point proposé : I3, état tactile et minuteurs liés au cycle de vie des fenêtres.**

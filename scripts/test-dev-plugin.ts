@@ -1087,6 +1087,42 @@ export class Setting {
 		);
 	}
 
+	// Electron returns an empty string on success, an error string on failure.
+	for (const configDir of ['.obsidian', '.custom-config']) {
+		for (const outcome of ['success', 'error-string', 'rejection', 'fallback-failure']) {
+			const opened: string[] = [];
+			const previousWindow: TestHarnessGlobals['window'] = testGlobals.window;
+			const previousWarn = console.warn;
+			const beforeNotices = testGlobals.__qpsTestNotices.length;
+			testGlobals.window = Object.assign({}, previousWindow, { electron: { remote: { shell: {
+				openPath: async (target: string): Promise<string> => {
+					opened.push(target);
+					if (opened.length === 1) {
+						if (outcome === 'success') return '';
+						if (outcome === 'rejection') throw new Error('expected failure');
+						return 'could not open';
+					}
+					return outcome === 'fallback-failure' ? 'fallback failed' : '';
+				}
+			} } } });
+			console.warn = () => {};
+			try {
+				await modalUtils.openDirectoryInFileManager({ app: { vault: {
+					configDir,
+					adapter: { getFullPath: (relative: string) => '/vault/' + relative }
+				} } }, { dir: 'external/plugin-directory' });
+			} finally {
+				console.warn = previousWarn;
+				testGlobals.window = previousWindow;
+			}
+			assert.deepEqual(opened, outcome === 'success'
+				? ['/vault/external/plugin-directory']
+				: ['/vault/external/plugin-directory', `/vault/${configDir}/plugins`]);
+			assert.equal(testGlobals.__qpsTestNotices.length, beforeNotices + (outcome === 'fallback-failure' ? 1 : 0));
+		}
+	}
+	console.log('8 file-manager directory/fallback scenarios passed.');
+
 	console.log('Development plugin protection tests passed.');
 } finally {
 	fs.rmSync(tmpDir, { recursive: true, force: true });

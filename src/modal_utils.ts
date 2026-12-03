@@ -130,12 +130,21 @@ export async function openDirectoryInFileManager(
 	pluginItem: PluginInstalled
 ): Promise<void> {
 	const shell = (window as unknown as WindowWithElectron).electron!.remote.shell;
-	const filePath = modal.app.vault.adapter.getFullPath(pluginItem.dir as string);
+	const { vault } = modal.app;
 	try {
-		await shell.openPath(filePath);
-	} catch {
-		const plugins = modal.app.vault.adapter.getFullPath('.obsidian/plugins');
-		await shell.openPath(plugins);
+		try {
+			const filePath = vault.adapter.getFullPath(pluginItem.dir as string);
+			const error = await shell.openPath(filePath);
+			if (!error) return;
+		} catch {
+			// Try the plugins directory if this plugin's directory cannot be opened.
+		}
+		const plugins = vault.adapter.getFullPath(normalizePath(`${vault.configDir}/plugins`));
+		const error = await shell.openPath(plugins);
+		if (error) throw new Error(error);
+	} catch (error: unknown) {
+		console.warn('Quick Plugin Switcher could not open the plugin directory:', error);
+		new Notice('Could not open the plugin directory.', 4000);
 	}
 }
 
