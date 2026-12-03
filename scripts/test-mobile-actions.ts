@@ -224,7 +224,7 @@ for (const path of ['src/main_modal.ts', 'src/community-plugins_modal.ts']) {
   });
   const legend = labels.join(' ');
   assert.ok(legend.includes('Double-tap group name: rename'));
-  assert.ok(legend.includes('⋮: plugin options'));
+  assert.ok(legend.includes('⋮: options'));
   assert.ok(!/🖱|Long-press|Ctrl|Del:|H:/.test(legend));
   if (path.includes('main_modal'))
     assert.ok(legend.includes('Double-tap color circle: group delay'));
@@ -232,4 +232,90 @@ for (const path of ['src/main_modal.ts', 'src/community-plugins_modal.ts']) {
 }
 console.log(
   'PASS visible mobile legends use touch instructions without mouse/keyboard hints.'
+);
+
+const groupSource = ts.createSourceFile(
+  'groups.ts',
+  fs.readFileSync('src/groups.ts', 'utf8'),
+  ts.ScriptTarget.Latest,
+  true
+);
+const groupFunctions = ['addMobileGroupOptions', 'addRenameGroupOption']
+  .map((name) =>
+    groupSource.statements
+      .find((node) => ts.isFunctionDeclaration(node) && node.name?.text === name)!
+      .getText(groupSource)
+  )
+  .join('\n');
+const groupCode = ts.transpileModule(
+  groupFunctions + '\nexports.rename = addRenameGroupOption;',
+  { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }
+).outputText;
+let action: (event: any) => Promise<void>;
+let groupsOpened = 0;
+let renamed = 0;
+class GroupButton {
+  setButtonText(): this {
+    return this;
+  }
+  setTooltip(): this {
+    return this;
+  }
+  onClick(cb: typeof action): this {
+    action = cb;
+    return this;
+  }
+}
+const groupHelpers: any = {};
+const circle = {};
+new Function('exports', 'ButtonComponent', 'groupMenu', 'editGroupName', groupCode)(
+  groupHelpers,
+  GroupButton,
+  async (_evt: unknown, _modal: unknown, index: number, anchor: unknown) => {
+    assert.equal(index, 2);
+    assert.equal(anchor, circle);
+    groupsOpened++;
+  },
+  (_modal: unknown, _name: unknown, index: number) => {
+    assert.equal(index, 2);
+    renamed++;
+  }
+);
+let holders = 0;
+const groupContainer = {
+  createSpan: () => {
+    holders++;
+    return {};
+  },
+  querySelector: () => circle
+};
+groupHelpers.addMobileGroupOptions({ app: { isMobile: false } }, groupContainer, 2);
+assert.equal(holders, 0);
+groupHelpers.addMobileGroupOptions({ app: { isMobile: true } }, groupContainer, 2);
+let stopped = false;
+await action!({
+  stopPropagation: () => {
+    stopped = true;
+  }
+});
+assert.equal(stopped, true);
+assert.equal(groupsOpened, 1);
+let renameAction: () => void;
+const renameItem = {
+  setTitle: () => renameItem,
+  setIcon: () => renameItem,
+  onClick: (cb: () => void) => {
+    renameAction = cb;
+    return renameItem;
+  }
+};
+groupHelpers.rename(
+  { addItem: (cb: any) => cb(renameItem) },
+  { groups: { querySelectorAll: () => [{}, { querySelector: () => ({}) }] } },
+  2
+);
+renameAction!();
+assert.equal(renamed, 1);
+console.log(
+  'PASS explicit mobile group menu button and rename action; no long press required.'
 );

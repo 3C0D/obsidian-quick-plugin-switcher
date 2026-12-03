@@ -74,3 +74,9 @@ Correction complémentaire aux boutons tactiles : l'exclusion des inputs était 
 ## Légendes tactiles
 
 Les barres de groupes mobiles utilisent des lignes de texte dédiées, sans symbole de souris ni promesse d'appui long : double-tap du nom de groupe pour renommer ; dans la fenêtre installée, double-tap du cercle de groupe ou du nom de plugin pour modifier leur délai respectif ; dans la fenêtre communautaire, double-tap de la carte pour le README. ⋮ est présenté comme accès aux options du plugin, pas aux options du groupe. Les infobulles des noms/numéros de groupes et des switches n'annoncent plus H/Ctrl/Del sur mobile. Les actions temporaires restent accessibles via le menu existant. Cette étape ne réécrit pas tous les raccourcis affichés dans les menus contextuels partagés.
+
+## Accès explicite aux menus de groupes
+
+Ajout d'un bouton ⋮ par groupe sur mobile dans les deux fenêtres. Il ouvre le même menu que le clic contextuel, sans exiger un appui long. Rename group est maintenant une entrée des deux menus de groupes ; le délai commun reste proposé dans le menu installé. Les actions show/hide, activation/désactivation ou installation/désinstallation par groupe et vidage restent dans leurs menus existants. Le double-tap est un raccourci, pas le seul accès à rename/delay.
+
+Couverture des actions principales : menu plugin pour délai, appartenance aux groupes, informations et état temporaire ; menu groupe pour rename, délai installé, show/hide et opérations collectives ; menu communautaire pour README et notes. Les fonctions intrinsèquement desktop (explorateur de fichiers) ne sont pas rendues disponibles sur mobile. Ceci n'est pas une certification de tous les gestes dans toutes les fenêtres secondaires. Vérifier dans Obsidian les nouveaux boutons de groupes, leur place, la fermeture du menu avant l'édition et l'absence de déclenchement simultané du double-tap.

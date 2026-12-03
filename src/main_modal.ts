@@ -50,6 +50,7 @@ import {
 	byGroupDropdowns,
 	getEmojiForGroup,
 	createCircleItem,
+	addMobileGroupOptions,
 	rmvAllGroupsFromPlugin,
 	groupIsEmpty,
 	groupNbFromEmoticon,
@@ -265,6 +266,7 @@ export class QPSModal extends Modal {
 							)
 					);
 					span.insertBefore(groupNumberText, span.firstChild);
+					addMobileGroupOptions(this, cont, i);
 				}
 			);
 		}
@@ -290,7 +292,7 @@ export class QPSModal extends Modal {
 		} else {
 			const hints = contentEl.createDiv({ cls: 'qps-mobile-hints' });
 			hints.createDiv({ text: 'Double-tap group name: rename · Double-tap color circle: group delay' });
-			hints.createDiv({ text: 'Double-tap plugin name: delay · ⋮: plugin options' });
+			hints.createDiv({ text: 'Double-tap plugin name: delay · ⋮: options' });
 		}
 	}
 

@@ -643,3 +643,14 @@
   line-height: 1.5;
   white-space: normal;
 }
+
+.qps-group-options button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 32px;
+  min-height: 40px;
+  margin-inline: 4px;
+  padding: 0;
+  background: transparent;
+}

@@ -48,6 +48,7 @@ import {
 	setGroupTitle,
 	byGroupDropdowns,
 	createCircleItem,
+	addMobileGroupOptions,
 	getIndexFromSelectedGroup,
 	rmvAllGroupsFromPlugin,
 	tryAddGroupHotkey,
@@ -340,6 +341,7 @@ export class CPModal extends Modal {
 							)
 					);
 					span.insertBefore(groupNumberText, span.firstChild);
+					addMobileGroupOptions(this, cont, i);
 				}
 			);
 		}
@@ -364,7 +366,7 @@ export class CPModal extends Modal {
 		} else {
 			const hints = contentEl.createDiv({ cls: 'qps-mobile-hints' });
 			hints.createDiv({ text: 'Double-tap group name: rename' });
-			hints.createDiv({ text: 'Double-tap plugin card: README · ⋮: plugin options' });
+			hints.createDiv({ text: 'Double-tap plugin card: README · ⋮: options' });
 		}
 	}
 

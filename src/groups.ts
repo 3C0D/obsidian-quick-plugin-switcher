@@ -1,5 +1,5 @@
 import { isPluginPlatformMismatch } from './platform_policy.ts';
-import { DropdownComponent, Menu, Notice, Platform, setTooltip } from 'obsidian';
+import { ButtonComponent, DropdownComponent, Menu, Notice, Platform, setTooltip } from 'obsidian';
 import type { CPModal } from './community-plugins_modal.ts';
 import { formatManifestFetchFailure, getManifestResult } from './github_api.ts';
 import type { QPSModal } from './main_modal.ts';
@@ -139,6 +139,25 @@ const applyGroupDelay = async (
 	}
 };
 
+/** Explicit touch access to group actions; never require a long press. */
+export function addMobileGroupOptions(modal: QPSModal | CPModal, container: HTMLElement, groupNumber: number): void {
+	if (!modal.app.isMobile) return;
+	const holder = container.createSpan({ cls: 'qps-group-options' });
+	new ButtonComponent(holder).setButtonText('⋮').setTooltip('Group options').onClick(async (event) => {
+		event.stopPropagation();
+		const circle = container.querySelector<HTMLSpanElement>('.qps-circle-title-group');
+		await groupMenu(event, modal, groupNumber, circle ?? undefined);
+	});
+}
+
+function addRenameGroupOption(menu: Menu, modal: QPSModal | CPModal, groupNumber: number): void {
+	menu.addItem((item) => item.setTitle('Rename group').setIcon('pencil').onClick(() => {
+		const container = modal.groups.querySelectorAll('.qps-group-span-container')[groupNumber - 1];
+		const name = container?.querySelector<HTMLSpanElement>('.qps-groups-name');
+		if (name) editGroupName(modal, name, groupNumber);
+	}));
+}
+
 const groupMenuQPS = (
 	evt: MouseEvent,
 	modal: QPSModal,
@@ -150,8 +169,9 @@ const groupMenuQPS = (
 	const { installed } = settings;
 	const inGroup = getPluginsInGroup(modal, groupNumber);
 	const menu = new Menu();
+	addRenameGroupOption(menu, modal, groupNumber);
 	menu.addItem((item) =>
-		item.setTitle('Delay group (or dblclick icon)').onClick(() => {
+		item.setTitle('Set group delay').onClick(() => {
 			addDelayToGroup(modal, groupNumber, span, inGroup);
 		})
 	);
@@ -248,6 +268,7 @@ const groupMenuCPM = async (
 	groupNumber: number
 ): Promise<void> => {
 	const menu = new Menu();
+	addRenameGroupOption(menu, modal, groupNumber);
 	menu.addItem((item) => {
 		item.setTitle('Install & enable in group');
 		item.onClick(async () => {
