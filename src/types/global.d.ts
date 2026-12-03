@@ -81,7 +81,6 @@ declare global {
 		byAuthor: boolean;
 		invertFiltersComm: boolean;
 		commPluginsNotesFolder: string;
-		notesIdMigrationDone: boolean;
 		keepDropDownValues: boolean;
 	}
 

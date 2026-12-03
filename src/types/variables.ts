@@ -89,6 +89,5 @@ export const DEFAULT_SETTINGS: QPSSettings = {
 	byAuthor: false,
 	invertFiltersComm: false,
 	commPluginsNotesFolder: '',
-	notesIdMigrationDone: false,
 	keepDropDownValues: true
 };

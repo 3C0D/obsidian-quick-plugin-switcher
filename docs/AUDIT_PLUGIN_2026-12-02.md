@@ -321,16 +321,15 @@ Le fonctionnement des délais au démarrage n'est pas déclaré défectueux : le
 **Prochaine correction proposée : M3, chemin de repli du dossier des plugins fondé sur `vault.configDir`.** Attendre l'accord utilisateur avant de commencer.
 
 
-### Évolution validée — notes identifiées, conversion unique et silencieuse
+### Évolution validée — notes identifiées, vérification à chaque ouverture communautaire
 
 Cette description remplace les essais successifs de présentation et de sauvegarde pendant le développement.
 
-- Format final : `# Nom du plugin (id: identifiant-du-plugin)` ; recherche par ID et compatibilité historique par nom exact. Aucune compatibilité spécifique pour les essais tiret/accolades non distribués.
-- Conversion uniquement lors de la première ouverture communautaire avec catalogue disponible, après affichage. Le marqueur `notesIdMigrationDone` dans `data.json` empêche les conversions suivantes, y compris après rechargement et changement du dossier des notes.
-- Aucun backup créé, aucune notice de succès. Une ligne explicative effaçable en tête du document décrit le nouveau format uniquement lorsqu'une conversion a modifié des titres.
-- Corps, blocs de code et fins de ligne préservés. Titres inconnus, ambigus ou répétés et conflits d'ID laissés inchangés. `Vault.process` refuse de transformer un contenu modifié entre-temps.
-- Le marqueur est enregistré aussi si aucun fichier ou aucune section convertible n'existe. En cas d'échec d'écriture, il n'est pas validé et une nouvelle ouverture permet un nouvel essai. Les anciennes sections ajoutées après conversion restent lisibles mais ne sont plus converties automatiquement.
-- Les indicateurs de notes continuent à être lus à l'ouverture communautaire sans bloquer son rendu initial ; reconstruction uniquement s'ils changent, avec gardes de cycle de vie.
-- L'aide de l'éditeur nomme `Community plugins notes.md`, le dossier configurable dans les réglages, le modèle générique et la règle H2 ou suivants. Le refus des H1 reste nécessaire et conservé.
-- Les anciens backups créés pendant les essais ne sont pas effacés automatiquement. Les écritures ordinaires de l'éditeur restent hors protection concurrente A2.
-- Vérifications : build, lint, les 17 suites et `git diff --check` réussis. Tests simulés, essai Obsidian restant.
+- Format final : `# Nom du plugin (id: identifiant-du-plugin)` ; recherche par ID et compatibilité historique par nom exact. Pas de compatibilité spécifique pour les essais tiret/accolades.
+- Vérification à chaque ouverture communautaire, après affichage et lorsque le catalogue est disponible. Pas de marqueur dans `data.json` ; l'ancien marqueur expérimental est ignoré. Les recherches et filtres ne relancent pas le traitement.
+- Écriture uniquement si des titres doivent être convertis. Aucun backup et aucune notice de succès. Une ligne explicative effaçable est ajoutée si elle n'est pas déjà présente, sans accumulation.
+- Un fichier recréé ou de nouvelles sections anciennes sont donc convertis à l'ouverture suivante. Aucun enregistrement de réglages requis par la conversion.
+- Corps, blocs de code et fins de ligne préservés ; titres inconnus/ambigus/répétés ou en conflit laissés inchangés. `Vault.process` refuse de modifier un contenu changé entre-temps.
+- L'aide de l'éditeur nomme le fichier exact, le dossier configurable, le modèle générique et la règle H2 ou suivants. Refus des H1 conservé.
+- Les backups des essais précédents ne sont pas effacés automatiquement. A2 reste différé pour les écritures ordinaires.
+- Vérifications de cette révision : build, lint, `test:notes` réussis ; tests simulés, essais Obsidian restant à faire.

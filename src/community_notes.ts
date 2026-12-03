@@ -18,24 +18,21 @@ export async function updateNotes(plugin: QuickPluginSwitcher): Promise<boolean>
 	if (note) {
 		// The note file exists, we update the hasNote values according to the content
 		let content = await plugin.app.vault.read(note);
-		if (!plugin.settings.notesIdMigrationDone) {
-			try {
-				const converted = convertLegacyNoteHeadings(content, Object.values(commPlugins));
-				if (converted !== content) {
-					const original = content;
-					const newline = content.includes('\r\n') ? '\r\n' : '\n';
-					const explanation = '> QPS: This file was converted to the new heading format: `# Plugin name (id: plugin-id)`. You can delete this line.';
-					content = await plugin.app.vault.process(note, (current) => {
-						if (current !== original) throw new Error('Notes changed during conversion; conversion postponed.');
-						return explanation + newline + newline + converted;
-					});
-				}
-				await markNotesMigrationDone(plugin);
-			} catch (error: unknown) {
-				console.warn('Quick Plugin Switcher could not convert note headings:', error);
-				new Notice('Could not convert note headings. Existing notes remain readable.', 5000);
-				content = await plugin.app.vault.read(note);
+		try {
+			const converted = convertLegacyNoteHeadings(content, Object.values(commPlugins));
+			if (converted !== content) {
+				const original = content;
+				const newline = content.includes('\r\n') ? '\r\n' : '\n';
+				const explanation = '> QPS: This file was converted to the new heading format: `# Plugin name (id: plugin-id)`. You can delete this line.';
+				content = await plugin.app.vault.process(note, (current) => {
+					if (current !== original) throw new Error('Notes changed during conversion; conversion postponed.');
+					return converted.includes(explanation) ? converted : explanation + newline + newline + converted;
+				});
 			}
+		} catch (error: unknown) {
+			console.warn('Quick Plugin Switcher could not convert note headings:', error);
+			new Notice('Could not convert note headings. Existing notes remain readable.', 5000);
+			content = await plugin.app.vault.read(note);
 		}
 		const headings = noteHeadings(content);
 		const ids = new Set(headings.flatMap((heading) => heading.id ? [heading.id] : []));
@@ -47,7 +44,6 @@ export async function updateNotes(plugin: QuickPluginSwitcher): Promise<boolean>
 			item.hasNote = hasNote;
 		}
 	} else {
-		if (!plugin.settings.notesIdMigrationDone) await markNotesMigrationDone(plugin);
 		// The note file does not exist, we set all hasNote values to false
 		for (const item of Object.values(commPlugins)) {
 			if (item.hasNote !== false) changed = true;
@@ -55,16 +51,6 @@ export async function updateNotes(plugin: QuickPluginSwitcher): Promise<boolean>
 		}
 	}
 	return changed;
-}
-
-async function markNotesMigrationDone(plugin: QuickPluginSwitcher): Promise<void> {
-	plugin.settings.notesIdMigrationDone = true;
-	try {
-		await plugin.saveSettings();
-	} catch (error: unknown) {
-		plugin.settings.notesIdMigrationDone = false;
-		throw error;
-	}
 }
 
 /**

@@ -425,21 +425,20 @@ const selectedById = notes.findNoteSection(priority, 'New name', 'alpha');
 assert.equal(priority.slice(selectedById.bodyStart, selectedById.end), 'identified\n');
 assert.equal(notes.findNoteSection('# Alpha (id: other)\n', 'Alpha', 'alpha'), undefined);
 
-// One-time silent migration: no backup; persisted flag suppresses later conversions.
-for (const mode of ['success', 'process-failure', 'save-failure', 'concurrent-edit', 'no-file', 'no-change']) {
+// Recheck on each community opening, but write only when conversion is needed.
+for (const mode of ['success', 'process-failure', 'concurrent-edit', 'no-file', 'no-change']) {
   let text = mode === 'no-change' ? '# Unknown\nBody\n' : '# Alpha\n\nOriginal body\n';
   const original = text;
   const operations: string[] = [];
+  let exists = mode !== 'no-file';
   const entry = { id: 'alpha', name: 'Alpha', hasNote: false };
   const host = {
-    settings: { commPluginsNotesFolder: 'Notes', commPlugins: { alpha: entry }, notesIdMigrationDone: false },
+    // A leftover marker from a local trial must no longer suppress conversion.
+    settings: { commPluginsNotesFolder: 'Notes', commPlugins: { alpha: entry } as Record<string, { id: string; name: string; hasNote: boolean }>, notesIdMigrationDone: true },
     ensureCatalog: async () => {},
-    saveSettings: async () => {
-      operations.push('save');
-      if (mode === 'save-failure') throw new Error('save failed');
-    },
+    saveSettings: async () => { throw new Error('No migration settings should be saved'); },
     app: { vault: {
-      getFileByPath: () => mode === 'no-file' ? null : file,
+      getFileByPath: () => exists ? file : null,
       read: async () => text,
       create: async () => { throw new Error('No backup should be created'); },
       process: async (_file: unknown, transform: (body: string) => string) => {
@@ -455,29 +454,35 @@ for (const mode of ['success', 'process-failure', 'save-failure', 'concurrent-ed
   const oldWarn = console.warn;
   console.warn = () => {};
   try { await notes.updateNotes(host); } finally { console.warn = oldWarn; }
-  const done = ['success', 'no-file', 'no-change'].includes(mode);
-  assert.equal(host.settings.notesIdMigrationDone, done);
-  assert.equal(notices.length, beforeNotices + (done ? 0 : 1));
-  if (mode === 'success' || mode === 'save-failure') {
+  const failed = ['process-failure', 'concurrent-edit'].includes(mode);
+  assert.equal(notices.length, beforeNotices + (failed ? 1 : 0));
+  if (mode === 'success') {
     assert.ok(text.startsWith('> QPS:'));
-    assert.ok(text.includes('You can delete this line.'));
     assert.ok(text.endsWith('# Alpha (id: alpha)\n\nOriginal body\n'));
-    assert.deepEqual(operations, ['process', 'save']);
+    assert.deepEqual(operations, ['process']);
+    await notes.updateNotes(host);
+    assert.deepEqual(operations, ['process']); // No unnecessary write.
+    text += '# Beta\nLater legacy note\n';
+    host.settings.commPlugins['beta'] = { id: 'beta', name: 'Beta', hasNote: false };
+    await notes.updateNotes(host);
+    assert.equal((text.match(/> QPS:/g) ?? []).length, 1);
+    assert.ok(text.endsWith('# Beta (id: beta)\nLater legacy note\n'));
+    assert.deepEqual(operations, ['process', 'process']);
   } else if (mode === 'no-file' || mode === 'no-change') {
     assert.equal(text, original);
-    assert.deepEqual(operations, ['save']);
+    assert.deepEqual(operations, []);
   } else {
     assert.equal(text, original + (mode === 'concurrent-edit' ? 'External edit\n' : ''));
     assert.deepEqual(operations, ['process']);
   }
-  if (done) {
-    const before = [...operations];
-    // Simulate reloading data.json and adding an old-format section later.
-    const reopened = { ...host, settings: JSON.parse(JSON.stringify(host.settings)) };
-    text += '# Beta\nNew legacy note\n';
-    await notes.updateNotes(reopened);
-    assert.deepEqual(operations, before);
-    assert.ok(text.endsWith('# Beta\nNew legacy note\n'));
+  if (!failed) {
+    // Recreating the file must permit conversion again, without any data.json reset.
+    exists = true;
+    text = '# Alpha\nRecreated body\n';
+    const before = operations.length;
+    await notes.updateNotes(host);
+    assert.equal(operations.length, before + 1);
+    assert.ok(text.endsWith('# Alpha (id: alpha)\nRecreated body\n'));
   }
 }
 
@@ -505,7 +510,7 @@ for (const mode of ['success', 'process-failure', 'save-failure', 'concurrent-ed
   assert.equal(text, '');
   assert.equal(entry.hasNote, false);
 }
-console.log('PASS ID headings: legacy compatibility, one-time silent migration, persisted flag/error/conflict handling, rename/save/delete.');
+console.log('PASS ID headings: legacy compatibility, repeatable silent migration, recreated files/error/conflict handling, rename/save/delete.');
 
 
 for (const newline of ['\n', '\r\n']) {
