@@ -75,7 +75,10 @@ export class DescriptionModal extends Modal {
 	}
 
 	onOpen(): void {
-		if (this.plugin.isUnloading()) { this.close(); return; }
+		if (this.plugin.isUnloading()) {
+			this.close();
+			return;
+		}
 		this.plugin.trackModal(this);
 		const { contentEl, pluginItem } = this;
 		contentEl.empty();
@@ -114,14 +117,17 @@ export class PluginCommandAddedModal extends Modal {
 	constructor(
 		app: App,
 		public commandName: string,
-		public plugin?: QuickPluginSwitcher
+		public plugin: QuickPluginSwitcher
 	) {
 		super(app);
 	}
 
 	onOpen(): void {
-		if (this.plugin?.isUnloading()) { this.close(); return; }
-		this.plugin?.trackModal(this);
+		if (this.plugin.isUnloading()) {
+			this.close();
+			return;
+		}
+		this.plugin.trackModal(this);
 		this.setTitle('Plugin switch command added');
 		const { contentEl } = this;
 		contentEl.empty();
@@ -142,7 +148,7 @@ export class PluginCommandAddedModal extends Modal {
 	}
 
 	onClose(): void {
-		this.plugin?.untrackModal(this);
+		this.plugin.untrackModal(this);
 		this.contentEl.empty();
 	}
 }
@@ -159,7 +165,10 @@ export class PluginCommandsModal extends Modal {
 	}
 
 	onOpen(): void {
-		if (this.plugin.isUnloading()) { this.close(); return; }
+		if (this.plugin.isUnloading()) {
+			this.close();
+			return;
+		}
 		this.plugin.trackModal(this);
 		this.setTitle('Plugin switch commands');
 		this.renderCommands();
@@ -347,7 +356,10 @@ export class AddGitHubPluginModal extends Modal {
 	}
 
 	onOpen(): void {
-		if (this.plugin.isUnloading()) { this.close(); return; }
+		if (this.plugin.isUnloading()) {
+			this.close();
+			return;
+		}
 		this.plugin.trackModal(this);
 		this.setTitle('Install unofficial plugin from GitHub');
 		const { contentEl } = this;
@@ -758,7 +770,10 @@ export class ConfigureGitHubRepoModal extends Modal {
 	}
 
 	onOpen(): void {
-		if (this.plugin.isUnloading()) { this.close(); return; }
+		if (this.plugin.isUnloading()) {
+			this.close();
+			return;
+		}
 		this.plugin.trackModal(this);
 		this.setTitle('Configure GitHub repository');
 		const { contentEl } = this;
@@ -890,7 +905,7 @@ type ConfirmCallback = (confirmed: boolean) => void;
 
 export interface ConfirmModalOptions {
 	destructive?: boolean;
-	plugin?: QuickPluginSwitcher;
+	plugin: QuickPluginSwitcher;
 }
 
 /** Generic confirmation modal with a checkmark/cross button pair. */
@@ -902,9 +917,9 @@ class ConfirmModal extends Modal {
 		app: App,
 		public message: string,
 		public callback: ConfirmCallback,
-		public width?: number,
-		public height?: number,
-		public options: ConfirmModalOptions = {}
+		public width: number | undefined,
+		public height: number | undefined,
+		public options: ConfirmModalOptions
 	) {
 		super(app);
 	}
@@ -916,8 +931,11 @@ class ConfirmModal extends Modal {
 	}
 
 	onOpen(): void {
-		if (this.options.plugin?.isUnloading()) { this.close(); return; }
-		this.options.plugin?.trackModal(this);
+		if (this.options.plugin.isUnloading()) {
+			this.close();
+			return;
+		}
+		this.options.plugin.trackModal(this);
 		const { contentEl } = this;
 		contentEl.empty();
 		if (this.width) {
@@ -976,7 +994,7 @@ class ConfirmModal extends Modal {
 	}
 
 	onClose(): void {
-		this.options.plugin?.untrackModal(this);
+		this.options.plugin.untrackModal(this);
 		if (this.focusTimer !== undefined) {
 			clearTimeout(this.focusTimer);
 			this.focusTimer = undefined;
@@ -991,9 +1009,9 @@ class ConfirmModal extends Modal {
 async function openConfirmModal(
 	app: App,
 	message: string,
-	width?: number,
-	height?: number,
-	options?: ConfirmModalOptions
+	width: number | undefined,
+	height: number | undefined,
+	options: ConfirmModalOptions
 ): Promise<boolean> {
 	return await new Promise((resolve) => {
 		new ConfirmModal(
@@ -1013,9 +1031,9 @@ async function openConfirmModal(
 export async function confirm(
 	app: App,
 	message: string,
-	width?: number,
-	height?: number,
-	options?: ConfirmModalOptions
+	width: number | undefined,
+	height: number | undefined,
+	options: ConfirmModalOptions
 ): Promise<boolean> {
 	return await openConfirmModal(
 		app,
@@ -1041,7 +1059,7 @@ export async function confirmDevelopmentPluginUninstall(
 	options: {
 		hasOtherPluginsInGroup?: boolean;
 		settings: ZipModeSettings;
-		plugin?: QuickPluginSwitcher;
+		plugin: QuickPluginSwitcher;
 	}
 ): Promise<boolean> {
 	const devPlugins = plugins.filter((plugin) =>
@@ -1139,7 +1157,10 @@ export class ReadMeModal extends Modal {
 	}
 
 	async onOpen(): Promise<void> {
-		if (this.modal.plugin.isUnloading()) { this.close(); return; }
+		if (this.modal.plugin.isUnloading()) {
+			this.close();
+			return;
+		}
 		this.modal.plugin.trackModal(this);
 		if (this.modal.plugin.isUnloading()) return;
 		const { contentEl, pluginItem } = this;
@@ -1346,7 +1367,10 @@ export class SeeNoteModal extends Modal {
 	}
 
 	onOpen(): void {
-		if (this.modal.plugin.isUnloading()) { this.close(); return; }
+		if (this.modal.plugin.isUnloading()) {
+			this.close();
+			return;
+		}
 		this.modal.plugin.trackModal(this);
 		const { contentEl } = this;
 		this.modalEl.addClass('qps-note-modal');

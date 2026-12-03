@@ -235,3 +235,9 @@ Les lots produisent désormais une notice récapitulative plutôt que des notice
 ### Simplification du nettoyage A14
 
 Le second registre global, `WeakMap` et `ManagedModal` ont été supprimés. Un seul registre appartient à l'instance QPS. Les fenêtres secondaires utilisent directement `Modal`, `onOpen` et `onClose` ; les confirmations reçoivent explicitement le plugin via leurs options. Les gardes asynchrones appellent directement `plugin.isUnloading()`. `test:modal-lifecycle` exécute les vraies méthodes du registre et vérifie les branchements des fenêtres ; les tests notes, dépôts et développement couvrent leurs callbacks existants. La fermeture standard Obsidian n'est plus surchargée.
+
+### Renforcement de la validation A14 après revue
+
+Le propriétaire QPS est désormais obligatoire dans les confirmations et la fenêtre d'information sur les commandes : TypeScript refuse son omission. Le test de cycle de vie exécute le véritable callback enregistré par `onload` et la véritable classe `ConfirmModal` avec composants simulés : une fermeture qui lève n'empêche pas les suivantes, le registre est vidé, les temporisations annulées et le cache réinitialisé ; la confirmation fermée au déchargement répond `false` exactement une fois et libère son timer de focus. L'ouverture tentée pendant le déchargement est refusée avant construction de l'interface.
+
+L'utilisateur indique avoir effectué des essais dans Obsidian au cours de cette session. Le détail des scénarios A14 effectivement parcourus n'étant pas précisé, cela ne vaut pas validation exhaustive du déchargement ou de toutes les plateformes. Le brouillon non sauvegardé d'une note reste abandonné lors du déchargement, conformément à l'absence de sauvegarde automatique ; aucun changement sur ce point.

@@ -277,3 +277,7 @@ Le risque déjà documenté reste à vérifier : un changement temporaire de A s
 ## Complément ergonomique — sélection du vault source
 
 L'import propose désormais un sélecteur des vaults connus, filtrable par chemin, avec noms et chemins complets pour distinguer les homonymes. Le registre global d'Obsidian est lu uniquement sur desktop et validé défensivement ; entrées périmées, doublons et vault courant exclus. « Choose another folder… » reste disponible ; registre absent ou illisible : accès direct au dialogue manuel précédent. Le choix du dossier de configuration source reste explicite. Les dépendances Node/Electron sont chargées uniquement à la demande. Build, lint, tests d'import étendus et chargement mobile simulé réussis ; aucun essai graphique natif supplémentaire.
+
+### Finition A14 après revue externe
+
+Propriétaire rendu obligatoire (confirmations et information de commande), formatage local clarifié et tests renforcés sur le callback de nettoyage réel et ConfirmModal. Vérification explicite de la poursuite après erreur de fermeture et de l'annulation d'une confirmation au déchargement. Les contrôles dans `onOpen` sont conservés : ils arrêtent la construction de l'interface quand QPS est déchargé. L'utilisateur rapporte des essais dans Obsidian ; couverture exacte des scénarios de déchargement non détaillée, donc aucune validation générale des appareils n'est déduite.

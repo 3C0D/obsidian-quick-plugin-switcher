@@ -108,7 +108,10 @@ export default class QuickPluginSwitcher extends Plugin implements CommunityCata
 	}
 
 	trackModal(modal: Modal): void {
-		if (this.unloading) { modal.close(); return; }
+		if (this.unloading) {
+			modal.close();
+			return;
+		}
 		this.activeModals.add(modal);
 	}
 
@@ -121,7 +124,11 @@ export default class QuickPluginSwitcher extends Plugin implements CommunityCata
 		this.register(() => {
 			this.unloading = true;
 			for (const modal of [...this.activeModals]) {
-				try { modal.close(); } catch (error) { console.warn('Could not close QPS window:', error); }
+				try {
+					modal.close();
+				} catch (error) {
+					console.warn('Could not close QPS window:', error);
+				}
 			}
 			this.activeModals.clear();
 			for (const timeoutId of this.scheduledTimeouts) {
