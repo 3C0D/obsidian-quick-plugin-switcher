@@ -1,4 +1,4 @@
-import { normalizeSettingsData } from './settings_normalization.ts';
+import { normalizeSettingsData, sameSettingValue } from './settings_normalization.ts';
 import { normalizeRepositoryHistory } from './repository_history.ts';
 import { isPluginPlatformMismatch, isPluginPlatformDependent } from './platform_policy.ts';
 import { Platform, Plugin, type Modal, normalizePath } from 'obsidian';
@@ -119,6 +119,7 @@ export default class QuickPluginSwitcher extends Plugin implements CommunityCata
 		this.activeModals.delete(modal);
 	}
 
+	private startupSettingsChanged = false;
 	private startupTimings?: { step: string; milliseconds: number }[];
 
 	/** Session-only diagnostics: no settings, disk writes or production logging. */
@@ -178,10 +179,11 @@ export default class QuickPluginSwitcher extends Plugin implements CommunityCata
 
 	/** Initializes the plugin on startup */
 	private async initializePlugin(): Promise<void> {
+		if (this.settings.savedVersion !== this.manifest.version) this.startupSettingsChanged = true;
 		this.settings.savedVersion = this.manifest.version;
 		await this.measureStartupStep('Remove uninstalled plugin entries', () => this.updateInstalledPlugins());
 		await this.measureStartupStep('Install plugin manager wrappers', () => this.setupPluginWrappers());
-		await this.measureStartupStep('Synchronize enabled states (includes save below)', () => this.syncEnabled());
+		await this.measureStartupStep('Synchronize enabled states (save only when changed)', () => this.syncEnabled(true));
 		await this.measureStartupStep('Prepare delayed plugins (not delay countdown)', () => this.handleDelayedPlugins());
 		this.scheduleCatalogWarmup();
 	}
@@ -200,6 +202,7 @@ export default class QuickPluginSwitcher extends Plugin implements CommunityCata
 				delete this.settings.unofficialPluginRepos[pluginId];
 				delete this.settings.unofficialPluginZipMode[pluginId];
 				delete installed[pluginId];
+				this.startupSettingsChanged = true;
 			}
 		}
 	}
@@ -215,7 +218,7 @@ export default class QuickPluginSwitcher extends Plugin implements CommunityCata
 	}
 
 	/** Ensures our enabled state matches Obsidian's for non-delayed, non-platform-dependent plugins. */
-	async syncEnabled(): Promise<void> {
+	async syncEnabled(onlyIfChanged = false): Promise<void> {
 		const installed = this.settings.installed;
 		// plugin has been toggled from obsidian UI ? or if is delayed unabled
 		for (const id of Object.keys(installed)) {
@@ -230,9 +233,13 @@ export default class QuickPluginSwitcher extends Plugin implements CommunityCata
 				) //because if delayed isEnabled false
 			) {
 				installed[id].enabled = !installed[id].enabled;
+				this.startupSettingsChanged = true;
 			}
 		}
-		await this.measureStartupStep('Save settings inside state synchronization', () => this.saveSettings());
+		if (!onlyIfChanged || this.startupSettingsChanged) {
+			await this.measureStartupStep('Save settings inside state synchronization', () => this.saveSettings());
+			this.startupSettingsChanged = false;
+		}
 	}
 
 	/** Returns true if the plugin is configured for a platform other than the current one. */
@@ -627,6 +634,11 @@ export default class QuickPluginSwitcher extends Plugin implements CommunityCata
 		};
 		this.settings.unofficialPluginRepos ??= {};
 		this.settings.repositoryHistory = normalizeRepositoryHistory(this.settings.repositoryHistory);
+		// Only small user-setting branches are compared; never serialize/traverse the catalog.
+		this.startupSettingsChanged = normalized.repaired ||
+			Object.keys(DEFAULT_SETTINGS).some((key) => key !== 'plugins' && !Object.hasOwn(saved, key)) ||
+			saved.catalogFormatVersion !== DEFAULT_SETTINGS.catalogFormatVersion ||
+			!sameSettingValue(saved.repositoryHistory, this.settings.repositoryHistory);
 		this.settings.unofficialPluginZipMode ??= {};
 
 		// Community catalog data lives outside data.json: keep the user part in memory and

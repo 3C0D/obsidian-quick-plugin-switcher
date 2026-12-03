@@ -32,7 +32,7 @@ Une case ne doit être cochée qu'après correction et compte rendu des validati
 - [x] M4 — même analyseur pour détection et édition des notes.
 - [x] M3 — chemin de repli fondé sur `vault.configDir`.
 - [x] I3 — cycle de vie des interactions tactiles et minuteurs.
-- [ ] M2 — mesure du démarrage, puis éventuelle suppression des sauvegardes inutiles.
+- [x] M2 — instrumentation et sauvegarde conditionnelle au démarrage ; comparaison réelle après correction restante.
 - [ ] M5 — retour explicite des erreurs de sauvegarde des réglages.
 - [ ] M6 — import externe : isoler les manifests invalides.
 - [ ] H1 — vérifier les dépendances prétendument inutilisées et leur configuration.
@@ -128,7 +128,7 @@ La taille seule n'est pas un défaut. En revanche, `modal_utils.ts` mélange tri
 
 **Risque : moyen. Effort : moyen par extraction, élevé globalement.**
 
-### M2 — Sauvegarde systématique au démarrage
+### M2 — Sauvegarde systématique au démarrage — corrigé, mesure après correction restante
 
 **Source :** `src/main.ts`, `initializePlugin()` / `syncEnabled()`.
 
@@ -374,3 +374,17 @@ Texte affiché : “Stored in ‘Community plugins notes.md’. Do not use H1 he
 - Aucune sauvegarde supprimée, aucune validation retirée, aucune étape métier déplacée. La sauvegarde existante continue à enregistrer version, nettoyages et réparations.
 - Les 17 suites, build et lint réussissent. Aucun chiffre Obsidian réel disponible dans cet environnement ; pas de gain revendiqué. M2 reste ouvert en attendant les mesures et une décision de correction.
 - Le protocole de réactivation est détaillé dans `TESTS.md` ; il ne prouve pas le coût d'un démarrage à froid, ni celui des travaux du catalogue en arrière-plan. Les lignes imbriquées ne doivent pas être additionnées.
+
+
+### M2 — sauvegarde de démarrage conditionnelle
+
+Mesures utilisateur avant correction (réactivation, pas démarrage Windows à froid) : sauvegarde 54,6 / 32,4 / 35,4 ms, synchronisation totale 54,8 / 32,8 / 35,8 ms ; préparation des délais 40 / 30,3 / 1,2 ms. Ces chiffres ne prouvent ni le coût à froid ni que chaque sauvegarde était inutile.
+
+- Le démarrage appelle désormais `syncEnabled(true)` et ne sauvegarde que si une modification doit être conservée : version, suppression d'un plugin et de ses références, état activé corrigé, réparation structurelle, valeurs par défaut manquantes, historique normalisé ou ancien format de catalogue.
+- Les autres appels à `syncEnabled()` conservent leur comportement de sauvegarde. Aucune modification du cycle de vie des plugins ni déplacement des délais.
+- Un drapeau en mémoire suit ces changements ; pas de nouveau champ dans `data.json`. Il est remis à zéro seulement après une sauvegarde réussie. La comparaison structurelle existante est réutilisée uniquement sur le petit historique de dépôts ; aucun parcours comparatif du catalogue et aucune double sérialisation globale.
+- Validation et backup avant réparation conservés. Les migrations restent disponibles. L'absence volontaire de `plugins` dans le format récent de `data.json` ne déclenche pas une sauvegarde inutile.
+- Tests ajoutés : démarrage inchangé, version, suppression, état corrigé, réparation et échec de sauvegarde ; chargement avec défaut manquant, historique modifié et version de catalogue ancienne. Build, lint, les 17 suites et `git diff --check` réussis.
+- Essai manuel restant : installer puis réactiver une première fois pour enregistrer les éventuelles modifications ; réactiver encore sans changement. La ligne de sauvegarde doit disparaître du diagnostic lorsque rien ne nécessite d'écriture. Ne pas promettre un gain à froid à partir de ce test.
+
+**Prochain point proposé : M5, retour explicite des erreurs de sauvegarde des réglages.**

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import ts from 'typescript';
+import { TargetPlatform } from '../src/types/variables.ts';
 
 // Exercise the actual startup methods without starting Obsidian or loading plugins.
 const source = ts.createSourceFile(
@@ -10,7 +11,7 @@ const source = ts.createSourceFile(
   true
 );
 const cls = source.statements.find(ts.isClassDeclaration)!;
-const methods = ['handleDelayedPlugins', 'initializePlugin', 'measureStartupStep']
+const methods = ['handleDelayedPlugins', 'initializePlugin', 'measureStartupStep', 'syncEnabled', 'updateInstalledPlugins']
   .map((name) =>
     cls.members.find((member) => member.name?.getText(source) === name)!.getText(source)
   )
@@ -23,7 +24,7 @@ const output = ts.transpileModule(
 ).outputText;
 const exports: any = {};
 let failCommand = false;
-new Function('exports', 'addCommandToPlugin', 'Notice', 'console', output)(
+new Function('exports', 'addCommandToPlugin', 'Notice', 'console', 'getTemporarySwitchState', 'isEnabled', 'TargetPlatform', 'clearTemporarySwitchState', 'removeCommandFromPlugin', output)(
   exports,
   async (_subject: unknown, item: any) => {
     if (failCommand && item.id === 'a') throw new Error('command failure');
@@ -33,7 +34,12 @@ new Function('exports', 'addCommandToPlugin', 'Notice', 'console', output)(
       notices.push(message);
     }
   },
-  { error: (...args: unknown[]) => errors.push(args) }
+  { error: (...args: unknown[]) => errors.push(args) },
+  () => undefined,
+  (owner: any, id: string) => !!owner.app.plugins.getPlugin(id),
+  TargetPlatform,
+  () => {},
+  async () => {}
 );
 function harness(mode = 'delayed'): any {
   notices.length = 0;
@@ -167,3 +173,40 @@ console.log(`${passed} startup regression scenarios passed.`);
   assert.deepEqual(order, ['disabled', 'enabled']);
 }
 console.log('PASS opt-in startup timing preserves values, errors and execution with no disabled collection.');
+
+
+for (const mode of ['unchanged', 'version', 'removed', 'enabled', 'repair', 'save-failure']) {
+  const subject = new exports.Subject();
+  subject.settings = {
+    savedVersion: mode === 'version' ? 'old' : 'current',
+    installed: { p: { id: 'p', enabled: false, delayed: false } },
+    unofficialPluginRepos: { p: 'owner/repo' }, unofficialPluginZipMode: { p: true }
+  };
+  subject.manifest = { version: 'current' };
+  subject.app = { plugins: { manifests: mode === 'removed' ? {} : { p: {} }, getPlugin: () => mode === 'enabled' ? {} : null } };
+  subject.startupSettingsChanged = mode === 'repair' || mode === 'save-failure';
+  subject.setupPluginWrappers = subject.handleDelayedPlugins = async () => {};
+  subject.scheduleCatalogWarmup = () => {};
+  let saves = 0;
+  subject.saveSettings = async () => { saves++; if (mode === 'save-failure') throw new Error('expected save failure'); };
+  if (mode === 'save-failure') {
+    await assert.rejects(subject.initializePlugin(), /expected save failure/);
+    assert.equal(subject.startupSettingsChanged, true);
+  } else {
+    await subject.initializePlugin();
+    assert.equal(saves, mode === 'unchanged' ? 0 : 1);
+    assert.equal(subject.settings.savedVersion, 'current');
+    if (mode === 'removed') {
+      assert.deepEqual(subject.settings.installed, {});
+      assert.deepEqual(subject.settings.unofficialPluginRepos, {});
+      assert.deepEqual(subject.settings.unofficialPluginZipMode, {});
+    }
+    if (mode === 'enabled') assert.equal(subject.settings.installed.p.enabled, true);
+    const before = saves;
+    await subject.syncEnabled(true);
+    assert.equal(saves, before);
+    await subject.syncEnabled();
+    assert.equal(saves, before + 1, 'normal callers retain their existing persistence behavior');
+  }
+}
+console.log('PASS conditional startup save: unchanged/version/removal/state/repair/failure and normal callers.');

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import ts from 'typescript';
-import { normalizeSettingsData } from '../src/settings_normalization.ts';
+import { normalizeSettingsData, sameSettingValue } from '../src/settings_normalization.ts';
 import { normalizeRepositoryHistory } from '../src/repository_history.ts';
 import {
   DEFAULT_SETTINGS,
@@ -88,6 +88,7 @@ const code = ts.transpileModule(`class Loader { ${methods} }`, {
 }).outputText;
 const Loader = new Function(
   'normalizeSettingsData',
+  'sameSettingValue',
   'normalizeRepositoryHistory',
   'DEFAULT_SETTINGS',
   'Filters',
@@ -97,6 +98,7 @@ const Loader = new Function(
   code + ';return Loader;'
 )(
   normalizeSettingsData,
+  sameSettingValue,
   normalizeRepositoryHistory,
   DEFAULT_SETTINGS,
   Filters,
@@ -187,3 +189,22 @@ for (const scenario of ['new', 'existing', 'file', 'failure', 'root', 'invalid']
   if (scenario === 'root') { assert.deepEqual(events, ['save']); assert.equal(tab.plugin.settings.commPluginsNotesFolder, ''); }
 }
 console.log('PASS notes-folder creation, nested path, existing folder, file collision, failure, root and invalid path.');
+
+
+for (const mode of ['unchanged', 'missing-default', 'history', 'repair', 'catalog-version']) {
+  const raw: any = structuredClone(DEFAULT_SETTINGS);
+  delete raw.plugins; // Intentionally absent from modern data.json, not a missing user setting.
+  raw.repositoryHistory = [];
+  if (mode === 'missing-default') delete raw.showHotKeys;
+  if (mode === 'history') raw.repositoryHistory = [{ repository: 'invalid', name: 'X', id: 'x' }];
+  if (mode === 'repair') raw.numberOfGroups = -1;
+  if (mode === 'catalog-version') raw.catalogFormatVersion = 0;
+  const loader = new Loader();
+  loader.manifest = { dir: '.obsidian/plugins/qps' };
+  loader.loadData = async () => raw;
+  loader.catalog = { applyLoadedSettings() {} };
+  loader.app = { vault: { adapter: { read: async () => JSON.stringify(raw), write: async () => {} } } };
+  await loader.loadSettings();
+  assert.equal(loader.startupSettingsChanged, mode !== 'unchanged', mode);
+}
+console.log('PASS load flags preserve repairs/defaults/history/catalog updates without catalog serialization.');
