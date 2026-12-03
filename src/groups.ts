@@ -151,7 +151,7 @@ export function addMobileGroupOptions(modal: QPSModal | CPModal, container: HTML
 }
 
 function addRenameGroupOption(menu: Menu, modal: QPSModal | CPModal, groupNumber: number): void {
-	menu.addItem((item) => item.setTitle('Rename group').setIcon('pencil').onClick(() => {
+	menu.addItem((item) => item.setTitle(modal.app.isMobile ? 'Rename group (dbl-tap name)' : 'Rename group (dbl-click name)').setIcon('pencil').onClick(() => {
 		const container = modal.groups.querySelectorAll('.qps-group-span-container')[groupNumber - 1];
 		const name = container?.querySelector<HTMLSpanElement>('.qps-groups-name');
 		if (name) editGroupName(modal, name, groupNumber);
@@ -171,7 +171,7 @@ const groupMenuQPS = (
 	const menu = new Menu();
 	addRenameGroupOption(menu, modal, groupNumber);
 	menu.addItem((item) =>
-		item.setTitle('Set group delay').onClick(() => {
+		item.setTitle(modal.app.isMobile ? 'Set group delay (dbl-tap color circle)' : 'Set group delay (dbl-click color circle)').onClick(() => {
 			addDelayToGroup(modal, groupNumber, span, inGroup);
 		})
 	);

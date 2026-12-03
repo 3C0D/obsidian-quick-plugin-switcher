@@ -223,11 +223,11 @@ for (const path of ['src/main_modal.ts', 'src/community-plugins_modal.ts']) {
     })
   });
   const legend = labels.join(' ');
-  assert.ok(legend.includes('Dbl-tap grp name: rename'));
+  assert.ok(!legend.includes('grp name: rename'));
   assert.ok(!legend.includes('⋮: options'));
   assert.ok(!/🖱|Long-press|Ctrl|Del:|H:/.test(legend));
   if (path.includes('main_modal'))
-    assert.ok(legend.includes('Dbl-tap color circle: grp delay'));
+    assert.ok(legend.includes('Dbl-tap plugin name: delay'));
   else assert.ok(legend.includes('README'));
 }
 console.log(
@@ -311,7 +311,8 @@ const renameItem = {
 };
 groupHelpers.rename(
   { addItem: (cb: any) => cb(renameItem) },
-  { groups: { querySelectorAll: () => [{}, { querySelector: () => ({}) }] } },
+  { app: { isMobile: true },
+    groups: { querySelectorAll: () => [{}, { querySelector: () => ({}) }] } },
   2
 );
 renameAction!();
