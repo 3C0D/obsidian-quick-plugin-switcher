@@ -1,3 +1,4 @@
+import { registerSecondaryModals } from './modal_lifecycle.ts';
 import { normalizeSettingsData } from './settings_normalization.ts';
 import { normalizeRepositoryHistory } from './repository_history.ts';
 import { isPluginPlatformMismatch, isPluginPlatformDependent } from './platform_policy.ts';
@@ -130,6 +131,7 @@ export default class QuickPluginSwitcher extends Plugin implements CommunityCata
 			this.delayedPluginTimeouts.clear();
 			this.catalogManager?.reset();
 		});
+		registerSecondaryModals(this);
 		await this.loadSettings();
 		// A legacy inline catalog is moved to the cache file in the background. data.json
 		// keeps its full content until that write has been verified.

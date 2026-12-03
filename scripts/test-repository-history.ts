@@ -130,7 +130,7 @@ const normalizeGitHubRepository = (value: string): string | null => {
 };
 new Function(
   'exports',
-  'Modal',
+  'ManagedModal',
   'Setting',
   'RepositorySuggest',
   'normalizeRepositoryHistory',

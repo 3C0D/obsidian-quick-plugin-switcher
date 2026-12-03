@@ -36,7 +36,8 @@
     "test:group-menus": "tsx scripts/test-group-menus.ts",
     "test:action-errors": "tsx scripts/test-plugin-action-errors.ts",
     "test:vault-import": "tsx scripts/test-vault-import.ts",
-    "test:settings": "tsx scripts/test-settings.ts"
+    "test:settings": "tsx scripts/test-settings.ts",
+    "test:modal-lifecycle": "tsx scripts/test-modal-lifecycle.ts"
   },
   "keywords": [],
   "author": "3C0D",

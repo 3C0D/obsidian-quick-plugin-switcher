@@ -1,3 +1,4 @@
+import { ManagedModal } from './modal_lifecycle.ts';
 import { readmeFailureMessage } from './readme_loader.ts';
 import type { App, TextComponent } from 'obsidian';
 import {
@@ -5,7 +6,6 @@ import {
 	Component,
 	MarkdownRenderer,
 	Menu,
-	Modal,
 	Notice,
 	Platform,
 	Scope,
@@ -63,7 +63,7 @@ import { translation } from './translate.ts';
 import { TargetPlatform } from './types/variables.ts';
 
 /** Modal showing a short description of an installed plugin (name, version, author, description). */
-export class DescriptionModal extends Modal {
+export class DescriptionModal extends ManagedModal {
 	constructor(
 		app: App,
 		public plugin: QuickPluginSwitcher,
@@ -107,7 +107,7 @@ export class DescriptionModal extends Modal {
 }
 
 /** Confirms a switch command was added and explains where to use or remove it. */
-export class PluginCommandAddedModal extends Modal {
+export class PluginCommandAddedModal extends ManagedModal {
 	constructor(
 		app: App,
 		public commandName: string
@@ -141,7 +141,7 @@ export class PluginCommandAddedModal extends Modal {
 }
 
 /** Adds or removes installed-plugin toggle commands from Obsidian's command palette. */
-export class PluginCommandsModal extends Modal {
+export class PluginCommandsModal extends ManagedModal {
 	private selectedPluginId = '';
 
 	constructor(
@@ -215,6 +215,7 @@ export class PluginCommandsModal extends Modal {
 				.setTooltip('Add this plugin’s switch command to Obsidian’s Command Palette')
 				.setDisabled(true)
 				.onClick(async () => {
+					if (this.ownerUnloaded) return;
 					const pluginItem = selectedPlugin();
 					if (!pluginItem || !canAddSelectedPlugin()) return;
 					try {
@@ -300,6 +301,7 @@ export class PluginCommandsModal extends Modal {
 						.setIcon('trash')
 						.setTooltip('Remove switch command from Obsidian’s Command Palette')
 						.onClick(async () => {
+					if (this.ownerUnloaded) return;
 							try {
 								await setPluginCommandifiedState(
 									this.plugin,
@@ -324,7 +326,7 @@ export class PluginCommandsModal extends Modal {
 }
 
 /** Installs a plugin from a public GitHub repository that is not in the community catalog. */
-export class AddGitHubPluginModal extends Modal {
+export class AddGitHubPluginModal extends ManagedModal {
 	private repositorySuggesters: RepositorySuggest[] = [];
 	constructor(
 		app: App,
@@ -412,6 +414,7 @@ export class AddGitHubPluginModal extends Modal {
 		new Setting(contentEl).setName('Recent repositories')
 			.setDesc('Successful installs and linked repositories are remembered on this vault.')
 			.addButton((button) => button.setButtonText('Clear history').onClick(async () => {
+					if (this.ownerUnloaded) return;
 				const previous = this.plugin.settings.repositoryHistory;
 				this.plugin.settings.repositoryHistory = [];
 				try {
@@ -444,6 +447,7 @@ export class AddGitHubPluginModal extends Modal {
 				.setButtonText('Install plugin')
 				.setCta()
 				.onClick(async () => {
+					if (this.ownerUnloaded) return;
 					button.setDisabled(true).setButtonText('Installing…');
 					try {
 						await this.installFromRepository(
@@ -476,6 +480,7 @@ export class AddGitHubPluginModal extends Modal {
 		const manifestResult = await fetchGitHubJson(
 			`https://raw.githubusercontent.com/${repository}/HEAD/manifest.json`
 		);
+		if (this.ownerUnloaded) return;
 		if (manifestResult.kind !== 'success') {
 			new Notice(
 				formatGitHubRequestFailure(
@@ -528,6 +533,7 @@ export class AddGitHubPluginModal extends Modal {
 					undefined,
 					{ destructive: true }
 				);
+				if (this.ownerUnloaded) return;
 				if (!replace) {
 					new Notice(
 						`Installation cancelled. Change the plugin ID in manifest.json since "${branchManifest.id}" is already used by another author.`,
@@ -549,7 +555,7 @@ export class AddGitHubPluginModal extends Modal {
 				await this.rememberSuccessfulRepository(repository, branchManifest);
 				this.close();
 				try {
-					await this.onInstalled?.();
+					if (!this.ownerUnloaded) await this.onInstalled?.();
 				} catch (error: unknown) {
 					console.error('Failed to refresh the installed-plugins window:', error);
 				}
@@ -638,6 +644,7 @@ export class AddGitHubPluginModal extends Modal {
 			releaseTag = release.tagName;
 		}
 
+		if (this.ownerUnloaded) return;
 		const targetPluginFolder = getPluginFolderPath(this.app, manifest.id);
 		const pluginFolderExistedBeforeInstall = targetPluginFolder
 			? await this.app.vault.adapter.exists(targetPluginFolder)
@@ -652,6 +659,7 @@ export class AddGitHubPluginModal extends Modal {
 			: undefined;
 
 		try {
+			if (this.ownerUnloaded) return;
 			const installed = await installPluginFromRepository(
 				{ app: this.app, plugin: this.plugin },
 				repository,
@@ -690,10 +698,11 @@ export class AddGitHubPluginModal extends Modal {
 			return;
 		}
 
+		if (this.ownerUnloaded) return;
 		await this.rememberSuccessfulRepository(repository, manifest);
 		this.close();
 		try {
-			await this.onInstalled?.();
+			if (!this.ownerUnloaded) await this.onInstalled?.();
 		} catch (error: unknown) {
 			console.error('Failed to refresh the installed-plugins window:', error);
 		}
@@ -706,6 +715,7 @@ export class AddGitHubPluginModal extends Modal {
 	}
 
 	private async rememberSuccessfulRepository(repository: string, manifest: { id: string; name: string }): Promise<void> {
+		if (this.ownerUnloaded) return;
 		this.plugin.settings.repositoryHistory = rememberRepository(this.plugin.settings.repositoryHistory,
 			{ repository, id: manifest.id, name: manifest.name });
 		try {
@@ -724,7 +734,7 @@ export class AddGitHubPluginModal extends Modal {
 }
 
 /** Configures or clears the GitHub repository used for an installed unofficial plugin. */
-export class ConfigureGitHubRepoModal extends Modal {
+export class ConfigureGitHubRepoModal extends ManagedModal {
 	constructor(
 		app: App,
 		public plugin: QuickPluginSwitcher,
@@ -783,6 +793,7 @@ export class ConfigureGitHubRepoModal extends Modal {
 					.setButtonText('Clear')
 					.setWarning()
 					.onClick(async () => {
+					if (this.ownerUnloaded) return;
 						delete this.plugin.settings.unofficialPluginRepos[pluginItem.id];
 						if (this.plugin.settings.unofficialPluginZipMode) {
 							delete this.plugin.settings.unofficialPluginZipMode[pluginItem.id];
@@ -791,7 +802,7 @@ export class ConfigureGitHubRepoModal extends Modal {
 						await this.plugin.saveSettings();
 						this.close();
 						try {
-							await this.onUpdated?.();
+							if (!this.ownerUnloaded) await this.onUpdated?.();
 						} catch (error: unknown) {
 							console.error('Failed to refresh the installed-plugins window:', error);
 						}
@@ -808,12 +819,14 @@ export class ConfigureGitHubRepoModal extends Modal {
 				.setButtonText('Save & verify')
 				.setCta()
 				.onClick(async () => {
+					if (this.ownerUnloaded) return;
 					button.setDisabled(true).setButtonText('Verifying…');
 					try {
 						const verification = await verifyGitHubRepositoryForPlugin(
 							repositoryInput,
 							pluginItem.id
 						);
+						if (this.ownerUnloaded) return;
 						if (verification.kind === 'wrong-plugin') {
 							new Notice(
 								`That repository belongs to ${verification.foundName} (${verification.foundId}), not ${pluginItem.id}.`,
@@ -837,7 +850,7 @@ export class ConfigureGitHubRepoModal extends Modal {
 						await this.plugin.saveSettings();
 						this.close();
 						try {
-							await this.onUpdated?.();
+							if (!this.ownerUnloaded) await this.onUpdated?.();
 						} catch (error: unknown) {
 							console.error('Failed to refresh the installed-plugins window:', error);
 						}
@@ -864,7 +877,7 @@ export interface ConfirmModalOptions {
 }
 
 /** Generic confirmation modal with a checkmark/cross button pair. */
-class ConfirmModal extends Modal {
+class ConfirmModal extends ManagedModal {
 	private resolved = false;
 	private focusTimer?: ReturnType<typeof setTimeout>;
 
@@ -1029,7 +1042,7 @@ export async function confirmDevelopmentPluginUninstall(
  * Modal that fetches and renders the README of a community plugin from GitHub.
  * Also provides installation, settings, hotkeys, notes, and uninstall actions.
  */
-export class ReadMeModal extends Modal {
+export class ReadMeModal extends ManagedModal {
 	private readmeGeneration = 0;
 	private readmeIsOpen = false;
 	private readmeRenderer?: Component;
@@ -1061,11 +1074,13 @@ export class ReadMeModal extends Modal {
 					const menu = new Menu();
 					menu.addItem((item) =>
 						item.setTitle('Copy (Ctrl+C)').onClick(async () => {
+					if (this.ownerUnloaded) return;
 							await navigator.clipboard.writeText(selectedContent);
 						})
 					);
 					menu.addItem((item) =>
 						item.setTitle('translate (t)').onClick(async () => {
+					if (this.ownerUnloaded) return;
 							await translation(this.app, selectedContent);
 						})
 					);
@@ -1099,10 +1114,11 @@ export class ReadMeModal extends Modal {
 
 	/** Refresh actions must not revive a README that the user has already closed. */
 	async refresh(): Promise<void> {
-		if (this.readmeIsOpen) await this.onOpen();
+		if (this.readmeIsOpen && !this.ownerUnloaded) await this.onOpen();
 	}
 
 	async onOpen(): Promise<void> {
+		if (this.ownerUnloaded) return;
 		const { contentEl, pluginItem } = this;
 		this.readmeIsOpen = true;
 		this.comp.load();
@@ -1140,6 +1156,7 @@ export class ReadMeModal extends Modal {
 				);
 				if (enable) button.setCta();
 				button.onClick(async () => {
+					if (this.ownerUnloaded) return;
 					const installed = await installCommunityPlugin(
 						this.modal,
 						pluginItem,
@@ -1159,17 +1176,19 @@ export class ReadMeModal extends Modal {
 					new ButtonComponent(divButtons)
 						.setButtonText('Options')
 						.onClick(async () => {
+					if (this.ownerUnloaded) return;
 							await openPluginSettings(this.modal, pluginItem);
 						});
 				}
 
 				// Show Hotkeys only if the plugin has registered commands.
 				const condition = await getHkeyCondition(this.modal, pluginItem);
-				if (!isCurrent()) return;
+				if (this.ownerUnloaded || !isCurrent()) return;
 				if (condition) {
 					new ButtonComponent(divButtons)
 						.setButtonText('Hotkeys')
 						.onClick(async () => {
+					if (this.ownerUnloaded) return;
 							await showHotkeysFor(this.modal, pluginItem);
 						});
 				}
@@ -1179,6 +1198,7 @@ export class ReadMeModal extends Modal {
 				.setButtonText('Uninstall')
 				.setDisabled(isQPS)
 				.onClick(async () => {
+					if (this.ownerUnloaded) return;
 					try {
 						const confirmed = await confirmDevelopmentPluginUninstall(
 							this.app,
@@ -1257,11 +1277,11 @@ export class ReadMeModal extends Modal {
 			// Render off-DOM: an obsolete render cannot overwrite the current view.
 			const rendered = document.createElement('div');
 			await MarkdownRenderer.render(this.app, updatedContent, rendered, '/', renderer);
-			if (!isCurrent()) return;
+			if (this.ownerUnloaded || !isCurrent()) return;
 			div.empty();
 			div.appendChild(rendered);
 		} catch (error: unknown) {
-			if (!isCurrent()) return;
+			if (this.ownerUnloaded || !isCurrent()) return;
 			if (this.readmeRenderer) {
 				this.comp.removeChild(this.readmeRenderer);
 				this.readmeRenderer = undefined;
@@ -1289,7 +1309,7 @@ export class ReadMeModal extends Modal {
  * Modal to create or edit a markdown note attached to a community plugin.
  * H1 titles are forbidden since they are used as section separators in the shared notes file.
  */
-export class SeeNoteModal extends Modal {
+export class SeeNoteModal extends ManagedModal {
 	constructor(
 		app: App,
 		public modal: CPModal,
@@ -1321,7 +1341,8 @@ export class SeeNoteModal extends Modal {
 		const actions = contentEl.createDiv({ cls: 'qps-note-actions' });
 		let saving = false;
 		const remove = new ButtonComponent(info).setButtonText('Delete note').onClick(async () => {
-			if (saving) return;
+					if (this.ownerUnloaded) return;
+			if (saving || this.ownerUnloaded) return;
 			saving = true;
 			remove.setDisabled(true);
 			save.setDisabled(true);
@@ -1339,7 +1360,8 @@ export class SeeNoteModal extends Modal {
 		});
 		new ButtonComponent(actions).setButtonText('Cancel').onClick(() => this.close());
 		const save = new ButtonComponent(actions).setButtonText('Save').setCta().onClick(async () => {
-			if (saving) return;
+					if (this.ownerUnloaded) return;
+			if (saving || this.ownerUnloaded) return;
 			const draft = editor.value;
 			if (draft.split('\n').some((line) => /^ {0,3}#(?:[ \t]|$)/.test(line.replace(/\r$/, '')))) {
 				new Notice('H1 titles are not allowed. Use ## or ### instead.', 5000);

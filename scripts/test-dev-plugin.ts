@@ -113,7 +113,9 @@ try {
 									this.onClose();
 								}
 							}
-							export class Setting {
+							export class FileSystemAdapter {}
+export class SuggestModal extends Modal {}
+export class Setting {
 								addButton(cb) {
 									const record = { isCta: false, isWarning: false, focused: false };
 									globalThis.__qpsTestModalState.buttons.push(record);

@@ -63,7 +63,7 @@ const output = ts.transpileModule(declaration.getText(source), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
 }).outputText;
 const exports: any = {};
-new Function('exports', 'Modal', 'ButtonComponent', 'Notice', output)(
+new Function('exports', 'ManagedModal', 'ButtonComponent', 'Notice', output)(
   exports,
   Modal,
   ButtonComponent,

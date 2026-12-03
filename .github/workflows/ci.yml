@@ -61,3 +61,6 @@ jobs:
 
       - name: Test - settings normalization and backup
         run: yarn test:settings
+
+      - name: Test - secondary modal lifecycle
+        run: yarn test:modal-lifecycle
