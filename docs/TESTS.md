@@ -279,3 +279,8 @@ Une ligne explicative effaçable en tête du document présente le format après
 `test:notes` couvre les deux formats, priorité ID, renommage, sauvegarde/suppression, LF/CRLF, clôtures, ambiguïtés, absence de backup et d'écriture inutile, fichier recréé, ajout d'une ancienne section après conversion, absence de doublon explicatif et conflits/erreurs. Les essais tiret/accolades n'ont pas de compatibilité spécifique.
 
 Essais Obsidian : ouvrir la fenêtre communautaire avec notes anciennes, vérifier les titres et la ligne effaçable sans notice ni nouveau backup. Rouvrir sans changement : pas de nouvelle écriture. Recréer le fichier avec un titre ancien puis rouvrir : nouvelle conversion. Vérifier With Note, aide de l'éditeur, Save et Delete. Tests simulés ; A2 reste différé pour les écritures ordinaires.
+
+
+### Règle H1 de l'éditeur, alignée sur le fichier
+
+Le message est “Stored in ‘Community plugins notes.md’. Do not use H1 headings outside fenced code blocks.” Le contrôle Save ignore les H1 dans les blocs fermés avec au moins trois backticks ou tildes. Un backtick simple n'est pas une clôture. Les H1 extérieurs et les blocs non fermés sont refusés sans perdre le brouillon. Les tests notes exercent l'éditeur réel avec dépendances simulées ; vérifier également un collage de code dans Obsidian.

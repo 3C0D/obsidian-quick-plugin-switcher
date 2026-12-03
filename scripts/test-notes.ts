@@ -588,3 +588,21 @@ for (const trial of ['# Alpha {id: alpha}\nBody\n', '# Alpha - id: alpha\nBody\n
   assert.equal(notes.findNoteSection(trial, 'Alpha', 'alpha'), undefined);
 }
 console.log('PASS unsupported local trial formats remain untouched.');
+
+for (const body of ['```md\n# Example\n```', '~~~markdown\r\n# Example\r\n~~~', '````md\n```\n# Example\n````']) {
+  const saved: string[] = [];
+  openEditor(async value => { saved.push(value); });
+  editor.value = body;
+  await buttons.get('Save').action();
+  assert.equal(closed, true);
+  assert.deepEqual(saved, [body + '\n']);
+}
+for (const body of ['```md\n# Example\n```\n# Forbidden', '~~~\n# Example\n~~~\n# Forbidden', '```md\n# Unclosed']) {
+  openEditor(async () => { throw new Error('Invalid note must not be saved'); });
+  editor.value = body;
+  await buttons.get('Save').action();
+  assert.equal(closed, false);
+  assert.equal(editor.value, body);
+}
+assert.ok(fs.readFileSync('src/secondary_modals.ts', 'utf8').includes('Stored in “Community plugins notes.md”. Do not use H1 headings outside fenced code blocks.'));
+console.log('PASS editor accepts fenced H1 examples, rejects outside H1s and unclosed fences, and uses agreed help text.');

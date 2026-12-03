@@ -1311,7 +1311,7 @@ export class ReadMeModal extends Modal {
 
 /**
  * Modal to create or edit a markdown note attached to a community plugin.
- * H1 titles are forbidden since they are used as section separators in the shared notes file.
+ * H1 titles outside closed fenced code blocks are reserved for plugin sections.
  */
 export class SeeNoteModal extends Modal {
 	private focusTimer?: ReturnType<typeof setTimeout>;
@@ -1326,6 +1326,22 @@ export class SeeNoteModal extends Modal {
 		super(app);
 	}
 
+	private hasH1OutsideCode(draft: string): boolean {
+		let fence: { char: string; length: number } | undefined;
+		for (const line of draft.split(/\r?\n/)) {
+			const marker = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line);
+			if (fence) {
+				if (marker && marker[1][0] === fence.char && marker[1].length >= fence.length && !marker[2].trim()) fence = undefined;
+			} else if (marker) {
+				fence = { char: marker[1][0], length: marker[1].length };
+			} else if (/^ {0,3}#(?:[ \t]|$)/.test(line)) {
+				return true;
+			}
+		}
+		// An unclosed fence could hide the next plugin heading in the shared file.
+		return fence !== undefined;
+	}
+
 	onOpen(): void {
 		if (!this.modal.plugin.trackModal(this)) return;
 		const { contentEl } = this;
@@ -1338,7 +1354,7 @@ export class SeeNoteModal extends Modal {
 		title.id = `qps-note-title-${this.pluginItem.id}`;
 		const info = contentEl.createDiv({ cls: 'qps-note-info' });
 		info.createEl('p', {
-			text: 'Stored in “Community plugins notes.md”. Do not use H1 headings.',
+			text: 'Stored in “Community plugins notes.md”. Do not use H1 headings outside fenced code blocks.',
 			cls: 'setting-item-description'
 		});
 		const editor = contentEl.createEl('textarea', { cls: 'qps-note-editor' });
@@ -1367,8 +1383,8 @@ export class SeeNoteModal extends Modal {
 		const save = new ButtonComponent(actions).setButtonText('Save').setCta().onClick(async () => {
 			if (saving) return;
 			const draft = editor.value;
-			if (draft.split('\n').some((line) => /^ {0,3}#(?:[ \t]|$)/.test(line.replace(/\r$/, '')))) {
-				new Notice('H1 titles are not allowed. Use ## or ### instead.', 5000);
+			if (this.hasH1OutsideCode(draft)) {
+				new Notice('H1 headings are only allowed inside closed code blocks. Check your headings and code fences.', 5000);
 				editor.focus();
 				return;
 			}
