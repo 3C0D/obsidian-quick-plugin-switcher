@@ -314,3 +314,8 @@ Ce protocole mesure une réactivation dans une session existante, pas un vérita
 Après installation, la première réactivation peut encore sauvegarder version/réglages réparés. Sur une réactivation suivante sans changement, la ligne `Save settings inside state synchronization` doit être absente : la synchronisation reste exécutée, sans écriture. Reprendre le protocole `window.qpsDebugStartup = true` ci-dessus ; comparer plusieurs essais séparément, pas une seule valeur, et ne pas extrapoler au démarrage Windows à froid.
 
 Tests automatisés : `test:startup` exerce les méthodes réelles d'initialisation/nettoyage/synchronisation pour les cas inchangé, version, plugin supprimé, activation corrigée, réparation en attente et échec de sauvegarde (drapeau conservé). Vérifie aussi que les appels normaux à `syncEnabled()` sauvegardent toujours. `test:settings` contrôle les causes de persistance au chargement et l'absence d'effet de la clé `plugins` volontairement omise dans les réglages modernes. Les backups de réparation et les migrations restent en place.
+
+
+## Échec de sauvegarde du dossier des notes — M5
+
+`test:settings` exécute les vraies méthodes `persistSettings` et `commitNotesFolder` ensemble. Il vérifie l'erreur de sauvegarde pour un dossier créé, un dossier existant et le choix de la racine : ancien chemin conservé, pas de notice de réussite, puis nouvelle tentative possible. Le dossier éventuellement créé n'est pas supprimé ; aucun fichier de notes n'est créé par ce parcours. Les interrupteurs conservent une gestion sans rejet non capturé. Aucun essai de panne disque dans Obsidian réel.

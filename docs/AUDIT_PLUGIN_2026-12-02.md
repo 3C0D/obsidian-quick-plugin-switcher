@@ -33,7 +33,7 @@ Une case ne doit être cochée qu'après correction et compte rendu des validati
 - [x] M3 — chemin de repli fondé sur `vault.configDir`.
 - [x] I3 — cycle de vie des interactions tactiles et minuteurs.
 - [x] M2 — instrumentation et sauvegarde conditionnelle au démarrage ; comparaison réelle après correction restante.
-- [ ] M5 — retour explicite des erreurs de sauvegarde des réglages.
+- [x] M5 — retour explicite des erreurs de sauvegarde des réglages.
 - [ ] M6 — import externe : isoler les manifests invalides.
 - [ ] H1 — vérifier les dépendances prétendument inutilisées et leur configuration.
 - [ ] H2 — décider des versions de dépendances et du contrôle de formatage.
@@ -158,7 +158,7 @@ Le repli utilise `adapter.getFullPath('.obsidian/plugins')`.
 
 **Risque : faible. Effort : faible.**
 
-### M5 — Échec de sauvegarde non transmis à l'appelant
+### M5 — Échec de sauvegarde non transmis à l'appelant — corrigé
 
 **Source :** `src/settings.ts`, environ 128–160, `persistSettings()` / `commitNotesFolder()`.
 
@@ -393,3 +393,14 @@ Mesures utilisateur avant correction (réactivation, pas démarrage Windows à f
 ### M2 — retour utilisateur après optimisation
 
 Deux réactivations sans changement : ligne de sauvegarde absente, synchronisation 0,2 ms dans les deux cas ; total des étapes 42,5 puis 11,3 ms. Cela confirme l'absence d'écriture inutile sur ces essais, pas la résolution du démarrage Windows à froid. Fonctionnement et diagnostic expliqués dans [DEMARRAGE_QPS.md](DEMARRAGE_QPS.md).
+
+
+### Correction M5 — résultat de persistance du dossier de notes
+
+- `persistSettings()` retourne désormais un booléen, sans laisser remonter de rejet aux callbacks des interrupteurs : réussite vraie, échec faux avec la notice existante.
+- `commitNotesFolder()` rétablit l'ancien chemin en mémoire si l'enregistrement échoue et n'affiche pas de notice de réussite. Le callback blur existant réaffiche ce chemin précédent.
+- Si un dossier avait été créé avant l'échec, il reste présent ; aucune suppression automatique susceptible d'effacer un contenu. Validation et création sur blur inchangées.
+- Tests du véritable `persistSettings()` couplé à `commitNotesFolder()` : échec d'enregistrement après création, dossier existant et racine, chemin précédent conservé, notice unique d'erreur, puis nouvelle tentative réussie.
+- Build, lint, les 17 suites et `git diff --check` réussis. Essai natif en situation de disque non accessible non effectué. Ce changement ne promet pas un rollback de toutes les autres actions de réglages.
+
+**Prochain point proposé : M6, poursuivre la collecte lors d'un import de vault malgré un manifest invalide.**

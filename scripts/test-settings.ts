@@ -166,27 +166,38 @@ const settingsSource = ts.createSourceFile('settings.ts', fs.readFileSync('src/s
 const settingsClass = settingsSource.statements.find((n) => ts.isClassDeclaration(n) && n.name?.text === 'QPSSettingTab') as ts.ClassDeclaration;
 const commitMethod = settingsClass.members.find((n) => ts.isMethodDeclaration(n) && n.name.getText(settingsSource) === 'commitNotesFolder')!;
 const validation = settingsSource.statements.find((n) => ts.isFunctionDeclaration(n) && n.name?.text === 'isValidNotesFolderPath')!;
-const folderCode = ts.transpileModule(validation.getText(settingsSource) + '\nclass FolderSettings { ' + commitMethod.getText(settingsSource) + ' }', { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
+const persistMethod = settingsClass.members.find((n) => ts.isMethodDeclaration(n) && n.name.getText(settingsSource) === 'persistSettings')!;
+const folderCode = ts.transpileModule(validation.getText(settingsSource) + '\nclass FolderSettings { ' + commitMethod.getText(settingsSource) + '\n' + persistMethod.getText(settingsSource) + ' }', { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
 class TFolder {}
 const folderNotices: string[] = [];
 const FolderSettings = new Function('TFolder', 'normalizePath', 'Notice', 'console', 'INVALID_FOLDER_CHARS', folderCode + ';return FolderSettings;')(
   TFolder, (value: string) => value.replace(/\/{2,}/g, '/').replace(/^\/|\/$/g, ''),
-  class { constructor(message: string) { folderNotices.push(message); } }, { warn: () => {} }, /[*"\\<>:|?]/
+  class { constructor(message: string) { folderNotices.push(message); } }, { warn: () => {}, error: () => {} }, /[*"\\<>:|?]/
 );
-for (const scenario of ['new', 'existing', 'file', 'failure', 'root', 'invalid']) {
+for (const scenario of ['new', 'existing', 'file', 'failure', 'root', 'invalid', 'save-new-failure', 'save-existing-failure', 'save-root-failure']) {
   const tab = new FolderSettings();
   tab.plugin = { settings: { commPluginsNotesFolder: 'Old' } };
   const events: string[] = []; folderNotices.length = 0;
   tab.app = { vault: {
-    getAbstractFileByPath: () => scenario === 'existing' ? new TFolder() : scenario === 'file' ? {} : null,
+    getAbstractFileByPath: () => ['existing', 'save-existing-failure'].includes(scenario) ? new TFolder() : scenario === 'file' ? {} : null,
     createFolder: async (value: string) => { events.push(`create:${value}`); if (scenario === 'failure') throw new Error('denied'); }
   } };
-  tab.persistSettings = async () => { events.push('save'); };
-  await tab.commitNotesFolder(scenario === 'root' ? '' : scenario === 'invalid' ? '../Bad' : 'Notes/Subfolder');
+  tab.plugin.saveSettings = async () => { events.push('save'); if (scenario.startsWith('save-')) throw new Error('disk full'); };
+  await tab.commitNotesFolder(['root', 'save-root-failure'].includes(scenario) ? '' : scenario === 'invalid' ? '../Bad' : 'Notes/Subfolder');
   if (scenario === 'new') { assert.deepEqual(events, ['create:Notes/Subfolder', 'save']); assert.ok(folderNotices[0].includes('Folder created')); }
   if (scenario === 'existing') { assert.deepEqual(events, ['save']); assert.deepEqual(folderNotices, []); }
   if (['file', 'failure', 'invalid'].includes(scenario)) { assert.equal(tab.plugin.settings.commPluginsNotesFolder, 'Old'); assert.ok(!events.includes('save')); }
   if (scenario === 'root') { assert.deepEqual(events, ['save']); assert.equal(tab.plugin.settings.commPluginsNotesFolder, ''); }
+  if (scenario.startsWith('save-')) {
+    assert.equal(tab.plugin.settings.commPluginsNotesFolder, 'Old');
+    assert.deepEqual(folderNotices, ['Could not save the settings.']);
+    assert.deepEqual(events, scenario === 'save-new-failure' ? ['create:Notes/Subfolder', 'save'] : ['save']);
+    // A failed choice can be retried and persisted successfully.
+    tab.plugin.saveSettings = async () => { events.push('retry'); };
+    await tab.commitNotesFolder('Notes/Subfolder');
+    assert.equal(tab.plugin.settings.commPluginsNotesFolder, 'Notes/Subfolder');
+    assert.ok(events.includes('retry'));
+  }
 }
 console.log('PASS notes-folder creation, nested path, existing folder, file collision, failure, root and invalid path.');
 

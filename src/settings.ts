@@ -138,8 +138,12 @@ export class QPSSettingTab extends PluginSettingTab {
 					created = true;
 				}
 			}
+			const previousFolder = this.plugin.settings.commPluginsNotesFolder;
 			this.plugin.settings.commPluginsNotesFolder = folder;
-			await this.persistSettings();
+			if (!await this.persistSettings()) {
+				this.plugin.settings.commPluginsNotesFolder = previousFolder;
+				return;
+			}
 			if (created) new Notice(`Folder created: ${folder}`, 3500);
 		} catch (error: unknown) {
 			console.warn('Could not create notes folder:', error);
@@ -151,12 +155,14 @@ export class QPSSettingTab extends PluginSettingTab {
 	 * Saves the settings and reports a failure instead of leaving an unhandled rejection
 	 * (the toggles cannot await, so this is the only place the error would surface).
 	 */
-	private async persistSettings(): Promise<void> {
+	private async persistSettings(): Promise<boolean> {
 		try {
 			await this.plugin.saveSettings();
+			return true;
 		} catch (error: unknown) {
 			console.error('Quick Plugin Switcher could not save the settings:', error);
 			new Notice('Could not save the settings.', 4000);
+			return false;
 		}
 	}
 
