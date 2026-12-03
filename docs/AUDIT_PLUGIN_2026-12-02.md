@@ -321,36 +321,16 @@ Le fonctionnement des délais au démarrage n'est pas déclaré défectueux : le
 **Prochaine correction proposée : M3, chemin de repli du dossier des plugins fondé sur `vault.configDir`.** Attendre l'accord utilisateur avant de commencer.
 
 
-### Évolution validée — identifiants dans les titres de notes
+### Évolution validée — notes identifiées, conversion unique et silencieuse
 
-- Format `# Nom du plugin (id: identifiant)`, recherche par ID prioritaire et compatibilité des anciens titres par nom exact. Les nouvelles notes portent un ID ; les titres identifiés continuent à fonctionner après renommage dans le catalogue.
-- Conversion automatique des anciens titres reconnus sans ambiguïté lors du rafraîchissement des notes du fichier actif. Les titres inconnus, ambigus, répétés ou en conflit avec un ID déjà présent sont conservés. Pas de modification des corps ni des blocs de code.
-- Copie exacte du fichier avant conversion, puis transformation via `Vault.process` avec vérification que le contenu n'a pas changé. Un échec conserve la lecture des notes existantes et produit une notice ; aucune migration risquée sans copie préalable.
-- Conversion idempotente, sans réglage global ni purge des copies. Les autres fichiers de notes éventuellement présents dans le vault ne sont pas parcourus.
-- Build, lint et les 17 suites de tests réussis ; tests supplémentaires dans `test:notes`. Documentation de vérification dans `TESTS.md`.
-- Pas encore d'essai Obsidian réel. L'ouverture de l'éditeur seule ne crée toujours pas de section ; le rafraîchissement des indicateurs peut désormais convertir le fichier existant, conformément à cette évolution explicitement demandée.
-- La règle des H1 comme limites de section et le refus de H1 dans l'éditeur restent inchangés. A2 n'est pas résolu pour les écritures ordinaires des notes.
+Cette description remplace les essais successifs de présentation et de sauvegarde pendant le développement.
 
-
-### Présentation des identifiants de notes — parenthèses
-
-- Format écrit : `# Nom du plugin (id: identifiant)` pour distinguer le nom des tirets internes aux IDs.
-- Deux formats lus : nom seul (historique) et suffixe entre parenthèses. Le format intermédiaire avec tiret était un essai local non distribué ; sa compatibilité a été retirée.
-- La conversion concerne uniquement les titres historiques sans identifiant. Les titres déjà identifiés entre parenthèses restent inchangés, même si leur ID est absent du catalogue.
-- Tests ciblés des notes, build et lint réussis. Aucun essai Obsidian réel pour cette présentation.
-
-
-### Traitement des notes différé à la fenêtre communautaire
-
-- Format retenu : `# Nom du plugin (id: identifiant-du-plugin)`. Les formats avec tiret ou accolades étaient des essais non distribués ; aucune conversion spécifique ajoutée. Compatibilité maintenue uniquement pour les titres historiques sans identifiant.
-- Suppression de la tâche de notes programmée 700 ms après ouverture de la fenêtre installée. Lecture, conversion et indicateurs sont maintenant traités après le rendu de la fenêtre communautaire, sans bloquer son affichage initial.
-- Une seule actualisation par ouverture, lorsque le catalogue est disponible ; reconstruction de la liste sans sauvegarde des réglages et avec position de défilement conservée. Une fermeture/déchargement invalide le retour UI tardif ; les écritures engagées restent autorisées à finir.
-- Tests supplémentaires : déclenchement uniquement après rendu communautaire, déduplication, attente du catalogue, fermeture/déchargement et erreurs. Vérification réelle dans Obsidian restant à faire.
-- Les anciennes mentions d'un rafraîchissement depuis la fenêtre principale décrivent l'étape précédente et sont remplacées par cette règle.
-
-- Évite aussi la reconstruction de l'interface lorsque les indicateurs de notes n'ont pas changé. Vérifications finales : build, lint et les 17 suites réussis (tests simulés, sans instance Obsidian).
-
-
-### Format final — retour aux parenthèses
-
-Modèle générique : `# Nom du plugin (id: identifiant-du-plugin)`. Aucune compatibilité ou conversion ajoutée pour les essais locaux avec accolades ou tiret. La migration historique des titres sans ID et le traitement asynchrone après affichage communautaire restent inchangés. La notice de conversion présente le modèle générique. Tests de notes, build, lint et `git diff --check` réussis pour cette modification. Affichage natif non vérifié.
+- Format final : `# Nom du plugin (id: identifiant-du-plugin)` ; recherche par ID et compatibilité historique par nom exact. Aucune compatibilité spécifique pour les essais tiret/accolades non distribués.
+- Conversion uniquement lors de la première ouverture communautaire avec catalogue disponible, après affichage. Le marqueur `notesIdMigrationDone` dans `data.json` empêche les conversions suivantes, y compris après rechargement et changement du dossier des notes.
+- Aucun backup créé, aucune notice de succès. Une ligne explicative effaçable en tête du document décrit le nouveau format uniquement lorsqu'une conversion a modifié des titres.
+- Corps, blocs de code et fins de ligne préservés. Titres inconnus, ambigus ou répétés et conflits d'ID laissés inchangés. `Vault.process` refuse de transformer un contenu modifié entre-temps.
+- Le marqueur est enregistré aussi si aucun fichier ou aucune section convertible n'existe. En cas d'échec d'écriture, il n'est pas validé et une nouvelle ouverture permet un nouvel essai. Les anciennes sections ajoutées après conversion restent lisibles mais ne sont plus converties automatiquement.
+- Les indicateurs de notes continuent à être lus à l'ouverture communautaire sans bloquer son rendu initial ; reconstruction uniquement s'ils changent, avec gardes de cycle de vie.
+- L'aide de l'éditeur nomme `Community plugins notes.md`, le dossier configurable dans les réglages, le modèle générique et la règle H2 ou suivants. Le refus des H1 reste nécessaire et conservé.
+- Les anciens backups créés pendant les essais ne sont pas effacés automatiquement. Les écritures ordinaires de l'éditeur restent hors protection concurrente A2.
+- Vérifications : build, lint, les 17 suites et `git diff --check` réussis. Tests simulés, essai Obsidian restant.

@@ -1338,7 +1338,7 @@ export class SeeNoteModal extends Modal {
 		title.id = `qps-note-title-${this.pluginItem.id}`;
 		const info = contentEl.createDiv({ cls: 'qps-note-info' });
 		info.createEl('p', {
-			text: 'Stored in an editable Markdown document. Use headings level 2 (##) or below.',
+			text: 'Stored in Community plugins notes.md, in the folder configured in QPS settings (vault root by default). Each entry uses: # Plugin name (id: plugin-id). Avoid level 1 headings in your note; use ## or below.',
 			cls: 'setting-item-description'
 		});
 		const editor = contentEl.createEl('textarea', { cls: 'qps-note-editor' });

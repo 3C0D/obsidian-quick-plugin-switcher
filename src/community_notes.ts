@@ -18,18 +18,19 @@ export async function updateNotes(plugin: QuickPluginSwitcher): Promise<boolean>
 	if (note) {
 		// The note file exists, we update the hasNote values according to the content
 		let content = await plugin.app.vault.read(note);
-		const converted = convertLegacyNoteHeadings(content, Object.values(commPlugins));
-		if (converted !== content) {
+		if (!plugin.settings.notesIdMigrationDone) {
 			try {
-				// Preserve the exact original before modifying an existing notes file.
-				const backup = path.replace(/\.md$/, ` - before-id-migration-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.md`);
-				await plugin.app.vault.create(backup, content);
-				const original = content;
-				content = await plugin.app.vault.process(note, (current) => {
-					if (current !== original) throw new Error('Notes changed during conversion; conversion postponed.');
-					return converted;
-				});
-				new Notice('Notes converted to the new format: # Plugin name (id: plugin-id).', 5000);
+				const converted = convertLegacyNoteHeadings(content, Object.values(commPlugins));
+				if (converted !== content) {
+					const original = content;
+					const newline = content.includes('\r\n') ? '\r\n' : '\n';
+					const explanation = '> QPS: This file was converted to the new heading format: `# Plugin name (id: plugin-id)`. You can delete this line.';
+					content = await plugin.app.vault.process(note, (current) => {
+						if (current !== original) throw new Error('Notes changed during conversion; conversion postponed.');
+						return explanation + newline + newline + converted;
+					});
+				}
+				await markNotesMigrationDone(plugin);
 			} catch (error: unknown) {
 				console.warn('Quick Plugin Switcher could not convert note headings:', error);
 				new Notice('Could not convert note headings. Existing notes remain readable.', 5000);
@@ -46,6 +47,7 @@ export async function updateNotes(plugin: QuickPluginSwitcher): Promise<boolean>
 			item.hasNote = hasNote;
 		}
 	} else {
+		if (!plugin.settings.notesIdMigrationDone) await markNotesMigrationDone(plugin);
 		// The note file does not exist, we set all hasNote values to false
 		for (const item of Object.values(commPlugins)) {
 			if (item.hasNote !== false) changed = true;
@@ -53,6 +55,16 @@ export async function updateNotes(plugin: QuickPluginSwitcher): Promise<boolean>
 		}
 	}
 	return changed;
+}
+
+async function markNotesMigrationDone(plugin: QuickPluginSwitcher): Promise<void> {
+	plugin.settings.notesIdMigrationDone = true;
+	try {
+		await plugin.saveSettings();
+	} catch (error: unknown) {
+		plugin.settings.notesIdMigrationDone = false;
+		throw error;
+	}
 }
 
 /**

@@ -197,7 +197,7 @@ const notesOutput = ts.transpileModule(notesSource, {
 const notes: any = {};
 new Function('exports', 'require', notesOutput)(notes, (id: string) => {
   if (id === './plugin_id.ts') return { isValidPluginId };
-  if (id === 'obsidian') return { normalizePath: (p: string) => p, Notice: class {} };
+  if (id === 'obsidian') return { normalizePath: (p: string) => p, Notice: class { constructor(message: string) { notices.push(message); } } };
   if (id === './secondary_modals.ts')
     return {
       SeeNoteModal: class {
@@ -364,7 +364,7 @@ for (const newline of ['\n', '\r\n']) {
     'Real', 'Backtick example', 'Tilde example', 'Empty',
     'Name [exact]', 'Name', 'real', 'Unclosed example'
   ].map(name => [name, { name, hasNote: true }]));
-  const settings: any = { commPluginsNotesFolder: 'Notes', commPlugins: {} };
+  const settings: any = { commPluginsNotesFolder: 'Notes', commPlugins: {}, notesIdMigrationDone: true };
   let reads = 0;
   let ensured = 0;
   const host = {
@@ -389,7 +389,7 @@ for (const newline of ['\n', '\r\n']) {
 {
   const entries = { a: { name: 'A', hasNote: true }, b: { name: 'B', hasNote: true } };
   await notes.updateNotes({
-    settings: { commPluginsNotesFolder: '', commPlugins: entries },
+    settings: { commPluginsNotesFolder: '', commPlugins: entries, notesIdMigrationDone: true },
     ensureCatalog: async () => {},
     app: { vault: { getFileByPath: () => null, read: async () => { throw new Error('unexpected read'); } } }
   });
@@ -425,30 +425,25 @@ const selectedById = notes.findNoteSection(priority, 'New name', 'alpha');
 assert.equal(priority.slice(selectedById.bodyStart, selectedById.end), 'identified\n');
 assert.equal(notes.findNoteSection('# Alpha (id: other)\n', 'Alpha', 'alpha'), undefined);
 
-// Actual migration: exact backup before process, no repeat writes, safe failures/conflicts.
-for (const mode of ['success', 'backup-failure', 'process-failure', 'concurrent-edit']) {
-  let text = '# Alpha\n\nOriginal body\n';
+// One-time silent migration: no backup; persisted flag suppresses later conversions.
+for (const mode of ['success', 'process-failure', 'save-failure', 'concurrent-edit', 'no-file', 'no-change']) {
+  let text = mode === 'no-change' ? '# Unknown\nBody\n' : '# Alpha\n\nOriginal body\n';
   const original = text;
   const operations: string[] = [];
-  const backups: string[] = [];
   const entry = { id: 'alpha', name: 'Alpha', hasNote: false };
   const host = {
-    settings: { commPluginsNotesFolder: 'Notes', commPlugins: { alpha: entry } },
+    settings: { commPluginsNotesFolder: 'Notes', commPlugins: { alpha: entry }, notesIdMigrationDone: false },
     ensureCatalog: async () => {},
+    saveSettings: async () => {
+      operations.push('save');
+      if (mode === 'save-failure') throw new Error('save failed');
+    },
     app: { vault: {
-      getFileByPath: () => file,
+      getFileByPath: () => mode === 'no-file' ? null : file,
       read: async () => text,
-      create: async (path: string, body: string) => {
-        operations.push('backup');
-        assert.match(path, /^Notes\/Community plugins notes - before-id-migration-.+\.md$/);
-        assert.equal(body, original);
-        if (mode === 'backup-failure') throw new Error('disk full');
-        backups.push(body);
-        return {};
-      },
+      create: async () => { throw new Error('No backup should be created'); },
       process: async (_file: unknown, transform: (body: string) => string) => {
         operations.push('process');
-        assert.equal(backups.length, 1);
         if (mode === 'process-failure') throw new Error('write failed');
         if (mode === 'concurrent-edit') text += 'External edit\n';
         text = transform(text);
@@ -456,20 +451,33 @@ for (const mode of ['success', 'backup-failure', 'process-failure', 'concurrent-
       }
     } }
   };
+  const beforeNotices = notices.length;
   const oldWarn = console.warn;
   console.warn = () => {};
   try { await notes.updateNotes(host); } finally { console.warn = oldWarn; }
-  assert.equal(entry.hasNote, true);
-  if (mode === 'success') {
-    assert.equal(text, '# Alpha (id: alpha)\n\nOriginal body\n');
-    assert.deepEqual(operations, ['backup', 'process']);
-    entry.name = 'Renamed';
-    await notes.updateNotes(host);
-    assert.equal(entry.hasNote, true);
-    assert.deepEqual(operations, ['backup', 'process']);
+  const done = ['success', 'no-file', 'no-change'].includes(mode);
+  assert.equal(host.settings.notesIdMigrationDone, done);
+  assert.equal(notices.length, beforeNotices + (done ? 0 : 1));
+  if (mode === 'success' || mode === 'save-failure') {
+    assert.ok(text.startsWith('> QPS:'));
+    assert.ok(text.includes('You can delete this line.'));
+    assert.ok(text.endsWith('# Alpha (id: alpha)\n\nOriginal body\n'));
+    assert.deepEqual(operations, ['process', 'save']);
+  } else if (mode === 'no-file' || mode === 'no-change') {
+    assert.equal(text, original);
+    assert.deepEqual(operations, ['save']);
   } else {
     assert.equal(text, original + (mode === 'concurrent-edit' ? 'External edit\n' : ''));
-    assert.deepEqual(operations, mode === 'backup-failure' ? ['backup'] : ['backup', 'process']);
+    assert.deepEqual(operations, ['process']);
+  }
+  if (done) {
+    const before = [...operations];
+    // Simulate reloading data.json and adding an old-format section later.
+    const reopened = { ...host, settings: JSON.parse(JSON.stringify(host.settings)) };
+    text += '# Beta\nNew legacy note\n';
+    await notes.updateNotes(reopened);
+    assert.deepEqual(operations, before);
+    assert.ok(text.endsWith('# Beta\nNew legacy note\n'));
   }
 }
 
@@ -497,7 +505,7 @@ for (const mode of ['success', 'backup-failure', 'process-failure', 'concurrent-
   assert.equal(text, '');
   assert.equal(entry.hasNote, false);
 }
-console.log('PASS ID headings: legacy compatibility, safe/idempotent migration, backup/error/conflict handling, rename/save/delete.');
+console.log('PASS ID headings: legacy compatibility, one-time silent migration, persisted flag/error/conflict handling, rename/save/delete.');
 
 
 for (const newline of ['\n', '\r\n']) {
