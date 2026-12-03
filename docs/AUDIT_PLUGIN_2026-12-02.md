@@ -333,3 +333,8 @@ Cette description remplace les essais successifs de présentation et de sauvegar
 - L'aide de l'éditeur nomme le fichier exact, le dossier configurable, le modèle générique et la règle H2 ou suivants. Refus des H1 conservé.
 - Les backups des essais précédents ne sont pas effacés automatiquement. A2 reste différé pour les écritures ordinaires.
 - Vérifications de cette révision : build, lint, `test:notes` réussis ; tests simulés, essais Obsidian restant à faire.
+
+
+### Aide courte de l'éditeur et exemples de code
+
+Texte retenu : “Stored in ‘Community plugins notes.md’. Do not use H1 headings, except inside code blocks.” La validation permet désormais les H1 dans les blocs clôturés par backticks ou tildes. Les H1 extérieurs et les clôtures non fermées sont refusés sans perdre le brouillon ; une clôture non fermée pourrait absorber le titre de la section suivante. Tests notes, build, lint et `git diff --check` réussis ; pas de nouvel essai graphique.
