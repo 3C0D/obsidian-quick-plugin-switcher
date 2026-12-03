@@ -578,3 +578,13 @@
   justify-content: flex-end;
   gap: var(--size-4-2);
 }
+.qps-note-info {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  gap: var(--size-4-2);
+}
+.qps-note-info p { flex: 1 1 15rem; }
+.qps-note-info button { flex: 0 0 auto; margin-left: auto; }

@@ -2,6 +2,8 @@
 
 ## Suivi des corrections
 
+- **Étape 4 — suppression explicite** : ajout de Delete note à droite de l'indication Markdown ; Save vide conserve la section et son titre au lieu de la supprimer. Vingt-huit scénarios de notes passent. Cette règle remplace la suppression par effacement du texte décrite dans les étapes antérieures.
+
 - **Étape 3 — interface des notes** : boutons Save/Cancel, suppression de la sauvegarde sur blur, dimensions adaptatives. Le contrôle H1 est effectué au Save sans fermer la fenêtre en cas de refus. Le brouillon reste disponible après erreur de sauvegarde. La croix/Échap annulent sans sauvegarde via le comportement standard de Modal. Vingt-cinq scénarios de notes passent ; rendu réel desktop/mobile à vérifier dans Obsidian.
 
 - **Étape 2 — A1 corrigé** : recherche du titre H1 exact et remplacement/suppression par positions dans sa seule section. Les fiches peuvent avoir des corps identiques. Une section vide est remplie sur place ; les noms contenant des caractères de regex sont traités littéralement. Les titres dans les blocs de code clôturés ne délimitent pas les sections. Dix scénarios supplémentaires passent dans `yarn test:notes` (21 au total). Le script d'audit ne conserve que huit scénarios non corrigés. **A2 reste inchangé, volontairement hors périmètre de cette étape après discussion avec l'utilisateur.**

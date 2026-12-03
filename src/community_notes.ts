@@ -78,7 +78,7 @@ export async function handleNote(
 		modal,
 		pluginItem,
 		sectionContent,
-		async (result) => {
+		async (result, deleteNote) => {
 			await cb(
 				result,
 				modal,
@@ -86,7 +86,8 @@ export async function handleNote(
 				sectionContent,
 				note as TFile,
 				content,
-				_this
+				_this,
+				deleteNote
 			);
 		},
 		_this
@@ -101,7 +102,8 @@ async function cb(
 	sectionContent: string,
 	note: TFile,
 	content: string,
-	_this?: ReadMeModal
+	_this?: ReadMeModal,
+	deleteNote = false
 ): Promise<void> {
 	// Cancellation or rejected input must never modify the existing note.
 	if (result === null) return;
@@ -109,13 +111,17 @@ async function cb(
 	const section = findNoteSection(content, pluginItem.name);
 	if (!section) return;
 
-	if (result.trim() === '') {
+	if (deleteNote) {
 		await modal.app.vault.modify(note, content.slice(0, section.start) + content.slice(section.end));
 		await updatePluginSettings(modal, pluginItem, false);
 		reopenModals(modal, _this);
 		return;
 	}
-	if (sectionContent.trim() === result.trim()) return;
+	if (sectionContent.trim() === result.trim()) {
+		await updatePluginSettings(modal, pluginItem, true);
+		reopenModals(modal, _this);
+		return;
+	}
 
 	// Replace only this section's body, never a matching string elsewhere.
 	const newline = content.slice(section.start, section.bodyStart).includes('\r\n') ? '\r\n' : '\n';

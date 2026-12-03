@@ -1227,7 +1227,7 @@ export class SeeNoteModal extends Modal {
 		public modal: CPModal,
 		public pluginItem: PluginCommInfo,
 		public sectionContent: string | null,
-		public cb: (result: string | null) => Promise<void>,
+		public cb: (result: string | null, deleteNote?: boolean) => Promise<void>,
 		public _this?: ReadMeModal
 	) {
 		super(app);
@@ -1241,8 +1241,9 @@ export class SeeNoteModal extends Modal {
 		contentEl.createEl('h3', {
 			text: this.pluginItem.name + ' by ' + this.pluginItem.author
 		});
-		contentEl.createEl('p', {
-			text: 'Clear all text and save to delete this note.',
+		const info = contentEl.createDiv({ cls: 'qps-note-info' });
+		info.createEl('p', {
+			text: 'Stored in an editable Markdown document. Use headings level 2 (##) or below.',
 			cls: 'setting-item-description'
 		});
 		const editor = contentEl.createEl('textarea', { cls: 'qps-note-editor' });
@@ -1250,6 +1251,23 @@ export class SeeNoteModal extends Modal {
 		editor.setAttribute('aria-label', `Note for ${this.pluginItem.name}`);
 		const actions = contentEl.createDiv({ cls: 'qps-note-actions' });
 		let saving = false;
+		const remove = new ButtonComponent(info).setButtonText('Delete note').onClick(async () => {
+			if (saving) return;
+			saving = true;
+			remove.setDisabled(true);
+			save.setDisabled(true);
+			try {
+				await this.cb('', true);
+				this.close();
+			} catch (error: unknown) {
+				console.warn('Quick Plugin Switcher could not delete the note:', error);
+				new Notice('Could not delete the note. Please try again.', 5000);
+			} finally {
+				saving = false;
+				remove.setDisabled(false);
+				save.setDisabled(false);
+			}
+		});
 		new ButtonComponent(actions).setButtonText('Cancel').onClick(() => this.close());
 		const save = new ButtonComponent(actions).setButtonText('Save').setCta().onClick(async () => {
 			if (saving) return;
@@ -1261,6 +1279,7 @@ export class SeeNoteModal extends Modal {
 			}
 			saving = true;
 			save.setDisabled(true);
+			remove.setDisabled(true);
 			try {
 				await this.cb(draft && !draft.endsWith('\n') ? draft + '\n' : draft);
 				this.close();
@@ -1270,6 +1289,7 @@ export class SeeNoteModal extends Modal {
 			} finally {
 				saving = false;
 				save.setDisabled(false);
+				remove.setDisabled(false);
 			}
 		});
 	}

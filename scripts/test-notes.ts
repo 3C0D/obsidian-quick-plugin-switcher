@@ -72,7 +72,7 @@ new Function('exports', 'Modal', 'ButtonComponent', 'Notice', output)(
   }
 );
 let passed = 0;
-function openEditor(cb: (value: string) => Promise<void>): any {
+function openEditor(cb: (value: string, deleteNote?: boolean) => Promise<void>): any {
   closed = false;
   buttons.clear();
   const modal = new exports.SeeNoteModal(
@@ -165,7 +165,7 @@ passed++;
 
 // Guard the persistence boundary as well: a null callback is cancellation,
 // never an instruction to remove the old body.
-let callback: (value: string | null) => Promise<void>;
+let callback: (value: string | null, deleteNote?: boolean) => Promise<void>;
 let content = '# A\n\nOriginal\n';
 let writes = 0;
 const file = {};
@@ -212,7 +212,12 @@ assert.equal(writes, 0);
 console.log(`${passed + 1} note editor/cancellation regression scenarios passed.`);
 
 const noop = async (): Promise<void> => {};
-async function saveSection(initial: string, name: string, body: string): Promise<string> {
+async function saveSection(
+  initial: string,
+  name: string,
+  body: string,
+  deleteNote = false
+): Promise<string> {
   content = initial;
   await notes.handleNote(
     {},
@@ -223,7 +228,7 @@ async function saveSection(initial: string, name: string, body: string): Promise
     },
     { name }
   );
-  await callback!(body);
+  await callback!(body, deleteNote);
   return content;
 }
 assert.equal(
@@ -239,11 +244,11 @@ assert.equal(
   '# A\n\nNew\n\n# B\n\nKeep\n'
 );
 assert.equal(
-  await saveSection('# A\n\nsame\n\n# B\n\nsame\n', 'B', ''),
+  await saveSection('# A\n\nsame\n\n# B\n\nsame\n', 'B', '', true),
   '# A\n\nsame\n\n'
 );
 assert.equal(
-  await saveSection('# A (test)+\n\nOld\n\n# B\n\nKeep\n', 'A (test)+', ''),
+  await saveSection('# A (test)+\n\nOld\n\n# B\n\nKeep\n', 'A (test)+', '', true),
   '# B\n\nKeep\n'
 );
 assert.equal(
@@ -266,3 +271,14 @@ assert.equal(
   tilde.replace('Real\n', 'Changed\n')
 );
 console.log('10 exact-section storage regression scenarios passed.');
+
+assert.equal(await saveSection('# A\n\nOld\n', 'A', ''), '# A\n\n\n');
+assert.equal(await saveSection('# A\n\n', 'A', ''), '# A\n\n');
+let deleted = false;
+openEditor(async (_value, remove) => {
+  deleted = remove === true;
+});
+await buttons.get('Delete note').action();
+assert.equal(deleted, true);
+assert.equal(closed, true);
+console.log('3 explicit deletion/empty save scenarios passed.');
