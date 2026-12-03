@@ -297,7 +297,12 @@ export class QPSModal extends Modal {
 
 	setHotKeysdesc(): void {
 		const numberOfGroups = this.plugin.settings.numberOfGroups;
-		this.hotkeysDesc.createSpan({ text: 'ᴰ Dsktp only', cls: 'qps-desktop-only-hint' });
+		this.hotkeysDesc.createSpan({ cls: 'qps-desktop-only-hint' }, (el) => {
+			el.createSpan({ cls: 'qps-desktop-only-icon', attr: { 'aria-hidden': 'true' } }, (icon) => setIcon(icon, 'monitor'));
+			el.createSpan({ text: 'only' });
+			el.setAttribute('aria-label', 'Desktop only (ᴰ)');
+			setTooltip(el, 'ᴰ marks desktop-only plugins.', { placement: 'top' });
+		});
 		this.hotkeysDesc.createSpan({}, (el) => {
 			el.createSpan(
 				{ text: `(1-${numberOfGroups})➕ ` },

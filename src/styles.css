@@ -655,8 +655,32 @@
   background: transparent;
 }
 
-/* Keep the desktop-only explanation compact despite shortcut word spacing. */
+/* Keep the monitor/only legend compact despite shortcut word spacing. */
 .qps-hk-desc .qps-desktop-only-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
   word-spacing: normal;
   margin-right: 0.5rem;
+}
+
+.qps-desktop-only-icon {
+  display: inline-flex;
+}
+
+.qps-desktop-only-icon svg {
+  width: 15px;
+  height: 15px;
+}
+
+.qps-search .qps-author-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-inline-start: 3px; /* Together with the parent gap: 6px from search. */
+}
+
+.qps-author-filter input[type="checkbox"] {
+  margin: 0;
 }

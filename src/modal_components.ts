@@ -173,7 +173,7 @@ export const checkbox = (
 
 	if (modal.modalKind === 'installed' && settings.filters === Filters.byGroup) return;
 	const isQPS = modal.modalKind === 'installed';
-	contentEl.createDiv({ text: text, cls: 'qps-comm-invert' }, (el) => {
+	contentEl.createDiv({ text: text, cls: isQPS ? 'qps-comm-invert qps-author-filter' : 'qps-comm-invert' }, (el) => {
 		if (isQPS) {
 			setTooltip(
 				el,
