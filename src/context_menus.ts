@@ -448,7 +448,7 @@ export async function contextMenuQPS(
 		const delayDisabled = matchingItem.id === 'quick-plugin-switcher';
 		menu.addItem((item) =>
 			item
-				.setTitle(withHint(delayTitle, 'dbl-click'))
+				.setTitle(withHint(delayTitle, modal.app.isMobile ? 'double-tap name' : 'dbl-click'))
 				.setIcon('timer')
 				.setDisabled(delayDisabled)
 				.onClick(() => {

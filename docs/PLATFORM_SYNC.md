@@ -70,3 +70,7 @@ Les lignes installées reçoivent une classe mobile dédiée. Le bouton ⋮ n'es
 Validation : compilation/lint et tests de routage des boutons réussis. Rendu CSS à vérifier dans Obsidian sur largeur étroite et appareil réel ; les tests d'événements ne prouvent pas l'absence de chevauchement visuel.
 
 Correction complémentaire aux boutons tactiles : l'exclusion des inputs était trop large et empêchait le double-tap sur le nom readonly d'un plugin installé. Ce libellé est de nouveau inclus dans le geste ouvrant le délai ; les champs réellement éditables et boutons restent exclus. Régression couverte par `test:mobile-actions`.
+
+## Légendes tactiles
+
+Les barres de groupes mobiles utilisent des lignes de texte dédiées, sans symbole de souris ni promesse d'appui long : double-tap du nom de groupe pour renommer ; dans la fenêtre installée, double-tap du cercle de groupe ou du nom de plugin pour modifier leur délai respectif ; dans la fenêtre communautaire, double-tap de la carte pour le README. ⋮ est présenté comme accès aux options du plugin, pas aux options du groupe. Les infobulles des noms/numéros de groupes et des switches n'annoncent plus H/Ctrl/Del sur mobile. Les actions temporaires restent accessibles via le menu existant. Cette étape ne réécrit pas tous les raccourcis affichés dans les menus contextuels partagés.

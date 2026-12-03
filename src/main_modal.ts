@@ -237,7 +237,7 @@ export class QPSModal extends Modal {
 						(el) => {
 							setTooltip(
 								el,
-								`${this.app.isMobile ? 'Double-tap' : 'Double-click'}: rename. H: hide/show this group's plugins.`,
+								this.app.isMobile ? 'Double-tap: rename group.' : "Double-click: rename. H: hide/show this group's plugins.",
 								{ placement: 'top' }
 							);
 							const { plugin } = this;
@@ -260,7 +260,7 @@ export class QPSModal extends Modal {
 						(el) =>
 							setTooltip(
 								el,
-								`Press ${i} over a plugin to add it to this group.`,
+								this.app.isMobile ? `Group ${i}` : `Press ${i} over a plugin to add it to this group.`,
 								{ placement: 'top' }
 							)
 					);
@@ -288,31 +288,9 @@ export class QPSModal extends Modal {
 					})
 			);
 		} else {
-			contentEl.createSpan(
-				{ text: '(🖱️x2)name,' },
-				(el) =>
-					setTooltip(el, 'Double-tap a group name: rename.', {
-						placement: 'top'
-					})
-			);
-			contentEl.createSpan(
-				{ text: 'icon:delay ' },
-				(el) =>
-					setTooltip(
-						el,
-						'Double-tap circle: shared delay.',
-						{ placement: 'top' }
-					)
-			);
-			contentEl.createSpan(
-				{ text: '(🖱️...)context-menu' },
-				(el) =>
-					setTooltip(
-						el,
-						'Long-press: group options.',
-						{ placement: 'top' }
-					)
-			);
+			const hints = contentEl.createDiv({ cls: 'qps-mobile-hints' });
+			hints.createDiv({ text: 'Double-tap group name: rename · Double-tap color circle: group delay' });
+			hints.createDiv({ text: 'Double-tap plugin name: delay · ⋮: plugin options' });
 		}
 	}
 
@@ -531,8 +509,8 @@ const itemTogglePluginButton = (
 	const toggle = new ToggleComponent(itemContainer)
 		.setTooltip(
 			temporaryState === undefined
-				? 'Enable/disable. Ctrl+click: temporary.'
-				: `Temporary ${enabled ? 'enabled' : 'disabled'}. Saved: ${pluginItem.enabled ? 'enabled' : 'disabled'}. Del: restore.`
+				? (modal.app.isMobile ? 'Enable/disable. Temporary actions are in ⋮.' : 'Enable/disable. Ctrl+click: temporary.')
+				: `Temporary ${enabled ? 'enabled' : 'disabled'}. Saved: ${pluginItem.enabled ? 'enabled' : 'disabled'}. ${modal.app.isMobile ? 'Restore in ⋮.' : 'Del: restore.'}`
 		)
 		.setValue(enabled)
 		.setDisabled(disable)

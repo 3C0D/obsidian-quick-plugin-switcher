@@ -196,3 +196,40 @@ assert.equal(delayOpened, 1);
 console.log(
   'PASS actual double-tap handler routes readonly plugin input to delay editor.'
 );
+
+// Render the actual mobile legend branches to check their visible wording.
+for (const path of ['src/main_modal.ts', 'src/community-plugins_modal.ts']) {
+  const file = ts.createSourceFile(
+    path,
+    fs.readFileSync(path, 'utf8'),
+    ts.ScriptTarget.Latest,
+    true
+  );
+  let branch: ts.Statement | undefined;
+  function visit(node: ts.Node): void {
+    if (
+      ts.isIfStatement(node) &&
+      node.elseStatement?.getText(file).includes("cls: 'qps-mobile-hints'")
+    )
+      branch = node.elseStatement;
+    ts.forEachChild(node, visit);
+  }
+  visit(file);
+  assert.ok(branch);
+  const labels: string[] = [];
+  new Function('contentEl', branch!.getText(file))({
+    createDiv: () => ({
+      createDiv: (options: { text: string }) => labels.push(options.text)
+    })
+  });
+  const legend = labels.join(' ');
+  assert.ok(legend.includes('Double-tap group name: rename'));
+  assert.ok(legend.includes('⋮: plugin options'));
+  assert.ok(!/🖱|Long-press|Ctrl|Del:|H:/.test(legend));
+  if (path.includes('main_modal'))
+    assert.ok(legend.includes('Double-tap color circle: group delay'));
+  else assert.ok(legend.includes('README'));
+}
+console.log(
+  'PASS visible mobile legends use touch instructions without mouse/keyboard hints.'
+);

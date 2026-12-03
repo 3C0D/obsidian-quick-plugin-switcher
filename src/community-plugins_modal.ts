@@ -312,7 +312,7 @@ export class CPModal extends Modal {
 						(el) => {
 							setTooltip(
 								el,
-								`${modal.app.isMobile ? 'Double-tap' : 'Double-click'}: rename. H: hide/show this group's plugins.`,
+								modal.app.isMobile ? 'Double-tap: rename group.' : "Double-click: rename. H: hide/show this group's plugins.",
 								{ placement: 'top' }
 							);
 							const { plugin } = modal;
@@ -335,7 +335,7 @@ export class CPModal extends Modal {
 						(el) =>
 							setTooltip(
 								el,
-								`Press ${i} over a plugin to add it to this group.`,
+								this.app.isMobile ? `Group ${i}` : `Press ${i} over a plugin to add it to this group.`,
 								{ placement: 'top' }
 							)
 					);
@@ -362,22 +362,9 @@ export class CPModal extends Modal {
 					})
 			);
 		} else {
-			contentEl.createSpan(
-				{ text: '(🖱️x2)name ' },
-				(el) =>
-					setTooltip(el, 'Double-tap a group name: rename.', {
-						placement: 'top'
-					})
-			);
-			contentEl.createSpan(
-				{ text: '(🖱️...)context-menu' },
-				(el) =>
-					setTooltip(
-						el,
-						'Long-press: group options.',
-						{ placement: 'top' }
-					)
-			);
+			const hints = contentEl.createDiv({ cls: 'qps-mobile-hints' });
+			hints.createDiv({ text: 'Double-tap group name: rename' });
+			hints.createDiv({ text: 'Double-tap plugin card: README · ⋮: plugin options' });
 		}
 	}
 
