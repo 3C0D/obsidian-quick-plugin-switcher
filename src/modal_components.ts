@@ -396,7 +396,7 @@ export const populatePowerMenu = (modal: QPSModal, menu: Menu): void => {
 									const confirmReset = await confirm(
 										modal.app,
 										'reset to disable',
-										300
+										300, undefined, { plugin: modal.plugin }
 									);
 									if (confirmReset) {
 										clearRestoreState();
@@ -494,7 +494,7 @@ export const populatePowerMenu = (modal: QPSModal, menu: Menu): void => {
 											const confirmReset = await confirm(
 												modal.app,
 												'skip re-enable ?',
-												200
+												200, undefined, { plugin: modal.plugin }
 											);
 											if (confirmReset) {
 												for (const id of idsToRestore) {

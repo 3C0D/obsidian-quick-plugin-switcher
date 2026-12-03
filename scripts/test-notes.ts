@@ -63,7 +63,7 @@ const output = ts.transpileModule(declaration.getText(source), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
 }).outputText;
 const exports: any = {};
-new Function('exports', 'ManagedModal', 'ButtonComponent', 'Notice', output)(
+new Function('exports', 'Modal', 'ButtonComponent', 'Notice', output)(
   exports,
   Modal,
   ButtonComponent,
@@ -79,7 +79,7 @@ function openEditor(cb: (value: string, deleteNote?: boolean) => Promise<void>):
   buttons.clear();
   const modal = new exports.SeeNoteModal(
     {},
-    {},
+    { plugin: { isUnloading: () => false, trackModal: () => {}, untrackModal: () => {} } },
     { name: 'A', author: 'Author' },
     'Original',
     cb

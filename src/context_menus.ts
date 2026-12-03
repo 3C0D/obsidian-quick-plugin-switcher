@@ -302,7 +302,7 @@ export function contextMenuCPM(
 					const confirmed = await confirmDevelopmentPluginUninstall(
 						modal.app,
 						[{ id, name: matchingItem.name }],
-						{ settings: modal.plugin.settings }
+						{ settings: modal.plugin.settings, plugin: modal.plugin }
 					);
 					if (!confirmed) return;
 					const uninstalled = await uninstallPluginAndClearSource(modal, id, {
@@ -564,7 +564,8 @@ export async function contextMenuQPS(
 						if (addingCommand) {
 							new PluginCommandAddedModal(
 								modal.app,
-								getCommandPaletteName(plugin, matchingItem)
+								getCommandPaletteName(plugin, matchingItem),
+								plugin
 							).open();
 						}
 					});
@@ -634,7 +635,7 @@ export async function contextMenuQPS(
 						const confirmed = await confirmDevelopmentPluginUninstall(
 							modal.app,
 							[{ id: matchingItem.id, name: matchingItem.name }],
-							{ settings: plugin.settings }
+							{ settings: plugin.settings, plugin }
 						);
 						if (!confirmed) return;
 						const uninstalled = await uninstallPluginAndClearSource(
@@ -697,7 +698,7 @@ export function clearAllGroups(submenu: Menu, modal: CPModal | QPSModal): void {
 			const confirmReset = await confirm(
 				modal.app,
 				'Detach all groups from all plugins?',
-				300
+				300, undefined, { plugin: modal.plugin }
 			);
 			if (confirmReset) {
 				if (modal.modalKind === 'installed') {

@@ -130,7 +130,7 @@ const normalizeGitHubRepository = (value: string): string | null => {
 };
 new Function(
   'exports',
-  'ManagedModal',
+  'Modal',
   'Setting',
   'RepositorySuggest',
   'normalizeRepositoryHistory',
@@ -150,6 +150,7 @@ new Function(
 );
 let saves = 0;
 const plugin = {
+  isUnloading: () => false, trackModal: () => {}, untrackModal: () => {},
   settings: { repositoryHistory: [entry] },
   saveSettings: async () => {
     saves++;

@@ -1,8 +1,7 @@
-import { registerSecondaryModals } from './modal_lifecycle.ts';
 import { normalizeSettingsData } from './settings_normalization.ts';
 import { normalizeRepositoryHistory } from './repository_history.ts';
 import { isPluginPlatformMismatch, isPluginPlatformDependent } from './platform_policy.ts';
-import { Platform, Plugin, normalizePath } from 'obsidian';
+import { Platform, Plugin, type Modal, normalizePath } from 'obsidian';
 import { around } from 'monkey-around';
 import { QPSModal } from './main_modal.ts';
 import { isEnabled } from './utils.ts';
@@ -50,7 +49,7 @@ export default class QuickPluginSwitcher extends Plugin implements CommunityCata
 	private immediatePluginEnables = new Set<string>();
 	private communityInfoUpdate: Promise<boolean> | null = null;
 	private initializationPromise: Promise<void> | null = null;
-	private activeModals = new Set<QPSModal | CPModal>();
+	private activeModals = new Set<Modal>();
 	private unloading = false;
 	private catalogManager: CommunityCatalogManager | null = null;
 
@@ -108,11 +107,12 @@ export default class QuickPluginSwitcher extends Plugin implements CommunityCata
 		return this.unloading;
 	}
 
-	trackModal(modal: QPSModal | CPModal): void {
+	trackModal(modal: Modal): void {
+		if (this.unloading) { modal.close(); return; }
 		this.activeModals.add(modal);
 	}
 
-	untrackModal(modal: QPSModal | CPModal): void {
+	untrackModal(modal: Modal): void {
 		this.activeModals.delete(modal);
 	}
 
@@ -121,7 +121,7 @@ export default class QuickPluginSwitcher extends Plugin implements CommunityCata
 		this.register(() => {
 			this.unloading = true;
 			for (const modal of [...this.activeModals]) {
-				modal.close();
+				try { modal.close(); } catch (error) { console.warn('Could not close QPS window:', error); }
 			}
 			this.activeModals.clear();
 			for (const timeoutId of this.scheduledTimeouts) {
@@ -131,7 +131,6 @@ export default class QuickPluginSwitcher extends Plugin implements CommunityCata
 			this.delayedPluginTimeouts.clear();
 			this.catalogManager?.reset();
 		});
-		registerSecondaryModals(this);
 		await this.loadSettings();
 		// A legacy inline catalog is moved to the cache file in the background. data.json
 		// keeps its full content until that write has been verified.

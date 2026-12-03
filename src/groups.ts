@@ -362,6 +362,7 @@ export async function uninstallAllPluginsInGroup(
 			devPlugins,
 			{
 				hasOtherPluginsInGroup: installedIds.length > devPlugins.length,
+				plugin,
 				settings
 			}
 		);

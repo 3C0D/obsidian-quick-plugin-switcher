@@ -1,31 +1,28 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import ts from 'typescript';
-class Modal {
-  opened = false;
-  closed = 0;
-  constructor(public app: object) {}
-  open(): void { this.opened = true; }
-  close(): void { this.opened = false; this.closed++; }
+
+// Exercise the existing QPS registry, now shared by main and secondary windows.
+const source = ts.createSourceFile('main.ts', fs.readFileSync('src/main.ts', 'utf8'), ts.ScriptTarget.Latest, true);
+const cls = source.statements.find((node) => ts.isClassDeclaration(node) && node.name?.text === 'QuickPluginSwitcher') as ts.ClassDeclaration;
+const methods = cls.members.filter((node) => ts.isMethodDeclaration(node) && ['trackModal', 'untrackModal'].includes(node.name.getText(source))).map((node) => node.getText(source)).join('\n');
+const code = ts.transpileModule(`class Registry { activeModals = new Set(); unloading = false; ${methods} }`, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
+const Registry = new Function(code + ';return Registry;')();
+const registry = new Registry();
+let closes = 0;
+const modal = { close: () => { closes++; registry.untrackModal(modal); } };
+registry.trackModal(modal); registry.trackModal(modal);
+assert.equal(registry.activeModals.size, 1);
+modal.close(); assert.equal(registry.activeModals.size, 0);
+registry.unloading = true; registry.trackModal(modal);
+assert.equal(closes, 2); assert.equal(registry.activeModals.size, 0);
+const secondary = ts.createSourceFile('secondary.ts', fs.readFileSync('src/secondary_modals.ts', 'utf8'), ts.ScriptTarget.Latest, true);
+for (const node of secondary.statements) {
+  if (!ts.isClassDeclaration(node)) continue;
+  assert.ok(node.heritageClauses?.some((clause) => clause.getText(secondary).includes('extends Modal')));
+  const open = node.members.find((member) => ts.isMethodDeclaration(member) && member.name.getText(secondary) === 'onOpen');
+  const close = node.members.find((member) => ts.isMethodDeclaration(member) && member.name.getText(secondary) === 'onClose');
+  assert.ok(open?.getText(secondary).includes('trackModal(this)'));
+  assert.ok(close?.getText(secondary).includes('untrackModal(this)'));
 }
-const exports: any = {};
-const code = ts.transpileModule(fs.readFileSync('src/modal_lifecycle.ts', 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
-new Function('exports', 'require', code)(exports, () => ({ Modal }));
-const app = {};
-let cleanup!: () => void;
-const owner = { app, isUnloading: () => false, register: (cb: () => void) => { cleanup = cb; } };
-exports.registerSecondaryModals(owner);
-const note = new exports.ManagedModal(app);
-const readme = new exports.ManagedModal(app);
-const closed = new exports.ManagedModal(app);
-note.open(); readme.open(); closed.open(); closed.close();
-cleanup();
-assert.equal(note.opened, false); assert.equal(readme.opened, false);
-assert.equal(closed.closed, 1);
-note.open(); assert.equal(note.opened, false);
-assert.equal(note.ownerUnloaded, true);
-exports.registerSecondaryModals(owner);
-note.open(); assert.equal(note.opened, false); // Old modal cannot attach to new load.
-const current = new exports.ManagedModal(app); current.open(); assert.equal(current.opened, true);
-cleanup(); assert.equal(current.opened, false);
-console.log('PASS secondary-window cleanup, normal close, obsolete reopen guard and reload isolation.');
+console.log('PASS shared QPS registry, unload guard and all secondary Modal open/close registrations.');
