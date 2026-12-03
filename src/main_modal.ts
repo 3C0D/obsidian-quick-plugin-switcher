@@ -297,7 +297,7 @@ export class QPSModal extends Modal {
 
 	setHotKeysdesc(): void {
 		const numberOfGroups = this.plugin.settings.numberOfGroups;
-		this.hotkeysDesc.createSpan({ text: 'ᴰ Desktop only · ' });
+		this.hotkeysDesc.createSpan({ text: 'ᴰ Desktop only', cls: 'qps-desktop-only-hint' });
 		this.hotkeysDesc.createSpan({}, (el) => {
 			el.createSpan(
 				{ text: `(1-${numberOfGroups})➕ ` },

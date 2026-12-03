@@ -654,3 +654,9 @@
   padding: 0;
   background: transparent;
 }
+
+/* Keep the desktop-only explanation compact despite shortcut word spacing. */
+.qps-hk-desc .qps-desktop-only-hint {
+  word-spacing: normal;
+  margin-right: 0.5rem;
+}
