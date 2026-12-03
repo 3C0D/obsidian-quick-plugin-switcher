@@ -283,4 +283,4 @@ Essais Obsidian : ouvrir la fenêtre communautaire avec notes anciennes, vérifi
 
 ### Règle H1 de l'éditeur, alignée sur le fichier
 
-Le message est “Stored in ‘Community plugins notes.md’. Do not use H1 headings outside fenced code blocks.” Le contrôle Save ignore les H1 dans les blocs fermés avec au moins trois backticks ou tildes. Un backtick simple n'est pas une clôture. Les H1 extérieurs et les blocs non fermés sont refusés sans perdre le brouillon. Les tests notes exercent l'éditeur réel avec dépendances simulées ; vérifier également un collage de code dans Obsidian.
+Le message est “Stored in ‘Community plugins notes.md’. Do not use H1 headings.” Le contrôle Save ignore les H1 dans les blocs fermés avec au moins trois backticks ou tildes. Un backtick simple n'est pas une clôture. Les H1 extérieurs et les blocs non fermés sont refusés sans perdre le brouillon. Les tests notes exercent l'éditeur réel avec dépendances simulées ; vérifier également un collage de code dans Obsidian.

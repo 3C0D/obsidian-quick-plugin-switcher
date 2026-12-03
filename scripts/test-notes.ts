@@ -604,5 +604,5 @@ for (const body of ['```md\n# Example\n```\n# Forbidden', '~~~\n# Example\n~~~\n
   assert.equal(closed, false);
   assert.equal(editor.value, body);
 }
-assert.ok(fs.readFileSync('src/secondary_modals.ts', 'utf8').includes('Stored in “Community plugins notes.md”. Do not use H1 headings outside fenced code blocks.'));
+assert.ok(fs.readFileSync('src/secondary_modals.ts', 'utf8').includes('Stored in “Community plugins notes.md”. Do not use H1 headings.'));
 console.log('PASS editor accepts fenced H1 examples, rejects outside H1s and unclosed fences, and uses agreed help text.');

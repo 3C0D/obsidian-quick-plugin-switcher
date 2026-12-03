@@ -338,3 +338,8 @@ Cette description remplace les essais successifs de présentation et de sauvegar
 ### Aide courte de l'éditeur — règle finale cohérente avec le fichier
 
 Texte : “Stored in ‘Community plugins notes.md’. Do not use H1 headings outside fenced code blocks.” Les H1 sont acceptés dans les blocs clôturés par au moins trois backticks ou tildes, et refusés à l'extérieur. Les blocs non fermés sont refusés à la sauvegarde pour ne pas absorber les sections suivantes du fichier partagé. Brouillon conservé en cas de refus. Les tests couvrent les deux clôtures, CRLF, clôture plus longue et H1 après fermeture. Cette règle remplace les essais précédents de refus sans exception.
+
+
+### Formulation finale simplifiée
+
+Texte affiché : “Stored in ‘Community plugins notes.md’. Do not use H1 headings.” Aucun changement de validation : les lignes de code dans les blocs clôturés ne sont pas des titres Markdown. L'explication des clôtures reste dans les détails techniques, pas dans l'aide courte.
