@@ -267,3 +267,7 @@ Le risque déjà documenté reste à vérifier : un changement temporaire de A s
 - Mises à jour : plugin actif/inactif/temporaire/différé, échec réseau/disque, interruption et auto-mise à jour de QPS.
 - Imports : deux vaults de même nom dans des chemins différents et dossier de configuration non standard.
 - README : images HTML/Markdown, document en sous-dossier, absence de fichier, hors ligne, fermeture/réouverture et déchargement de QPS.
+
+## Complément ergonomique — sélection du vault source
+
+L'import propose désormais un sélecteur des vaults connus, filtrable par chemin, avec noms et chemins complets pour distinguer les homonymes. Le registre global d'Obsidian est lu uniquement sur desktop et validé défensivement ; entrées périmées, doublons et vault courant exclus. « Choose another folder… » reste disponible ; registre absent ou illisible : accès direct au dialogue manuel précédent. Le choix du dossier de configuration source reste explicite. Les dépendances Node/Electron sont chargées uniquement à la demande. Build, lint, tests d'import étendus et chargement mobile simulé réussis ; aucun essai graphique natif supplémentaire.

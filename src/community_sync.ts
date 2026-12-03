@@ -1,3 +1,4 @@
+import { chooseKnownVault, getKnownVaultPaths } from './vault_chooser.ts';
 import { FileSystemAdapter, Notice, Platform } from 'obsidian';
 import type { CPModal } from './community-plugins_modal.ts';
 import type { QPSModal } from './main_modal.ts';
@@ -103,7 +104,10 @@ export async function installPluginFromOtherVault(
 		return;
 	}
 
-	const dirPath = (
+	const knownPaths = getKnownVaultPaths(modal.app);
+	const selected = knownPaths.length ? await chooseKnownVault(modal.app, knownPaths) : null;
+	if (selected === undefined) return;
+	const dirPath = selected !== null ? [selected] : (
 		window as unknown as WindowWithElectron
 	).electron!.remote.dialog.showOpenDialogSync({
 		title: 'Select your vault directory, you want plugins list from',

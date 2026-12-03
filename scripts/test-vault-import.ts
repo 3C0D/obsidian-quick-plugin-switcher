@@ -38,6 +38,8 @@ new Function(
   'window',
   'installAllPluginsInGroup',
   'isDevelopmentFolder',
+  'getKnownVaultPaths',
+  'chooseKnownVault',
   'console',
   code
 )(
@@ -66,6 +68,8 @@ new Function(
     installed.push(ids);
   },
   () => false,
+  () => [],
+  async () => undefined,
   { warn: () => {}, error: () => {} }
 );
 const current = path.join(root, 'a', 'Notes');
@@ -130,4 +134,102 @@ try {
   console.log('10 vault import identity/configuration/cancellation scenarios passed.');
 } finally {
   fs.rmSync(root, { recursive: true, force: true });
+}
+
+// Registry discovery and chooser lifecycle, independent of native Electron UI.
+const registryRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'qps-registry-'));
+try {
+  const current = path.join(registryRoot, 'current');
+  const first = path.join(registryRoot, 'a', 'Notes');
+  const second = path.join(registryRoot, 'b', 'Notes');
+  for (const directory of [current, first, second])
+    fs.mkdirSync(directory, { recursive: true });
+  const alias = path.join(registryRoot, 'alias');
+  fs.symlinkSync(first, alias, 'dir');
+  fs.writeFileSync(path.join(registryRoot, 'file'), 'not a directory');
+  const registry = path.join(registryRoot, 'obsidian.json');
+  const platform = { isDesktop: true, isWin: false };
+  let chooser: any;
+  class SuggestModal {
+    constructor(_app: unknown) {
+      chooser = this;
+    }
+    setPlaceholder(_value: string): void {}
+    open(): void {}
+    onClose(): void {}
+  }
+  const module: any = {};
+  const source = ts.transpileModule(fs.readFileSync('src/vault_chooser.ts', 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
+  }).outputText;
+  new Function('exports', 'require', 'window', source)(
+    module,
+    () => ({ FileSystemAdapter, SuggestModal, Platform: platform }),
+    {
+      require: (id: string) => {
+        if (id === 'fs') return fs;
+        if (id === 'path') return path;
+        if (id === 'electron')
+          return { remote: { app: { getPath: () => registryRoot } } };
+        throw new Error('Unexpected dependency');
+      }
+    }
+  );
+  const app = { vault: { adapter: new FileSystemAdapter(current) } };
+  fs.writeFileSync(
+    registry,
+    JSON.stringify({
+      vaults: {
+        current: { path: current },
+        a: { path: first },
+        duplicate: { path: alias },
+        b: { path: second },
+        stale: { path: path.join(registryRoot, 'gone') },
+        bad: null,
+        wrong: { path: 4 },
+        relative: { path: 'relative' },
+        file: { path: path.join(registryRoot, 'file') }
+      }
+    })
+  );
+  assert.deepEqual(module.getKnownVaultPaths(app), [first, second]);
+  platform.isDesktop = false;
+  assert.deepEqual(module.getKnownVaultPaths(app), []);
+  platform.isDesktop = true;
+  for (const invalid of [
+    'invalid json',
+    'null',
+    '{}',
+    '{"vaults":[]}',
+    '{"vaults":null}'
+  ]) {
+    fs.writeFileSync(registry, invalid);
+    assert.deepEqual(module.getKnownVaultPaths(app), []);
+  }
+  fs.unlinkSync(registry);
+  assert.deepEqual(module.getKnownVaultPaths(app), []);
+  let pending = module.chooseKnownVault(app, [first, second]);
+  assert.equal(chooser.getSuggestions('Notes').length, 3);
+  assert.equal(chooser.getSuggestions('no-match').length, 1); // Browse always available.
+  const rendered: any[] = [];
+  chooser.renderSuggestion(
+    { label: 'Notes', path: first },
+    { createDiv: (value: any) => rendered.push(value.text) }
+  );
+  assert.deepEqual(rendered, ['Notes', first]);
+  chooser.onClose();
+  chooser.onChooseSuggestion({ path: first });
+  assert.equal(await pending, first); // Close-before-select ordering.
+  pending = module.chooseKnownVault(app, [first]);
+  chooser.onClose();
+  assert.equal(await pending, undefined);
+  pending = module.chooseKnownVault(app, [first]);
+  chooser.onChooseSuggestion({ path: null });
+  chooser.onClose();
+  assert.equal(await pending, null);
+  console.log(
+    'PASS registry validation, stale entries, deduplication, current-vault exclusion, same names, mobile guard and chooser selection/cancellation/browse.'
+  );
+} finally {
+  fs.rmSync(registryRoot, { recursive: true, force: true });
 }

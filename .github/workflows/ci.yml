@@ -55,3 +55,6 @@ jobs:
 
       - name: Test - GitHub README rendering
         run: yarn test:readme
+
+      - name: Test - source vault import and chooser
+        run: yarn test:vault-import
