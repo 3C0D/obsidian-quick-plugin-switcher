@@ -340,3 +340,13 @@ assert.ok(focusTasks.size > 0);
 focusModal.onClose();
 assert.equal(focusTasks.size, 0);
 console.log('PASS deferred note focus and cancellation on close.');
+
+content = '# A\n\nExisting\n';
+const beforeOpenWrites = writes;
+await notes.handleNote({}, directModal, { name: 'Never saved' });
+assert.equal(content, '# A\n\nExisting\n');
+assert.equal(writes, beforeOpenWrites);
+await callback!(null);
+assert.equal(content, '# A\n\nExisting\n');
+assert.equal(writes, beforeOpenWrites);
+console.log('PASS opening/cancelling a missing section writes no heading.');

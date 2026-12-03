@@ -44,34 +44,18 @@ export async function handleNote(
 ): Promise<void> {
 	const name = 'Community plugins notes';
 	const dir = modal.plugin.settings.commPluginsNotesFolder.trim();
-	let note: TFile | null;
+	const path = normalizePath(dir ? `${dir}/${name}.md` : `${name}.md`);
+	const note = modal.app.vault.getFileByPath(path);
+	let content: string;
 	try {
-		if (dir && !modal.app.vault.getAbstractFileByPath(dir)) {
-			await modal.app.vault.createFolder(dir);
-		}
-		const path = normalizePath(dir ? `${dir}/${name}.md` : `${name}.md`);
-		note = modal.app.vault.getFileByPath(path);
-
-		if (!note) {
-			await modal.app.vault.create(path, '');
-			note = modal.app.vault.getFileByPath(path);
-		}
+		content = note ? await modal.app.vault.read(note) : '';
 	} catch (error: unknown) {
-		const message = error instanceof Error ? error.message : String(error);
-		new Notice(`Could not open or create notes file: ${message}`, 5000);
+		console.warn('Could not read notes file:', error);
+		new Notice('Could not open notes file.', 5000);
 		return;
 	}
-	let content = note ? await modal.app.vault.read(note) : '';
-	const sectionHeader = '# ' + pluginItem.name;
-	let section = findNoteSection(content, pluginItem.name);
-	if (!section) {
-		const added = formatNoteSections(content + (content ? (content.endsWith('\n') ? '\n' : '\n\n') : '') + sectionHeader + '\n\n');
-		await modal.app.vault.modify(note as TFile, added);
-		content = added;
-		section = findNoteSection(content, pluginItem.name);
-	}
-	if (!section) return;
-	const sectionContent = content.slice(section.bodyStart, section.end);
+	const section = findNoteSection(content, pluginItem.name);
+	const sectionContent = section ? content.slice(section.bodyStart, section.end) : '';
 
 	new SeeNoteModal(
 		modal.app,
@@ -79,13 +63,24 @@ export async function handleNote(
 		pluginItem,
 		sectionContent,
 		async (result, deleteNote) => {
+			if (result === null) return;
+			let targetNote = note;
+			let savedContent = content;
+			if (!section) {
+				if (deleteNote) return;
+				if (dir && !modal.app.vault.getAbstractFileByPath(dir)) {
+					await modal.app.vault.createFolder(dir);
+				}
+				if (!targetNote) targetNote = await modal.app.vault.create(path, '');
+				savedContent += (savedContent && !savedContent.endsWith('\n') ? '\n\n' : savedContent ? '\n' : '') + '# ' + pluginItem.name + '\n\n';
+			}
 			await cb(
 				result,
 				modal,
 				pluginItem,
 				sectionContent,
-				note as TFile,
-				content,
+				targetNote as TFile,
+				savedContent,
 				_this,
 				deleteNote
 			);
@@ -140,7 +135,7 @@ async function cb(
 	}
 	if (sectionContent.trim() === result.trim()) {
 		const formatted = formatNoteSections(content);
-		if (formatted !== content) await modal.app.vault.modify(note, formatted);
+		await modal.app.vault.modify(note, formatted);
 		await updatePluginSettings(modal, pluginItem, true);
 		reopenModals(modal, _this);
 		return;

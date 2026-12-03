@@ -256,3 +256,7 @@ Les neuf suites notes/startup/platform/mobile-load/mobile-actions/desktop-filter
 Les écritures de notes passent par `formatNoteSections` (`src/community_notes.ts`) : sections H1 triées par nom (comparaison anglaise sans distinction de casse, nombres naturels), une ligne vide entre sections et après un titre avec contenu, une fin de ligne finale. Un titre vide reste présent. Seules les lignes blanches aux limites des sections sont normalisées ; paragraphes internes et préambule sont conservés. L'ajout d'une section, Save (même sans changement de texte) et les deux chemins Delete appliquent ce formatage ; l'ouverture seule d'une section existante ne le fait pas. Le fichier entier peut donc changer d'ordre lors d'une écriture. Pas de réparation des modifications concurrentes (A2 toujours différé).
 
 `yarn test:notes` vérifie cinq cycles ajout/suppression entre voisins, ordre alphabétique, idempotence, LF/CRLF, préambule, lignes vides internes et titres dans les blocs de code. Build et lint réussis. Aucun essai graphique supplémentaire effectué.
+
+### Création de note uniquement au Save
+
+L'ouverture d'une note absente n'ajoute plus son titre au fichier. Création du dossier, du fichier et de la section différée jusqu'au Save explicite ; Cancel, croix et Échap ne déclenchent pas ces écritures. Save vide conserve/crée volontairement la section. Le test de notes vérifie qu'ouvrir puis annuler une section absente ne modifie ni contenu ni compteur d'écritures.
