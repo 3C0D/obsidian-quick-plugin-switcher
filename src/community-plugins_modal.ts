@@ -48,6 +48,7 @@ import {
 	setGroupTitle,
 	byGroupDropdowns,
 	createCircleItem,
+	addMobileGroupOptions,
 	getIndexFromSelectedGroup,
 	rmvAllGroupsFromPlugin,
 	tryAddGroupHotkey,
@@ -146,9 +147,10 @@ export class CPModal extends Modal {
 		this.modalEl.removeEventListener('mousemove', this.getMousePosition);
 		document.removeEventListener('keydown', this.getHandleKeyDown);
 		this.modalEl.removeEventListener('contextmenu', this.getHandleContextMenu);
+		this.modalEl.removeEventListener('click', this.getHandleClick);
 		if (Platform.isDesktop) {
 			this.modalEl.removeEventListener('dblclick', this.getHandleDblClick);
-			this.modalEl.removeEventListener('click', this.getHandleClick);
+
 		}
 		if (Platform.isMobile) {
 			this.modalEl.removeEventListener('touchstart', this.getHandleTouch);
@@ -196,9 +198,10 @@ export class CPModal extends Modal {
 		this.modalEl.addEventListener('mousemove', this.getMousePosition);
 		document.addEventListener('keydown', this.getHandleKeyDown);
 		this.modalEl.addEventListener('contextmenu', this.getHandleContextMenu);
+		this.modalEl.addEventListener('click', this.getHandleClick);
 		if (Platform.isDesktop) {
 			this.modalEl.addEventListener('dblclick', this.getHandleDblClick);
-			this.modalEl.addEventListener('click', this.getHandleClick);
+
 		}
 		if (Platform.isMobile) {
 			this.modalEl.addEventListener('touchstart', this.getHandleTouch);
@@ -206,7 +209,7 @@ export class CPModal extends Modal {
 	}
 
 	async onOpen(): Promise<void> {
-		this.plugin.trackModal(this);
+		if (!this.plugin.trackModal(this)) return;
 		this.cancelPendingCommunityWork();
 		this.removeListeners();
 		const { plugin, contentEl } = this;
@@ -310,7 +313,7 @@ export class CPModal extends Modal {
 						(el) => {
 							setTooltip(
 								el,
-								`${modal.app.isMobile ? 'Double-tap' : 'Double-click'}: rename. H: hide/show this group's plugins.`,
+								modal.app.isMobile ? 'Double-tap: rename group.' : "Double-click: rename. H: hide/show this group's plugins.",
 								{ placement: 'top' }
 							);
 							const { plugin } = modal;
@@ -333,11 +336,12 @@ export class CPModal extends Modal {
 						(el) =>
 							setTooltip(
 								el,
-								`Press ${i} over a plugin to add it to this group.`,
+								this.app.isMobile ? `Group ${i}` : `Press ${i} over a plugin to add it to this group.`,
 								{ placement: 'top' }
 							)
 					);
 					span.insertBefore(groupNumberText, span.firstChild);
+					addMobileGroupOptions(this, cont, i);
 				}
 			);
 		}
@@ -360,22 +364,8 @@ export class CPModal extends Modal {
 					})
 			);
 		} else {
-			contentEl.createSpan(
-				{ text: '(🖱️x2)name ' },
-				(el) =>
-					setTooltip(el, 'Double-tap a group name: rename.', {
-						placement: 'top'
-					})
-			);
-			contentEl.createSpan(
-				{ text: '(🖱️...)context-menu' },
-				(el) =>
-					setTooltip(
-						el,
-						'Long-press: group options.',
-						{ placement: 'top' }
-					)
-			);
+			const hints = contentEl.createDiv({ cls: 'qps-mobile-hints' });
+			hints.createDiv({ text: 'Dbl-tap plugin card: README' });
 		}
 	}
 
@@ -728,7 +718,7 @@ function cpmModeSort(
 			return listItems.filter((item) => commPlugins[item].hasNote);
 		},
 		[CommFilters.byGroup]: () => {
-			const groupIndex = getIndexFromSelectedGroup(settings.selectedGroup);
+			const groupIndex = getIndexFromSelectedGroup(settings.selectedGroupComm);
 			if (groupIndex !== 0) {
 				return listItems.filter(
 					(i) =>

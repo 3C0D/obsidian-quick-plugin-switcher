@@ -1,4 +1,4 @@
-import { unzipSync } from 'fflate';
+import { unzipSync } from 'fflate/browser';
 import { normalizePath, type App, type PluginManifest } from 'obsidian';
 import { COMMUNITY_CATALOG_FILENAME } from './types/variables.ts';
 

@@ -113,7 +113,9 @@ try {
 									this.onClose();
 								}
 							}
-							export class Setting {
+							export class FileSystemAdapter {}
+export class SuggestModal extends Modal {}
+export class Setting {
 								addButton(cb) {
 									const record = { isCta: false, isWarning: false, focused: false };
 									globalThis.__qpsTestModalState.buttons.push(record);
@@ -373,6 +375,8 @@ try {
 
 	let readdZipDuringRefresh = true;
 	const fakePlugin = {
+		trackModal: () => true,
+		untrackModal: () => {},
 		settings: {
 			unofficialPluginRepos: {
 				'dev-git': 'owner/dev-git',
@@ -459,7 +463,7 @@ try {
 		await secondaryModals.confirmDevelopmentPluginUninstall(
 			fakeApp,
 			[{ id: 'normal-plugin', name: 'Normal Plugin' }],
-			{ settings: fakePlugin.settings }
+			{ settings: fakePlugin.settings, plugin: fakePlugin }
 		),
 		true
 	);
@@ -469,7 +473,7 @@ try {
 	const escapePromise = secondaryModals.confirmDevelopmentPluginUninstall(
 		fakeApp,
 		[{ id: 'dev-pkg', name: 'Dev Pkg Plugin' }],
-		{ settings: fakePlugin.settings }
+		{ settings: fakePlugin.settings, plugin: fakePlugin }
 	);
 	assert.equal(testGlobals.__qpsTestModalState.openedCount, 1);
 	assert.equal(testGlobals.__qpsTestModalState.buttons.length, 2);
@@ -522,6 +526,8 @@ try {
 			},
 			plugin: {
 				isUnloading: () => false,
+				trackModal: () => true,
+				untrackModal: () => {},
 				saveSettings: async () => {},
 				installedUpdate: async () => {},
 				getLength: () => {},
@@ -665,6 +671,9 @@ try {
 	// 5a. AddGitHubPluginModal refuses to link repo/ZIP for an already-installed dev plugin
 	{
 		const modalPlugin = {
+			isUnloading: () => false,
+			trackModal: () => true,
+			untrackModal: () => {},
 			settings: {
 				unofficialPluginRepos: {} as Record<string, string>,
 				unofficialPluginZipMode: {} as Record<string, boolean>,
@@ -713,6 +722,9 @@ try {
 			}
 		};
 		const modalPlugin = {
+			isUnloading: () => false,
+			trackModal: () => true,
+			untrackModal: () => {},
 			settings: {
 				unofficialPluginRepos: {} as Record<string, string>,
 				unofficialPluginZipMode: {} as Record<string, boolean>,
@@ -764,6 +776,9 @@ try {
 			}
 		};
 		const modalPlugin = {
+			isUnloading: () => false,
+			trackModal: () => true,
+			untrackModal: () => {},
 			settings: {
 				unofficialPluginRepos: {} as Record<string, string>,
 				unofficialPluginZipMode: {} as Record<string, boolean>,
@@ -813,6 +828,9 @@ try {
 			}
 		};
 		const modalPlugin = {
+			isUnloading: () => false,
+			trackModal: () => true,
+			untrackModal: () => {},
 			settings: {
 				unofficialPluginRepos: {} as Record<string, string>,
 				unofficialPluginZipMode: {} as Record<string, boolean>,
@@ -895,6 +913,8 @@ try {
 			plugin: {
 				settings: { installed: { 'toggle-me': toggled } },
 				isUnloading: () => false,
+				trackModal: () => true,
+				untrackModal: () => {},
 				cancelDelayedPluginEnable(): void {},
 				getLength(): void {},
 				async saveSettings(): Promise<void> {
@@ -954,6 +974,8 @@ try {
 			const owner = {
 				settings: { installed: { 'temporary-me': item } },
 				isUnloading: () => false,
+				trackModal: () => true,
+				untrackModal: () => {},
 				cancelDelayedPluginEnable(): void {},
 				getLength(): void {},
 				async saveSettings(): Promise<void> {

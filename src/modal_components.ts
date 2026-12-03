@@ -173,7 +173,7 @@ export const checkbox = (
 
 	if (modal.modalKind === 'installed' && settings.filters === Filters.byGroup) return;
 	const isQPS = modal.modalKind === 'installed';
-	contentEl.createDiv({ text: text, cls: 'qps-comm-invert' }, (el) => {
+	contentEl.createDiv({ text: text, cls: isQPS ? 'qps-comm-invert qps-author-filter' : 'qps-comm-invert' }, (el) => {
 		if (isQPS) {
 			setTooltip(
 				el,
@@ -396,7 +396,7 @@ export const populatePowerMenu = (modal: QPSModal, menu: Menu): void => {
 									const confirmReset = await confirm(
 										modal.app,
 										'reset to disable',
-										300
+										300, undefined, { plugin: modal.plugin }
 									);
 									if (confirmReset) {
 										clearRestoreState();
@@ -494,7 +494,7 @@ export const populatePowerMenu = (modal: QPSModal, menu: Menu): void => {
 											const confirmReset = await confirm(
 												modal.app,
 												'skip re-enable ?',
-												200
+												200, undefined, { plugin: modal.plugin }
 											);
 											if (confirmReset) {
 												for (const id of idsToRestore) {
@@ -567,13 +567,14 @@ export const itemTextComponent = (
 	const input = text.inputEl;
 	input.classList.add('qps-plugin-name');
 	input.readOnly = true;
+	const delayHint = pluginItem.id === 'quick-plugin-switcher'
+		? 'Delay unavailable.'
+		: Platform.isMobile
+			? 'Double-tap: startup delay.'
+			: 'Double-click: startup delay.';
 	setTooltip(
 		input,
-		pluginItem.id === 'quick-plugin-switcher'
-			? 'Delay unavailable.'
-			: Platform.isMobile
-				? 'Double-tap: startup delay.'
-				: 'Double-click: startup delay.',
+		`${delayHint}\nᴰ prefix = desktop only`,
 		{ placement: 'top' }
 	);
 	return input;
@@ -764,7 +765,7 @@ export async function handleClick(
 	evt: MouseEvent | TouchEvent,
 	modal: QPSModal | CPModal
 ): Promise<void> {
-	const elementFromPoint = getElementFromMousePosition(modal)?.parentElement;
+	const elementFromPoint = (evt.target as Element | null)?.closest('.button-container, .button-container1');
 	if (elementFromPoint?.classList.contains('button-container')) {
 		const matchingItem = findMatchingItem(
 			modal,
@@ -774,7 +775,7 @@ export async function handleClick(
 			if (modal.modalKind === 'installed') {
 				await contextMenuQPS(evt, modal, matchingItem as PluginInstalled);
 			} else {
-				contextMenuCPM(evt, modal, matchingItem as PluginCommInfo);
+				await contextMenuCPM(evt, modal, matchingItem as PluginCommInfo);
 			}
 		}
 	} else if (elementFromPoint?.classList.contains('button-container1')) {
@@ -783,7 +784,7 @@ export async function handleClick(
 			elementFromPoint.parentElement as HTMLElement
 		);
 		if (matchingItem && modal.modalKind === 'community') {
-			handleNote(evt, modal, matchingItem as PluginCommInfo);
+			await handleNote(evt, modal, matchingItem as PluginCommInfo);
 		}
 	}
 }
@@ -797,6 +798,8 @@ let element: HTMLElement;
  * Single tap → context menu, double tap → dblclick handler.
  */
 export function handleTouchStart(evt: TouchEvent, modal: QPSModal | CPModal): void {
+	// Native buttons emit click after a tap. Do not also run the single/double-tap timer.
+	if ((evt.target as Element | null)?.closest('button, input:not(.qps-plugin-name[readonly]), textarea, select, a')) return;
 	const touch = evt.changedTouches[0];
 	if (touch) modal.mousePosition = { x: touch.clientX, y: touch.clientY };
 	touchCount++;

@@ -1,6 +1,6 @@
 import { Menu, type MenuItem, Notice, Platform } from 'obsidian';
 import type { CPModal } from './community-plugins_modal.ts';
-import { handleNote } from './community_notes.ts';
+import { deletePluginNote, handleNote } from './community_notes.ts';
 import {
 	addRemoveGroupMenuItems,
 	addRemoveItemGroupMenuItems,
@@ -20,7 +20,7 @@ import {
 } from './modal_components.ts';
 import {
 	clearTemporarySwitch,
-	delayedReEnable,
+	setPluginTarget,
 	getElementFromMousePosition,
 	isCommunityPluginCatalogLoaded,
 	isDevelopmentPlugin,
@@ -218,6 +218,15 @@ export function contextMenuCPM(
 				await handleNote(evt, modal, matchingItem);
 			})
 	);
+	menu.addItem((item) =>
+		item
+			.setTitle('Delete note')
+			.setIcon('trash-2')
+			.setDisabled(!matchingItem.hasNote)
+			.onClick(async () => {
+				await deletePluginNote(modal, matchingItem);
+			})
+	);
 
 	menu.addSeparator();
 	for (const enable of [true, false]) {
@@ -293,7 +302,7 @@ export function contextMenuCPM(
 					const confirmed = await confirmDevelopmentPluginUninstall(
 						modal.app,
 						[{ id, name: matchingItem.name }],
-						{ settings: modal.plugin.settings }
+						{ settings: modal.plugin.settings, plugin: modal.plugin }
 					);
 					if (!confirmed) return;
 					const uninstalled = await uninstallPluginAndClearSource(modal, id, {
@@ -355,73 +364,39 @@ export async function contextMenuQPS(
 		);
 	}
 
-	menu.addSeparator();
-	menu.addItem((item) => {
-		if (Platform.isDesktop) {
-			const text =
-				matchingItem.target !== undefined
-					? `Run on ${TargetPlatform[matchingItem.target as unknown as keyof typeof TargetPlatform]}`
-					: 'Run on Both';
-			item.setTitle(text);
-		}
-		const submenu = Platform.isMobile
-			? menu
-			: ((item as MenuItem).setSubmenu() as Menu);
-		// Get only the string keys
-		Object.keys(TargetPlatform)
-			.filter((key) => isNaN(Number(key)))
-			.forEach((key) => {
-				let text = key;
-				if (Platform.isMobile) {
-					text = `Run on ${key}`;
-				}
-				submenu.addItem((sub) => {
-					sub.setTitle(text).onClick(async () => {
-						const target = TargetPlatform[key as keyof typeof TargetPlatform];
-						if (
-							matchingItem.isDesktopOnly &&
-							target === TargetPlatform.Mobile
-						) {
-							new Notice('Plugin is only for desktop', 2500);
-							return;
-						}
-						// set target
-						matchingItem.target = target;
-						if (matchingItem.commandified) {
-							await removeCommandFromPlugin(modal, matchingItem);
-							await addCommandToPlugin(modal, matchingItem);
-						}
-						if (matchingItem.enabled) {
-							if (
-								(target === TargetPlatform.Mobile &&
-									Platform.isDesktop) ||
-								(target === TargetPlatform.Desktop && Platform.isMobile)
-							) {
-								await modal.app.plugins.disablePluginAndSave(
-									matchingItem.id
-								);
-							} else if (
-								((target === TargetPlatform.Mobile &&
-									Platform.isMobile) ||
-									(target === TargetPlatform.Desktop &&
-										Platform.isDesktop)) &&
-								!matchingItem.delayed
-							) {
-								await delayedReEnable(modal, matchingItem.id);
-							} else if (
-								target === TargetPlatform.Both &&
-								!matchingItem.delayed
-							) {
-								await modal.app.plugins.enablePluginAndSave(
-									matchingItem.id
-								);
+	if (!matchingItem.isDesktopOnly) {
+		menu.addSeparator();
+		const addTargets = (targetMenu: Menu): void => {
+			for (const [target, label] of [
+				[TargetPlatform.Both, 'All devices'],
+				[TargetPlatform.Desktop, 'Desktop only'],
+				[TargetPlatform.Mobile, 'Mobile only']
+			] as const) {
+				targetMenu.addItem((sub) => sub
+					.setTitle(Platform.isMobile ? `Run on: ${label}` : label)
+					.setChecked((matchingItem.target ?? TargetPlatform.Both) === target)
+					.onClick(async () => {
+						try {
+							await setPluginTarget(modal, matchingItem, target);
+							if (matchingItem.commandified) {
+								await removeCommandFromPlugin(modal, matchingItem);
+								await addCommandToPlugin(modal, matchingItem);
 							}
+						} catch (error: unknown) {
+							console.warn('Could not apply plugin platform:', error);
+							new Notice('Could not apply plugin platform. Please try again.', 5000);
 						}
 						await reOpenModal(modal);
-					});
-				});
-			});
-	});
+					}));
+			}
+		};
+		if (Platform.isMobile) addTargets(menu);
+		else menu.addItem((item) => {
+			const label = matchingItem.target === TargetPlatform.Desktop ? 'Desktop only' : matchingItem.target === TargetPlatform.Mobile ? 'Mobile only' : 'All devices';
+			item.setTitle(`Run on: ${label}`);
+			addTargets((item as MenuItem).setSubmenu() as Menu);
+		});
+	}
 
 	if (isInstalled(modal.app, matchingItem.id)) {
 		menu.addSeparator();
@@ -473,7 +448,7 @@ export async function contextMenuQPS(
 		const delayDisabled = matchingItem.id === 'quick-plugin-switcher';
 		menu.addItem((item) =>
 			item
-				.setTitle(withHint(delayTitle, 'dbl-click'))
+				.setTitle(withHint(delayTitle, modal.app.isMobile ? 'double-tap name' : 'dbl-click'))
 				.setIcon('timer')
 				.setDisabled(delayDisabled)
 				.onClick(() => {
@@ -589,7 +564,8 @@ export async function contextMenuQPS(
 						if (addingCommand) {
 							new PluginCommandAddedModal(
 								modal.app,
-								getCommandPaletteName(plugin, matchingItem)
+								getCommandPaletteName(plugin, matchingItem),
+								plugin
 							).open();
 						}
 					});
@@ -659,7 +635,7 @@ export async function contextMenuQPS(
 						const confirmed = await confirmDevelopmentPluginUninstall(
 							modal.app,
 							[{ id: matchingItem.id, name: matchingItem.name }],
-							{ settings: plugin.settings }
+							{ settings: plugin.settings, plugin }
 						);
 						if (!confirmed) return;
 						const uninstalled = await uninstallPluginAndClearSource(
@@ -722,7 +698,7 @@ export function clearAllGroups(submenu: Menu, modal: CPModal | QPSModal): void {
 			const confirmReset = await confirm(
 				modal.app,
 				'Detach all groups from all plugins?',
-				300
+				300, undefined, { plugin: modal.plugin }
 			);
 			if (confirmReset) {
 				if (modal.modalKind === 'installed') {

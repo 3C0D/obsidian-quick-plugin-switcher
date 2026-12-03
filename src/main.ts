@@ -1,4 +1,7 @@
-import { Platform, Plugin, normalizePath } from 'obsidian';
+import { normalizeSettingsData } from './settings_normalization.ts';
+import { normalizeRepositoryHistory } from './repository_history.ts';
+import { isPluginPlatformMismatch, isPluginPlatformDependent } from './platform_policy.ts';
+import { Platform, Plugin, type Modal, normalizePath } from 'obsidian';
 import { around } from 'monkey-around';
 import { QPSModal } from './main_modal.ts';
 import { isEnabled } from './utils.ts';
@@ -46,7 +49,7 @@ export default class QuickPluginSwitcher extends Plugin implements CommunityCata
 	private immediatePluginEnables = new Set<string>();
 	private communityInfoUpdate: Promise<boolean> | null = null;
 	private initializationPromise: Promise<void> | null = null;
-	private activeModals = new Set<QPSModal | CPModal>();
+	private activeModals = new Set<Modal>();
 	private unloading = false;
 	private catalogManager: CommunityCatalogManager | null = null;
 
@@ -104,11 +107,16 @@ export default class QuickPluginSwitcher extends Plugin implements CommunityCata
 		return this.unloading;
 	}
 
-	trackModal(modal: QPSModal | CPModal): void {
+	trackModal(modal: Modal): boolean {
+		if (this.unloading) {
+			modal.close();
+			return false;
+		}
 		this.activeModals.add(modal);
+		return true;
 	}
 
-	untrackModal(modal: QPSModal | CPModal): void {
+	untrackModal(modal: Modal): void {
 		this.activeModals.delete(modal);
 	}
 
@@ -117,7 +125,11 @@ export default class QuickPluginSwitcher extends Plugin implements CommunityCata
 		this.register(() => {
 			this.unloading = true;
 			for (const modal of [...this.activeModals]) {
-				modal.close();
+				try {
+					modal.close();
+				} catch (error) {
+					console.warn('Could not close QPS window:', error);
+				}
 			}
 			this.activeModals.clear();
 			for (const timeoutId of this.scheduledTimeouts) {
@@ -193,6 +205,7 @@ export default class QuickPluginSwitcher extends Plugin implements CommunityCata
 				getTemporarySwitchState(this, id) === undefined &&
 				isEnabled(this, id) !== installed[id].enabled &&
 				!installed[id].delayed &&
+				!installed[id].isDesktopOnly &&
 				!(
 					installed[id].target === TargetPlatform.Mobile ||
 					installed[id].target === TargetPlatform.Desktop
@@ -206,18 +219,12 @@ export default class QuickPluginSwitcher extends Plugin implements CommunityCata
 
 	/** Returns true if the plugin is configured for a platform other than the current one. */
 	isPlatformMismatch(pluginItem: PluginInstalled): boolean {
-		return (
-			(pluginItem.target === TargetPlatform.Mobile && Platform.isDesktop) ||
-			(pluginItem.target === TargetPlatform.Desktop && Platform.isMobile)
-		);
+		return isPluginPlatformMismatch(pluginItem, Platform.isMobile);
 	}
 
 	/** Returns true if the plugin is restricted to a specific platform (not Both). */
 	isPlatformDependent(pluginItem: PluginInstalled): boolean {
-		return (
-			pluginItem.target === TargetPlatform.Mobile ||
-			pluginItem.target === TargetPlatform.Desktop
-		);
+		return isPluginPlatformDependent(pluginItem);
 	}
 
 	/** Run delayed tasks only while this plugin is loaded and report async failures. */
@@ -271,48 +278,67 @@ export default class QuickPluginSwitcher extends Plugin implements CommunityCata
 	 */
 	async handleDelayedPlugins(): Promise<void> {
 		const installed = this.settings.installed;
+		const failures: string[] = [];
 
 		for (const id of Object.keys(installed)) {
 			const pluginItem = installed[id];
 
-			if (pluginItem.commandified) {
-				await addCommandToPlugin(this, pluginItem);
-			}
-
-			// Handle delayed or platform-dependent plugins
-			if (
-				(pluginItem.delayed || this.isPlatformDependent(pluginItem)) &&
-				pluginItem.enabled
-			) {
-				if (this.isPlatformMismatch(pluginItem)) {
-					await this.app.plugins.disablePlugin(id);
-				} else if (pluginItem.delayed) {
-					// An installed plugin may already have been auto-loaded by Obsidian.
-					// Unload it without saving, then enable it after the configured delay.
-					if (this.app.plugins.getPlugin(id)) {
-						await this.app.plugins.disablePlugin(id);
-					}
-					const delay = Number.isFinite(pluginItem.time)
-						? Math.max(0, pluginItem.time * 1000)
-						: 0;
-					this.scheduleTimeout(async () => {
-						const currentItem = this.settings.installed[id];
-						if (
-							!currentItem?.enabled ||
-							this.isPlatformMismatch(currentItem) ||
-							this.app.plugins.getPlugin(id)
-						) {
-							return;
-						}
-						await this.app.plugins.enablePlugin(id);
-					}, delay, id);
-				} else {
-					await this.app.plugins.enablePlugin(id);
+			if (this.unloading) break;
+			try {
+				if (pluginItem.commandified) {
+					await addCommandToPlugin(this, pluginItem);
 				}
+
+				if (this.unloading) break;
+
+				// Handle delayed or platform-dependent plugins
+				if (
+					this.isPlatformMismatch(pluginItem) ||
+					((pluginItem.delayed || this.isPlatformDependent(pluginItem)) && pluginItem.enabled)
+				) {
+					if (this.isPlatformMismatch(pluginItem)) {
+						await this.app.plugins.disablePlugin(id);
+					} else if (pluginItem.delayed) {
+						// An installed plugin may already have been auto-loaded by Obsidian.
+						// Unload it without saving, then enable it after the configured delay.
+						if (this.app.plugins.getPlugin(id)) {
+							await this.app.plugins.disablePlugin(id);
+						}
+						if (this.unloading) break;
+						const delay = Number.isFinite(pluginItem.time)
+							? Math.max(0, pluginItem.time * 1000)
+							: 0;
+						this.scheduleTimeout(async () => {
+							const currentItem = this.settings.installed[id];
+							if (
+								!currentItem?.enabled ||
+								this.isPlatformMismatch(currentItem) ||
+								this.app.plugins.getPlugin(id)
+							) {
+								return;
+							}
+							try {
+								await this.app.plugins.enablePlugin(id);
+							} catch (error: unknown) {
+								console.error(`Quick Plugin Switcher could not start delayed plugin ${id}:`, error);
+								if (!this.unloading) new Notice(`Could not start delayed plugin: ${pluginItem.name || id}. See console for details.`, 7000);
+							}
+						}, delay, id);
+					} else {
+						await this.app.plugins.enablePlugin(id);
+					}
+				}
+
+			} catch (error: unknown) {
+				failures.push(pluginItem.name || id);
+				console.error(`Quick Plugin Switcher startup failed for ${id}:`, error);
+			} finally {
+				pluginItem.toUpdate = false;
 			}
 
-			//reset toUpdate
-			installed[id].toUpdate = false;
+		}
+		if (failures.length && !this.unloading) {
+			new Notice(`QPS could not prepare ${failures.length} plugin(s): ${failures.join(', ')}. Other plugins were still processed. See console for details.`, 10000);
 		}
 	}
 
@@ -420,10 +446,11 @@ export default class QuickPluginSwitcher extends Plugin implements CommunityCata
 					const pluginItem = plugin.settings.installed[pluginId];
 
 					if (
-						pluginItem?.delayed &&
-						pluginItem.time > 0 &&
-						!plugin.immediatePluginEnables.has(pluginId)
+						pluginItem &&
+						(((pluginItem.delayed && pluginItem.time > 0) &&
+							!plugin.immediatePluginEnables.has(pluginId)) || plugin.isPlatformDependent(pluginItem))
 					) {
+						if (plugin.isPlatformMismatch(pluginItem)) return;
 						await manager.enablePlugin(pluginId);
 						pluginItem.enabled = true;
 						await plugin.saveSettings();
@@ -454,13 +481,15 @@ export default class QuickPluginSwitcher extends Plugin implements CommunityCata
 		for (const key of Object.keys(manifests)) {
 			// plugin has been toggled from obsidian UI ? or if is delayed unabled
 			if (stillInstalled.has(key)) {
-				if (
+				if (this.isPlatformMismatch(installed[key])) {
+					if (isEnabled(this, key)) await this.app.plugins.disablePlugin(key);
+				} else if (
 					getTemporarySwitchState(this, key) === undefined &&
 					isEnabled(this, key) !== installed[key].enabled
 				) {
 					if (
 						!(
-							installed[key].delayed ||
+							installed[key].delayed || installed[key].isDesktopOnly ||
 							installed[key].target === TargetPlatform.Mobile ||
 							installed[key].target === TargetPlatform.Desktop
 						)
@@ -557,7 +586,18 @@ export default class QuickPluginSwitcher extends Plugin implements CommunityCata
 	};
 
 	async loadSettings(): Promise<void> {
-		const saved = (await this.loadData()) as Partial<QPSSettings> | null;
+		const raw: unknown = await this.loadData();
+		const normalized = normalizeSettingsData(raw);
+		if (normalized.repaired) {
+			// Abort loading if backup fails: never let startup overwrite the only copy.
+			const dir = this.manifest.dir;
+			if (!dir) throw new Error('Cannot back up invalid QPS settings: plugin directory unavailable');
+			const source = normalizePath(`${dir}/data.json`);
+			const backup = normalizePath(`${dir}/data-before-repair-${Date.now()}-${Math.random().toString(36).slice(2)}.json`);
+			await this.app.vault.adapter.write(backup, await this.app.vault.adapter.read(source));
+			console.warn(`Quick Plugin Switcher repaired invalid settings; original saved to ${backup}`);
+		}
+		const saved = normalized.data;
 		this.settings = {
 			...DEFAULT_SETTINGS,
 			installed: {},
@@ -571,6 +611,7 @@ export default class QuickPluginSwitcher extends Plugin implements CommunityCata
 			...(saved ?? {})
 		};
 		this.settings.unofficialPluginRepos ??= {};
+		this.settings.repositoryHistory = normalizeRepositoryHistory(this.settings.repositoryHistory);
 		this.settings.unofficialPluginZipMode ??= {};
 
 		// Community catalog data lives outside data.json: keep the user part in memory and

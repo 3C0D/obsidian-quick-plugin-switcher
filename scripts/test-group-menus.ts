@@ -1,0 +1,418 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import ts from 'typescript';
+import { Groups, GroupsComm, Filters, CommFilters } from '../src/types/variables.ts';
+
+const Platform = { isDesktop: true, isMobile: false };
+let refreshes = 0;
+let dropdown: any;
+class DropdownComponent {
+  options: any;
+  value = '';
+  change: any;
+  constructor(_el: unknown) {
+    dropdown = this;
+  }
+  addOptions(options: unknown) {
+    this.options = options;
+    return this;
+  }
+  setValue(value: string) {
+    this.value = value;
+    return this;
+  }
+  onChange(callback: unknown) {
+    this.change = callback;
+    return this;
+  }
+}
+const code = ts.transpileModule(fs.readFileSync('src/groups.ts', 'utf8'), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
+}).outputText;
+const exports: any = {};
+new Function('exports', 'require', code)(exports, (id: string) => {
+  if (id === 'obsidian') return { Platform, DropdownComponent, Notice: class {} };
+  if (id === './types/variables.ts') return { Groups, GroupsComm, Filters, CommFilters };
+  if (id === './utils.ts')
+    return {
+      withHint: (text: string) => text,
+      removeItem: (items: number[], value: number) => {
+        const index = items.indexOf(value);
+        if (index >= 0) items.splice(index, 1);
+      }
+    };
+  if (id === './modal_utils.ts')
+    return {
+      reOpenModal: async () => {
+        refreshes++;
+      }
+    };
+  return {};
+});
+class Menu {
+  items: any[] = [];
+  addItem(callback: (item: any) => void): void {
+    const item = {
+      title: '',
+      disabled: false,
+      action: async () => {},
+      setTitle(value: string) {
+        this.title = value;
+        return this;
+      },
+      setDisabled(value: boolean) {
+        this.disabled = value;
+        return this;
+      },
+      onClick(value: () => Promise<void>) {
+        this.action = value;
+        return this;
+      }
+    };
+    callback(item);
+    this.items.push(item);
+  }
+}
+let passed = 0;
+for (const mobile of [false, true])
+  for (const kind of ['installed', 'community']) {
+    Platform.isMobile = mobile;
+    Platform.isDesktop = !mobile;
+    for (const key of Object.keys(Groups)) delete Groups[key];
+    for (const key of Object.keys(GroupsComm)) delete GroupsComm[key];
+    Object.assign(Groups, { SelectGroup: 'All', Group1: 'Installed only' });
+    Object.assign(GroupsComm, {
+      SelectGroup: 'All',
+      Group1: 'Community one',
+      Group2: 'Community two'
+    });
+    const installed = {
+      id: 'same',
+      groupInfo: { groupIndices: [] as number[], hidden: false }
+    };
+    const community = {
+      id: 'same',
+      groupCommInfo: { groupIndices: [] as number[], hidden: false }
+    };
+    const settings = {
+      installed: { same: installed },
+      commPlugins: { same: community },
+      groups: { 1: { hidden: false } },
+      groupsComm: { 1: { hidden: false }, 2: { hidden: true } }
+    };
+    const modal = { modalKind: kind, plugin: { settings } };
+    const item = kind === 'installed' ? installed : community;
+    const own = kind === 'installed' ? installed.groupInfo : community.groupCommInfo;
+    const other = kind === 'installed' ? community.groupCommInfo : installed.groupInfo;
+    const add = new Menu();
+    exports.addToGroupSubMenu(add, item, modal);
+    assert.deepEqual(
+      add.items.map((i) => i.title),
+      kind === 'installed'
+        ? ['Add to Installed only']
+        : ['Add to Community one', 'Add to Community two']
+    );
+    const index = kind === 'installed' ? 1 : 2;
+    await add.items.at(-1).action();
+    assert.deepEqual(own.groupIndices, [index]);
+    assert.deepEqual(other.groupIndices, []);
+    assert.equal(own.hidden, kind === 'community');
+    assert.equal(other.hidden, false);
+    const again = new Menu();
+    exports.addToGroupSubMenu(again, item, modal);
+    if (mobile) assert.ok(!again.items.some((i) => i.title === add.items.at(-1).title));
+    else assert.equal(again.items.at(-1).disabled, true);
+    const remove = new Menu();
+    exports.addRemoveItemGroupMenuItems(modal, remove, item);
+    assert.deepEqual(
+      remove.items.map((i) => i.title),
+      [kind === 'installed' ? 'Remove from Installed only' : 'Remove from Community two']
+    );
+    await remove.items[0].action();
+    assert.deepEqual(own.groupIndices, []);
+    assert.deepEqual(other.groupIndices, []);
+    const empty = new Menu();
+    exports.addRemoveItemGroupMenuItems(modal, empty, item);
+    assert.equal(empty.items.length, 0);
+    passed++;
+  }
+assert.equal(refreshes, 8);
+console.log(
+  `${passed} group menu scenarios passed: desktop/mobile × installed/community, add/remove callbacks and isolation.`
+);
+
+Groups.Group2 = 'Installed two';
+Groups.Group3 = 'Installed three';
+GroupsComm.Group3 = 'Community three';
+let visibilityPassed = 0;
+for (const kind of ['installed', 'community'])
+  for (const hidden of [false, true]) {
+    const info = (indices: number[], state = true) => ({
+      groupIndices: indices,
+      hidden: state
+    });
+    const own = {
+      a: info([1]),
+      b: info([1]),
+      c: info([1, 2]),
+      d: info([1, 3]),
+      untouched: info([2])
+    };
+    const installed = Object.fromEntries(
+      Object.entries(own).map(([id, groupInfo]) => [id, { id, groupInfo }])
+    );
+    const community = Object.fromEntries(
+      Object.entries(own).map(([id, groupCommInfo]) => [
+        id,
+        { id, repo: 'o/r', groupCommInfo }
+      ])
+    );
+    const otherInfo = info([1]);
+    const settings = {
+      installed: kind === 'installed' ? installed : { other: { groupInfo: otherInfo } },
+      commPlugins:
+        kind === 'community' ? community : { other: { groupCommInfo: otherInfo } },
+      groups: { 1: { hidden }, 2: { hidden: true }, 3: { hidden: false } },
+      groupsComm: { 1: { hidden }, 2: { hidden: true }, 3: { hidden: false } }
+    };
+    const modal = { modalKind: kind, plugin: { settings } };
+    const empty = new Menu();
+    exports.addRemoveGroupMenuItems(modal, empty, 1);
+    assert.equal(empty.items.length, 1);
+    await empty.items[0].action();
+    assert.deepEqual(own.a.groupIndices, []);
+    assert.equal(own.a.hidden, false);
+    assert.deepEqual(own.b.groupIndices, []);
+    assert.equal(own.b.hidden, false);
+    assert.deepEqual(own.c.groupIndices, [2]);
+    assert.equal(own.c.hidden, true);
+    assert.deepEqual(own.d.groupIndices, [3]);
+    assert.equal(own.d.hidden, false);
+    assert.deepEqual(own.untouched, info([2]));
+    assert.deepEqual(otherInfo, info([1]));
+    const activeGroups = kind === 'installed' ? settings.groups : settings.groupsComm;
+    const otherGroups = kind === 'installed' ? settings.groupsComm : settings.groups;
+    assert.equal(activeGroups[1].hidden, false);
+    assert.equal(otherGroups[1].hidden, hidden);
+    // Removing the last hidden membership individually must reveal the card too.
+    const item = kind === 'installed' ? installed.c : community.c;
+    const remove = new Menu();
+    exports.addRemoveItemGroupMenuItems(modal, remove, item);
+    assert.equal(remove.items.length, 1);
+    await remove.items[0].action();
+    assert.deepEqual(own.c.groupIndices, []);
+    assert.equal(own.c.hidden, false);
+    own.c.groupIndices = [1, 2];
+    own.c.hidden = true;
+    const removeOne = new Menu();
+    exports.addRemoveItemGroupMenuItems(modal, removeOne, item);
+    await removeOne.items
+      .find((entry) =>
+        entry.title.includes(kind === 'installed' ? 'Installed only' : 'Community one')
+      )
+      .action();
+    assert.deepEqual(own.c.groupIndices, [2]);
+    assert.equal(own.c.hidden, true);
+    await exports.rmvAllGroupsFromPlugin(modal, item);
+    assert.deepEqual(own.c.groupIndices, []);
+    assert.equal(own.c.hidden, false);
+    visibilityPassed++;
+  }
+console.log(
+  `${visibilityPassed} group visibility scenarios passed, covering clear/single removal/remove all and multiple memberships.`
+);
+
+// Execute the actual rename handler with deterministic timers and an inline-input mock.
+const renameSource = ts.createSourceFile(
+  'groups.ts',
+  fs.readFileSync('src/groups.ts', 'utf8'),
+  ts.ScriptTarget.Latest,
+  true
+);
+const renameStatement = renameSource.statements.find(
+  (node) =>
+    ts.isVariableStatement(node) &&
+    node.declarationList.declarations.some(
+      (d) => d.name.getText(renameSource) === 'editGroupName'
+    )
+)!;
+const renameCode = ts.transpileModule(renameStatement.getText(renameSource), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
+}).outputText;
+for (const kind of ['installed', 'community'])
+  for (const changed of [false, true]) {
+    const timers: (() => Promise<void>)[] = [];
+    const reopen: unknown[][] = [];
+    let restored = false;
+    const span = { textContent: 'Original' };
+    const input: any = {
+      value: 'Original',
+      replaceWith: (node: unknown) => {
+        assert.equal(node, span);
+        restored = true;
+      }
+    };
+    const rename: any = {};
+    new Function('exports', 'createInput', 'reOpenModal', 'setTimeout', renameCode)(
+      rename,
+      () => input,
+      async (...args: unknown[]) => {
+        reopen.push(args);
+      },
+      (callback: () => Promise<void>) => timers.push(callback)
+    );
+    const settings = {
+      groups: { 1: { name: 'Original' } },
+      groupsComm: { 1: { name: 'Original' } }
+    };
+    const modal = { modalKind: kind, isDblClick: false, plugin: { settings } };
+    rename.editGroupName(modal, span, 1);
+    input.value = changed ? 'New name' : 'Original';
+    input.onkeydown({ key: 'Enter', preventDefault() {} });
+    input.onblur();
+    for (const run of timers) await run();
+    if (changed) {
+      assert.equal(reopen.length, 1);
+      assert.deepEqual(reopen[0], [modal, false, true, true]);
+      assert.equal(
+        (kind === 'installed' ? settings.groups : settings.groupsComm)[1].name,
+        'New name'
+      );
+      assert.equal(
+        (kind === 'installed' ? settings.groupsComm : settings.groups)[1].name,
+        'Original'
+      );
+    } else {
+      assert.equal(reopen.length, 0);
+      assert.equal(restored, true);
+    }
+  }
+console.log(
+  '4 group rename scenarios passed: unchanged restores in place, changed preserves scroll, Enter+blur runs once.'
+);
+
+// A11: exercise real dropdown, removal callbacks, title rebuild and community filter.
+const commFile = ts.createSourceFile(
+  'community.ts',
+  fs.readFileSync('src/community-plugins_modal.ts', 'utf8'),
+  ts.ScriptTarget.Latest,
+  true
+);
+const filterNode = commFile.statements.find(
+  (node) => ts.isFunctionDeclaration(node) && node.name?.text === 'cpmModeSort'
+)!;
+const filterCode = ts.transpileModule(filterNode.getText(commFile), {
+  compilerOptions: { target: ts.ScriptTarget.ES2022 }
+}).outputText;
+const communityFilter = new Function(
+  'CommFilters',
+  'getIndexFromSelectedGroup',
+  filterCode + '; return cpmModeSort;'
+)(CommFilters, exports.getIndexFromSelectedGroup);
+let selectionPassed = 0;
+for (const kind of ['installed', 'community']) {
+  Object.assign(Groups, {
+    SelectGroup: 'All',
+    Group1: 'Installed one',
+    Group2: 'Installed two'
+  });
+  Object.assign(GroupsComm, {
+    SelectGroup: 'All',
+    Group1: 'Community one',
+    Group2: 'Community two'
+  });
+  const settings: any = {
+    selectedGroup: 'Group1',
+    selectedGroupComm: 'Group2',
+    filters: Filters.byGroup,
+    filtersComm: CommFilters.byGroup,
+    groups: {},
+    groupsComm: {},
+    installed: { a: { groupInfo: { groupIndices: [1, 2] } } },
+    commPlugins: {
+      a: { repo: 'o/a', groupCommInfo: { groupIndices: [1] } },
+      b: { repo: 'o/b', groupCommInfo: { groupIndices: [2] } }
+    }
+  };
+  const modal = { modalKind: kind, plugin: { settings, lengthAll: 1 } };
+  const key = kind === 'community' ? 'selectedGroupComm' : 'selectedGroup';
+  const other = kind === 'community' ? 'selectedGroup' : 'selectedGroupComm';
+  const otherInitial = settings[other];
+  exports.byGroupDropdowns(modal, {});
+  assert.equal(dropdown.value, settings[key]);
+  await dropdown.change('Group2');
+  assert.equal(settings[key], 'Group2');
+  assert.equal(settings[other], otherInitial);
+  assert.deepEqual(communityFilter(modal, ['a', 'b'], new Set(), new Set()), ['b']);
+  selectionPassed++;
+  // Emptying the selected group resets only this window.
+  const menu = new Menu();
+  exports.addRemoveGroupMenuItems(modal, menu, 2);
+  await menu.items[0].action();
+  assert.equal(settings[key], 'SelectGroup');
+  assert.equal(settings[other], otherInitial);
+  selectionPassed++;
+  settings[key] = 'Group6';
+  exports.setGroupTitle(modal, kind === 'community' ? GroupsComm : Groups, 1);
+  assert.equal(settings[key], 'SelectGroup');
+  assert.equal(settings[other], otherInitial);
+  selectionPassed++;
+  settings[key] = 'Group1';
+  exports.byGroupDropdowns(modal, {});
+  assert.equal(dropdown.value, 'Group1');
+  const remove = new Menu();
+  const item = kind === 'community' ? settings.commPlugins.a : settings.installed.a;
+  exports.addRemoveItemGroupMenuItems(modal, remove, item);
+  await remove.items[0].action();
+  assert.equal(settings[key], 'SelectGroup');
+  assert.equal(settings[other], otherInitial);
+  selectionPassed++;
+}
+console.log(`${selectionPassed} independent group selection scenarios passed.`);
+
+const settingsFile = ts.createSourceFile(
+  'settings.ts',
+  fs.readFileSync('src/settings.ts', 'utf8'),
+  ts.ScriptTarget.Latest,
+  true
+);
+const settingsClass = settingsFile.statements.find(
+  (node) => ts.isClassDeclaration(node) && node.name?.text === 'QPSSettingTab'
+) as ts.ClassDeclaration;
+const reduction = settingsClass.members.find(
+  (node) =>
+    ts.isMethodDeclaration(node) &&
+    node.name.getText(settingsFile) === 'handleGroupReduction'
+)!;
+const reductionCode = ts.transpileModule(
+  'class Reduction { ' + reduction.getText(settingsFile) + ' }',
+  { compilerOptions: { target: ts.ScriptTarget.ES2022 } }
+).outputText;
+const Reduction = new Function(reductionCode + ';return Reduction;')();
+for (const community of [false, true]) {
+  for (const selected of ['Group1', 'Group3']) {
+    const tab = new Reduction();
+    const settings = {
+      selectedGroup: 'Group3',
+      selectedGroupComm: 'Group3',
+      installed: {},
+      commPlugins: {}
+    };
+    const key = community ? 'selectedGroupComm' : 'selectedGroup';
+    const other = community ? 'selectedGroup' : 'selectedGroupComm';
+    settings[key] = selected;
+    tab.plugin = { settings };
+    let saves = 0;
+    tab.persistSettings = async () => {
+      saves++;
+    };
+    await tab.handleGroupReduction(
+      community ? 'numberOfGroupsComm' : 'numberOfGroups',
+      1
+    );
+    assert.equal(settings[key], selected === 'Group1' ? 'Group1' : 'SelectGroup');
+    assert.equal(settings[other], 'Group3');
+    assert.equal(saves, 1);
+  }
+}
+console.log('4 settings group-reduction selection scenarios passed.');

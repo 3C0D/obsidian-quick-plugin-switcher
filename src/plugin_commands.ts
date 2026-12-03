@@ -1,7 +1,7 @@
+import { isPluginPlatformMismatch } from './platform_policy.ts';
 import { Notice, Platform } from 'obsidian';
 import type QuickPluginSwitcher from './main.ts';
 import type { QPSModal } from './main_modal.ts';
-import { TargetPlatform } from './types/variables.ts';
 
 /** Returns the command identifier registered with Obsidian for an installed plugin. */
 export function getPluginCommandId(pluginItem: PluginInstalled): string {
@@ -31,24 +31,32 @@ export async function addCommandToPlugin(
 ): Promise<void> {
 	const plugin = 'plugin' in modal ? modal.plugin : modal;
 	if (!pluginItem.commandified) return;
-	const disabled =
-		(Platform.isDesktop && pluginItem.target === TargetPlatform.Mobile) ||
-		(Platform.isMobile && pluginItem.target === TargetPlatform.Desktop);
+	let running = false;
+
 	plugin.addCommand({
 		id: getPluginCommandId(pluginItem),
 		name: getPluginCommandName(pluginItem),
 		callback: async () => {
-			const isLoaded = modal.app.plugins.getPlugin(pluginItem.id);
-			if (disabled) {
+			if (running) return;
+			if (isPluginPlatformMismatch(pluginItem, Platform.isMobile)) {
 				new Notice(`${pluginItem.name} not available on this platform`, 2500);
 				return;
 			}
-			if (isLoaded) {
-				new Notice(`${pluginItem.name} disabled`, 2500);
-				modal.app.plugins.disablePlugin(pluginItem.id);
-			} else {
-				new Notice(`${pluginItem.name} enabled`, 2500);
-				modal.app.plugins.enablePlugin(pluginItem.id);
+			running = true;
+			const desiredEnabled = !modal.app.plugins.getPlugin(pluginItem.id);
+			try {
+				// Palette switches remain runtime-only, as before.
+				if (desiredEnabled) await modal.app.plugins.enablePlugin(pluginItem.id);
+				else await modal.app.plugins.disablePlugin(pluginItem.id);
+				if (!!modal.app.plugins.getPlugin(pluginItem.id) !== desiredEnabled) {
+					throw new Error('The plugin did not reach the requested state.');
+				}
+				new Notice(`${pluginItem.name} ${desiredEnabled ? 'enabled' : 'disabled'}`, 2500);
+			} catch (error: unknown) {
+				console.warn(`Quick Plugin Switcher could not switch ${pluginItem.id}:`, error);
+				new Notice(`Could not ${desiredEnabled ? 'enable' : 'disable'} ${pluginItem.name}. See console for details.`, 5000);
+			} finally {
+				running = false;
 			}
 		}
 	});

@@ -116,3 +116,137 @@ Les tests simulent les requêtes et leur invalidation ; le cycle de vie du moteu
 Pas vraiment un test. Télécharge la liste officielle des plugins communautaires depuis GitHub (**connexion Internet nécessaire**) et vérifie que chaque identifiant est accepté par `isValidPluginId()`.
 
 Fin normale : `Validated <nombre> official community plugin IDs.`
+
+## Notes personnelles — étape 1
+
+`yarn test:notes` : onze scénarios sur la classe réelle de l’éditeur et le callback de stockage, avec dépendances Obsidian simulées. Vérifie le refus sans écriture des H1 (y compris indentation, tabulation et CRLF), la correction du même brouillon, les H2/H3, les tags, la suppression volontaire par texte vide et l’annulation sans écriture.
+
+À vérifier dans Obsidian : saisir un H1 dans une note existante puis quitter le champ ; vérifier que le texte reste corrigeable et que le fichier n’a pas changé. Remplacer par un H2 puis sauvegarder. Les autres défauts de découpage des sections et de modifications concurrentes ne sont pas corrigés par cette étape.
+
+## Notes personnelles — étape 2
+
+`yarn test:notes` comprend aussi dix scénarios sur le stockage : titres préfixes (Git/GitHub), corps identiques, section vide intermédiaire, suppression ciblée, noms contenant des caractères regex, CRLF, absence de ligne vide après le titre, absence de saut final et exemples avec clôtures backticks/tildes. Le total est de 21 scénarios. Aucun changement de format ni migration ; les sauvegardes concurrentes restent hors périmètre.
+
+## Notes personnelles — étape 3 : éditeur explicite
+
+L'éditeur utilise maintenant **Save** et **Cancel** ; la perte de focus ne fait rien. La croix/Échap ferment sans sauvegarder. Save refuse les H1 avec une notice sans fermer la fenêtre. Une erreur d'enregistrement garde le brouillon et permet une nouvelle tentative ; les clics Save simultanés sont ignorés pendant l'écriture.
+
+`yarn test:notes` : 25 scénarios au total (15 éditeur/annulation, 10 stockage ciblé). Les mocks ne valident pas le rendu CSS ni le comportement réel de la croix/Échap d'Obsidian.
+
+À vérifier dans Obsidian : largeur étroite, petit écran et clavier mobile ; zone de texte sans débordement horizontal, boutons accessibles, clic hors du texte sans sauvegarde, Cancel/croix/Échap sans modification, Save valide et ferme, H1 refusé avec texte conservé, H2 accepté. Effacer le texte puis Save supprime la note comme auparavant.
+
+### Étape 4 — suppression explicite
+
+Le bouton **Delete note** est maintenant la seule action de suppression. **Save** avec un texte vide conserve le titre du plugin, y compris pour une fiche vide. La courte indication en haut précise que le document Markdown est éditable et accepte les titres à partir du niveau 2. Ces règles remplacent les instructions précédentes sur l'effacement du texte.
+
+`yarn test:notes` : 28 scénarios. Vérifier dans Obsidian le placement de Delete note à droite de l'indication (retour à la ligne sur écran étroit), la conservation d'une fiche vide avec Save, et sa suppression uniquement avec Delete note.
+
+### Étape 5 — suppression depuis le menu contextuel
+
+Une entrée directe **Delete note** apparaît sous **Plugin notes**, désactivée si `hasNote` est faux. Elle retire seulement la section exacte du plugin et actualise son indicateur sans ouvrir l'éditeur. Une section absente n'est pas créée. `yarn test:notes` couvre trois cas supplémentaires : corps identiques dans deux sections, nouvelle suppression d'une section absente et suppression d'une section vide (31 scénarios au total). À vérifier dans Obsidian : placement et état grisé de l'entrée sur desktop/mobile, puis disparition de l'indicateur après suppression. La fiabilité de `hasNote` après édition externe reste un sujet séparé.
+
+## Isolation des erreurs au démarrage
+
+`yarn test:startup` : dix scénarios sur les méthodes réelles extraites de `main.ts`, avec un gestionnaire de plugins simulé. Échecs de désactivation, activation immédiate, inscription d'une commande et activation différée ; poursuite des plugins suivants, délais conservés, état désiré inchangé, gardes disabled/mismatch/already-loaded, arrêt avant traitement si QPS se décharge, et préchargement du catalogue après une erreur isolée.
+
+Dans Obsidian : vérifier les délais sur plusieurs plugins ; en environnement de test, provoquer une erreur sur l'un d'eux et vérifier que les suivants restent traités. Les échecs de préparation produisent un bilan unique, les échecs d'activation différée une notice au moment de l'échec. Ce correctif n'isole pas les erreurs des étapes précédentes de l'initialisation (`updateInstalledPlugins`, wrappers, synchronisation), ni celles de l'installation par lot.
+
+## Plateformes / configuration partagée
+
+Voir [PLATFORM_SYNC.md](PLATFORM_SYNC.md) pour le contrat fonctionnel, la réalisation, les limites et la matrice manuelle. `yarn test:platform` couvre 32 combinaisons sur les méthodes réelles et la politique commune, avec gestionnaire Obsidian simulé. Ne pas confondre ces tests avec une validation de synchronisation réelle ou un essai mobile physique.
+
+## Chargement initial sans Node.js
+
+`yarn test:mobile-load` vérifie le bundle complet dans un contexte simulé mobile, sans packages Node disponibles. Régression ciblée : import de `module.createRequire` via l'entrée Node de fflate. Il ne démarre pas le cycle de vie Obsidian. Réexécuter l'émulation mobile dans Obsidian après déploiement pour confirmer le chargement réel.
+
+## Boutons mobile : menus et notes
+
+`yarn test:mobile-actions` vérifie le routage des clics à partir de leur cible, l'absence de timer tactile pour les contrôles natifs et l'inscription/retrait du listener click hors des branches desktop. Voir PLATFORM_SYNC.md pour les vérifications manuelles nécessaires. Ces mocks ne reproduisent pas la séquence d'événements complète d'un écran tactile.
+
+## Filtres de compatibilité native desktop
+
+`yarn test:desktop-filter` : sept scénarios sur le vrai `modeSort`. Desktop only sélectionne strictement `isDesktopOnly === true` ; Not desktop only inclut false/absent. La cible QPS Desktop/Mobile n'intervient pas. Les filtres s'appliquent aux résultats de recherche existants et conservent le tri alphabétique sans modifier la liste d'entrée. Les règles existantes de masquage des cartes restent appliquées ensuite ; sur mobile, les plugins nativement desktop-only restent invisibles, même avec ce filtre. Vérifier les deux nouvelles options dans le sélecteur de la fenêtre installée.
+
+## Historique des dépôts GitHub
+
+`yarn test:repository-history` vérifie normalisation des données sauvegardées, déduplication insensible à la casse, limite de 50 dépôts, recherche par mots/nom/identifiant, et le vrai formulaire avec dépendances Obsidian simulées : sélection depuis les trois champs, URL remplissant owner/repository, saisie séparée retirant la priorité de l'ancienne URL, absence de mémorisation à la simple saisie, ajout après succès, effacement et fermeture des suggesteurs. Les chemins d'installation existants restent couverts par `test:dev-plugin`.
+
+Les entrées sont ajoutées après installation réussie ou association réussie d'un plugin déjà installé, jamais après un échec de validation/installation. L'historique stocke uniquement dépôt canonique, nom du manifeste et identifiant, reste après désinstallation et utilise les réglages QPS (donc peut être synchronisé si ces réglages le sont). La sélection ne remplace jamais la validation réseau lors d'une nouvelle installation. Les anciens dépôts déjà enregistrés avant cette fonctionnalité ne sont pas rétroactivement importés.
+
+À vérifier dans Obsidian : suggestions souris/clavier/tactile dans les trois champs, collage URL, installation puis réouverture, désinstallation/réinstallation depuis l'historique, Clear history. Aucun envoi réseau à la simple recherche dans l'historique.
+
+Les suggestions sont maintenant spécifiques au champ : URL = fiche complète et remplissage des trois champs ; Publisher = propriétaire seul ; Repository = nom du dépôt seul. Les deux derniers ne changent que leur propre champ et effacent l'ancienne URL prioritaire. Les valeurs répétées sont dédupliquées dans chaque liste. Le test couvre aussi le rendu réel des suggestions et la déduplication des propriétaires.
+
+## Menus de groupes : isolation entre fenêtres
+
+`yarn test:group-menus` couvre quatre parcours (installed/community × desktop/mobile) sur les fonctions réelles : noms et nombres de groupes différents, ajout au groupe communautaire supplémentaire, propagation de son état masqué uniquement à la fiche communautaire, entrée déjà membre grisée sur desktop/omise sur mobile, retrait depuis le bon groupe et absence d'effet sur la fiche de même identifiant dans l'autre fenêtre. Les menus sans appartenance sont vides et chaque action rafraîchit sa fenêtre.
+
+Correctif A5 : choisir Groups ou GroupsComm pour l'énumération des menus Add to group / Remove from group. Le callback utilisait déjà la bonne collection d'appartenances ; le défaut ne démontrait pas de contamination des données entre fenêtres. Le retrait lisait déjà le bon nom, mais pouvait manquer les groupes supplémentaires. Ce changement ne concerne pas Install plugins in group, la sélection du filtre de groupe ni le recalcul de visibilité après retrait.
+
+### Visibilité après retrait des groupes — A6
+
+`yarn test:group-menus` couvre désormais huit parcours : quatre menus et quatre scénarios de visibilité (fenêtre installed/community × groupe initialement masqué/non masqué). Après vidage : tous les membres sans autre groupe masqué redeviennent visibles, les autres restent masqués, les fiches non membres et l'autre fenêtre sont inchangées. Le drapeau du groupe vidé est réinitialisé après traitement. Vérifie aussi retrait individuel avec/sans autre groupe masqué, puis retrait de toutes les appartenances.
+
+Le recalcul ne répare pas rétroactivement toutes les anciennes fiches orphelines ; il s'applique aux retraits effectués avec cette version. La réduction du nombre de groupes dans les réglages reste un chemin distinct, non modifié ici.
+
+### Disposition des groupes sur mobile
+
+Vérification manuelle : plugins sans groupe, avec un groupe et avec six groupes ; pastilles sur la seconde ligne du nom, bouton ⋮ dans sa propre colonne sans chevauchement. Tester largeur étroite, zoom et nom long ; vérifier que le clic menu fonctionne toujours et que la disposition desktop ne change pas. Pas de validation CSS automatisée pour cette étape.
+
+Régression mobile corrigée : le libellé du plugin est un input readonly. Il ne doit pas être exclu du double-tap avec les vrais contrôles de saisie. `test:mobile-actions` vérifie maintenant deux touchstart sur ce libellé, l'annulation du timer simple tap, le routage réel vers l'éditeur de délai et l'exclusion persistante des boutons/champs éditables. Confirmer le double-tap dans Obsidian en émulation tactile ; un double-clic de souris seul en mode mobile n'émet pas nécessairement ces événements.
+
+Les tests mobile-actions rendent aussi les branches réelles des légendes mobiles : instructions double-tap et ⋮, absence de souris/raccourcis clavier/appui long dans leur texte. Vérifier dans Obsidian le retour à la ligne, la lisibilité et les infobulles de groupes/switches ; le desktop conserve ses indications de souris et clavier.
+
+Le test mobile-actions couvre le bouton ⋮ des groupes : absent sur desktop, clic mobile vers le groupe et le cercle appropriés, propagation du clic arrêtée ; entrée Rename group ciblant le nom du bon groupe. Les tests de menus/visibilité des groupes restent verts. Le rendu des boutons et les opérations du menu dans l'application nécessitent une vérification manuelle.
+
+### Renommage d'un groupe et défilement
+
+Quatre scénarios supplémentaires dans `test:group-menus` : fenêtres installed/community × nom inchangé/modifié. Sans modification, le span original remplace l'input sans sauvegarde ni reconstruction de liste ; sinon, `reOpenModal` est appelé avec conservation du scroll. Enter puis blur ne déclenche qu'un seul traitement. À vérifier dans Obsidian desktop/mobile avec une liste défilée : entrer puis quitter le renommage sans toucher au texte, puis renommer réellement. Le test vérifie le paramètre de conservation, pas le scroll natif du navigateur/clavier virtuel.
+
+## Résultats fiables des actions — A7/A8
+
+`yarn test:action-errors` : douze scénarios sur les vraies fonctions avec dépendances simulées. Commandes : activation/désactivation réussies, rejet asynchrone et opération résolue sans changement d'état ; aucune notice avant la fin, pas de succès trompeur, invocation concurrente ignorée, intention persistante inchangée (sémantique runtime-only conservée). Lots : poursuite après échec de manifeste, installation, activation ou activation sans chargement ; plugins déjà installés ignorés, mode installation seule, bilan distinct installation/activation et rafraîchissement final.
+
+Les lots produisent désormais une notice récapitulative plutôt que des notices par plugin. Ces correctifs ne définissent pas de nouvelle politique de gestion des états temporaires/délais pour les commandes. Essai Obsidian conseillé : lot avec un plugin qui échoue à démarrer, puis commande de palette sur ce plugin.
+
+
+## Sélection indépendante des groupes — A11
+
+`yarn test:group-menus` couvre désormais 24 scénarios, dont douze ajoutés pour A11 : valeur et callback du sélecteur dans chaque fenêtre, filtre communautaire effectif, vidage du groupe sélectionné, retrait du dernier membre, reconstruction avec sélection absente et réduction du nombre de groupes (sélection conservée ou supprimée). Les vérifications affirment que l'autre fenêtre garde sa sélection. Les fonctions réelles sont transpillées avec les composants Obsidian simulés ; cela ne constitue pas un essai DOM dans Obsidian.
+
+
+## Import d'un autre vault — A13
+
+`yarn test:vault-import` : dix scénarios sur la vraie fonction, dialogues simulés et dossiers temporaires réels : deux vaults de même nom, configurations standard/personnalisée, exclusion du vault courant et d'un alias symbolique, annulation de chacun des deux dialogues, refus d'un dossier extérieur/inaccessible, suggestion issue de `configDir`, garde mobile. La sélection d'un dossier personnalisé reste possible même si `.obsidian` existe. Vérifier manuellement les dialogues natifs Electron (notamment affichage des dossiers cachés) et les chemins Windows.
+
+### Choix parmi les vaults connus (desktop)
+
+`yarn test:vault-import` vérifie aussi la lecture défensive du registre `obsidian.json`, les entrées absentes/invalides, les chemins périmés, les doublons et liens symboliques, l'exclusion du vault courant et la conservation de vaults homonymes. Le sélecteur affiche nom et chemin ; le choix manuel reste toujours disponible. Tests de recherche, sélection, annulation et fermeture avant callback avec `SuggestModal` simulé. Le chemin de configuration global provient d'Electron `app.getPath('userData')`, avec repli sur les emplacements Windows/macOS/Linux usuels. Toute erreur de lecture laisse l'import manuel disponible. Aucun registre n'est écrit. Dialogue natif et rendu à vérifier dans Obsidian desktop.
+
+## Réglages installés anciens/invalides — A12
+
+`yarn test:settings` vérifie normalisation sans mutation, types stricts (pas de conversion de la chaîne « false » en true), collections nulles, entrées installées incomplètes, appartenances dédupliquées, délais négatifs/non finis, cibles invalides, filtres, compteurs et préservation des champs inconnus. Normalisation idempotente. Exécution de la vraie méthode `loadSettings` : copie du texte original de data.json avant application, et abandon si écriture de sauvegarde impossible. Fichier de sauvegarde horodaté `data-before-repair-*.json` dans le dossier du plugin, sans Node. Les JSON syntaxiquement illisibles restent gérés par `loadData` d'Obsidian, hors de cette réparation structurelle. La normalisation du catalogue communautaire reste dans son gestionnaire existant. La réconciliation à chaud des commandes et délais après une modification externe des réglages n'est pas traitée par cette étape.
+
+## Déchargement — fenêtres secondaires (A14)
+
+`yarn test:modal-lifecycle` vérifie l'enregistrement des fenêtres secondaires, leur fermeture au déchargement, le retrait lors d'une fermeture normale et l'impossibilité de rouvrir une ancienne instance après rechargement. Les fenêtres de `secondary_modals.ts` étendent directement `Modal` et rejoignent le registre `activeModals` existant de QPS depuis `onOpen`, puis le quittent dans `onClose` ; leurs `onClose` existants libèrent README, suggesters et confirmations (résolution false). Les actions notes/commandes et plusieurs étapes GitHub vérifient l'état du propriétaire avant de poursuivre ; les rendus README obsolètes sont ignorés. Les opérations d'écriture déjà engagées ne sont pas annulées transactionnellement. Le sélecteur des vaults et les dialogues natifs Electron ne sont pas intégrés à ce registre dans cette étape. Tests simulés ; vérifier dans Obsidian : ouvrir note/README/confirmation, désactiver ou recharger QPS, vérifier fermeture sans sauvegarde automatique et absence de réouverture tardive.
+
+
+### Simplification du nettoyage A14
+
+Le second registre global, `WeakMap` et `ManagedModal` ont été supprimés. Un seul registre appartient à l'instance QPS. Les fenêtres secondaires utilisent directement `Modal`, `onOpen` et `onClose` ; les confirmations reçoivent explicitement le plugin via leurs options. Les gardes asynchrones appellent directement `plugin.isUnloading()`. `test:modal-lifecycle` exécute les vraies méthodes du registre et vérifie les branchements des fenêtres ; les tests notes, dépôts et développement couvrent leurs callbacks existants. La fermeture standard Obsidian n'est plus surchargée.
+
+### Renforcement de la validation A14 après revue
+
+Le propriétaire QPS est désormais obligatoire dans les confirmations et la fenêtre d'information sur les commandes : TypeScript refuse son omission. Le test de cycle de vie exécute le véritable callback enregistré par `onload` et la véritable classe `ConfirmModal` avec composants simulés : une fermeture qui lève n'empêche pas les suivantes, le registre est vidé, les temporisations annulées et le cache réinitialisé ; la confirmation fermée au déchargement répond `false` exactement une fois et libère son timer de focus. L'ouverture tentée pendant le déchargement est refusée avant construction de l'interface.
+
+L'utilisateur indique avoir effectué des essais dans Obsidian au cours de cette session. Le détail des scénarios A14 effectivement parcourus n'étant pas précisé, cela ne vaut pas validation exhaustive du déchargement ou de toutes les plateformes. Le brouillon non sauvegardé d'une note reste abandonné lors du déchargement, conformément à l'absence de sauvegarde automatique ; aucun changement sur ce point.
+
+
+### Ouverture centralisée des fenêtres
+
+`trackModal` retourne désormais un booléen : `false` après fermeture si QPS se décharge, `true` après inscription sinon. Tous les `onOpen` s'arrêtent avec `if (!plugin.trackModal(this)) return;`. Les doubles vérifications synchrones ont été retirées, notamment dans ReadMeModal ; les contrôles après attente asynchrone sont conservés. Le test vérifie les deux valeurs de retour. Le callback de déchargement et ConfirmModal exécutés par le test sont extraits directement de leurs sources TypeScript, sans réécriture de leur logique ; l'environnement Obsidian reste simulé.
+
+### Couverture CI après revue
+
+Les neuf suites notes/startup/platform/mobile-load/mobile-actions/desktop-filter/repository-history/group-menus/action-errors ont été ajoutées à la CI, en complément des tests déjà déclarés. Toutes ont été relancées localement avec succès lors de cet ajout. Le test structurel des modales exige maintenant un `if (!…trackModal(this)) return;` comme première instruction, en plus des tests exécutables du déchargement réel et de ConfirmModal. Les gardes synchrones redondantes en tête des handlers de clic ont été retirées ; les contrôles des reprises asynchrones restent en place.

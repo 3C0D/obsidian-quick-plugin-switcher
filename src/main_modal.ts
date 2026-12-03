@@ -1,3 +1,4 @@
+import { isPluginPlatformMismatch } from './platform_policy.ts';
 import type { App } from 'obsidian';
 import {
 	DropdownComponent,
@@ -49,6 +50,7 @@ import {
 	byGroupDropdowns,
 	getEmojiForGroup,
 	createCircleItem,
+	addMobileGroupOptions,
 	rmvAllGroupsFromPlugin,
 	groupIsEmpty,
 	groupNbFromEmoticon,
@@ -119,9 +121,10 @@ export class QPSModal extends Modal {
 		this.modalEl.removeEventListener('mousemove', this.getMousePosition);
 		document.removeEventListener('keydown', this.getHandleKeyDown);
 		this.modalEl.removeEventListener('contextmenu', this.getHandleContextMenu);
+		this.modalEl.removeEventListener('click', this.getHandleClick);
 		if (Platform.isDesktop) {
 			this.modalEl.removeEventListener('dblclick', this.getHandleDblClick);
-			this.modalEl.removeEventListener('click', this.getHandleClick);
+
 		}
 		if (Platform.isMobile) {
 			this.modalEl.removeEventListener('touchstart', this.getHandleTouch);
@@ -143,9 +146,10 @@ export class QPSModal extends Modal {
 		this.modalEl.addEventListener('mousemove', this.getMousePosition);
 		document.addEventListener('keydown', this.getHandleKeyDown);
 		this.modalEl.addEventListener('contextmenu', this.getHandleContextMenu);
+		this.modalEl.addEventListener('click', this.getHandleClick);
 		if (Platform.isDesktop) {
 			this.modalEl.addEventListener('dblclick', this.getHandleDblClick);
-			this.modalEl.addEventListener('click', this.getHandleClick);
+
 		}
 		if (Platform.isMobile) {
 			this.modalEl.addEventListener('touchstart', this.getHandleTouch);
@@ -153,7 +157,7 @@ export class QPSModal extends Modal {
 	}
 
 	async onOpen(): Promise<void> {
-		this.plugin.trackModal(this);
+		if (!this.plugin.trackModal(this)) return;
 		this.removeListeners();
 		const { plugin, contentEl } = this;
 		const { settings } = plugin;
@@ -182,6 +186,8 @@ export class QPSModal extends Modal {
 				enabledFirst: 'Enabled First',
 				official: 'Official Plugins',
 				unofficial: 'Unofficial Plugins',
+				desktopOnly: 'Desktop only',
+				notDesktopOnly: 'Not desktop only',
 				byGroup: `By Group`,
 				hidden: `Hidden(${getHidden(this, Object.keys(settings.installed)).length})`
 			})
@@ -232,7 +238,7 @@ export class QPSModal extends Modal {
 						(el) => {
 							setTooltip(
 								el,
-								`${this.app.isMobile ? 'Double-tap' : 'Double-click'}: rename. H: hide/show this group's plugins.`,
+								this.app.isMobile ? 'Double-tap: rename group.' : "Double-click: rename. H: hide/show this group's plugins.",
 								{ placement: 'top' }
 							);
 							const { plugin } = this;
@@ -255,11 +261,12 @@ export class QPSModal extends Modal {
 						(el) =>
 							setTooltip(
 								el,
-								`Press ${i} over a plugin to add it to this group.`,
+								this.app.isMobile ? `Group ${i}` : `Press ${i} over a plugin to add it to this group.`,
 								{ placement: 'top' }
 							)
 					);
 					span.insertBefore(groupNumberText, span.firstChild);
+					addMobileGroupOptions(this, cont, i);
 				}
 			);
 		}
@@ -283,36 +290,14 @@ export class QPSModal extends Modal {
 					})
 			);
 		} else {
-			contentEl.createSpan(
-				{ text: '(🖱️x2)name,' },
-				(el) =>
-					setTooltip(el, 'Double-tap a group name: rename.', {
-						placement: 'top'
-					})
-			);
-			contentEl.createSpan(
-				{ text: 'icon:delay ' },
-				(el) =>
-					setTooltip(
-						el,
-						'Double-tap circle: shared delay.',
-						{ placement: 'top' }
-					)
-			);
-			contentEl.createSpan(
-				{ text: '(🖱️...)context-menu' },
-				(el) =>
-					setTooltip(
-						el,
-						'Long-press: group options.',
-						{ placement: 'top' }
-					)
-			);
+			const hints = contentEl.createDiv({ cls: 'qps-mobile-hints' });
+			hints.createDiv({ text: 'Dbl-tap plugin name: delay' });
 		}
 	}
 
 	setHotKeysdesc(): void {
 		const numberOfGroups = this.plugin.settings.numberOfGroups;
+
 		this.hotkeysDesc.createSpan({}, (el) => {
 			el.createSpan(
 				{ text: `(1-${numberOfGroups})➕ ` },
@@ -401,6 +386,7 @@ export class QPSModal extends Modal {
 		listItems = modeSort(this, plugin, listItems);
 
 		const itemsToShow = listItems.filter((id) => {
+			if (Platform.isMobile && installed[id].isDesktopOnly) return false;
 			if (
 				filters !== Filters.byGroup &&
 				installed[id].groupInfo.hidden &&
@@ -418,7 +404,7 @@ export class QPSModal extends Modal {
 					return false;
 				}
 			}
-			const enabled = getEffectivePluginEnabled(plugin, installed[id]);
+			const enabled = !isPluginPlatformMismatch(installed[id], Platform.isMobile) && getEffectivePluginEnabled(plugin, installed[id]);
 			if (filters === Filters.enabled && !enabled) {
 				return false;
 			}
@@ -437,6 +423,7 @@ export class QPSModal extends Modal {
 			addGroupCircles(this, input, installed[id]);
 
 			if (this.app.isMobile) {
+				itemContainer.addClass('qps-item-line-mobile');
 				itemContainer.createEl('div', { cls: 'button-container' }, (el) =>
 					vertDotsButton(el)
 				);
@@ -510,10 +497,8 @@ const itemTogglePluginButton = (
 	pluginItem: PluginInstalled,
 	itemContainer: HTMLDivElement
 ): void => {
-	const platformOff =
-		(pluginItem.target === TargetPlatform.Mobile && Platform.isDesktop) ||
-		(pluginItem.target === TargetPlatform.Desktop && Platform.isMobile);
-	const desktopOnlyOff = (pluginItem.isDesktopOnly && Platform.isMobile) || platformOff;
+	const platformOff = isPluginPlatformMismatch(pluginItem, Platform.isMobile);
+	const desktopOnlyOff = platformOff;
 	const disable =
 		(pluginItem.id === 'quick-plugin-switcher' || desktopOnlyOff || platformOff) ??
 		false;
@@ -525,8 +510,8 @@ const itemTogglePluginButton = (
 	const toggle = new ToggleComponent(itemContainer)
 		.setTooltip(
 			temporaryState === undefined
-				? 'Enable/disable. Ctrl+click: temporary.'
-				: `Temporary ${enabled ? 'enabled' : 'disabled'}. Saved: ${pluginItem.enabled ? 'enabled' : 'disabled'}. Del: restore.`
+				? (modal.app.isMobile ? 'Enable/disable. Temporary actions are in ⋮.' : 'Enable/disable. Ctrl+click: temporary.')
+				: `Temporary ${enabled ? 'enabled' : 'disabled'}. Saved: ${pluginItem.enabled ? 'enabled' : 'disabled'}. ${modal.app.isMobile ? 'Restore in ⋮.' : 'Del: restore.'}`
 		)
 		.setValue(enabled)
 		.setDisabled(disable)

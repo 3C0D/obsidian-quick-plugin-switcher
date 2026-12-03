@@ -180,7 +180,7 @@ export class QPSSettingTab extends PluginSettingTab {
 				const confirmReset = await confirm(
 					this.app,
 					'Reducing number of groups, higher groups info will be lost',
-					350
+					350, undefined, { plugin: this.plugin }
 				);
 				if (confirmReset) {
 					await this.handleGroupReduction(key, value);
@@ -222,6 +222,12 @@ export class QPSSettingTab extends PluginSettingTab {
 			}
 		}
 
+		const selectionKey = key === 'numberOfGroups' ? 'selectedGroup' : 'selectedGroupComm';
+		const selected = settings[selectionKey];
+		if (selected !== 'SelectGroup' &&
+			(!/^Group[1-6]$/.test(selected) || Number(selected.slice(5)) > value)) {
+			settings[selectionKey] = 'SelectGroup';
+		}
 		settings[key] = value;
 		await this.persistSettings();
 	}

@@ -1,3 +1,4 @@
+import { isPluginPlatformMismatch } from './platform_policy.ts';
 import { prepareGitHubReadme } from './readme.ts';
 import type Plugin from './main.ts';
 import type { QPSModal } from './main_modal.ts';
@@ -6,7 +7,7 @@ import type { HotkeysSettingTab } from 'obsidian-typings';
 import { normalizePath, Notice, Platform } from 'obsidian';
 import type { CPModal } from './community-plugins_modal.ts';
 import { getHkeyCondition } from './modal_components.ts';
-import { Filters } from './types/variables.ts';
+import { Filters, TargetPlatform } from './types/variables.ts';
 import { getIndexFromSelectedGroup } from './groups.ts';
 import { runPluginBatch, runPluginRestoreBatch } from './plugin_batch.ts';
 import type { PluginBatchOptions, PluginBatchResult } from './plugin_batch.ts';
@@ -33,6 +34,7 @@ export const togglePlugin = async (
 	pluginItem: PluginInstalled
 ): Promise<void> => {
 	const { plugin } = modal;
+	if (isPluginPlatformMismatch(pluginItem, Platform.isMobile)) return;
 	const shouldBeEnabled = !getEffectivePluginEnabled(plugin, pluginItem);
 	// A regular switch always replaces the temporary session state with a classic toggle.
 	clearTemporarySwitchState(plugin, pluginItem.id);
@@ -59,6 +61,7 @@ export const temporarySwitchPlugin = async (
 ): Promise<void> => {
 	const { plugin } = modal;
 	const { id } = pluginItem;
+	if (isPluginPlatformMismatch(pluginItem, Platform.isMobile)) return;
 	plugin.cancelDelayedPluginEnable(id);
 	let failed = false;
 
@@ -106,7 +109,7 @@ export const clearTemporarySwitch = async (
 	plugin.cancelDelayedPluginEnable(id);
 	try {
 		if (isPluginEnabled(modal, id) !== pluginItem.enabled) {
-			if (pluginItem.enabled) await modal.app.plugins.enablePlugin(id);
+			if (pluginItem.enabled && !isPluginPlatformMismatch(pluginItem, Platform.isMobile)) await modal.app.plugins.enablePlugin(id);
 			else await modal.app.plugins.disablePlugin(id);
 		}
 	} catch (error: unknown) {
@@ -144,6 +147,7 @@ export const delayedReEnable = async (modal: QPSModal, id: string): Promise<void
 	const { plugin } = modal;
 	const { settings } = plugin;
 	const { installed } = settings;
+	if (isPluginPlatformMismatch(installed[id], Platform.isMobile)) return;
 	await modal.app.plugins.disablePluginAndSave(id);
 	await modal.app.plugins.enablePlugin(id);
 	installed[id].enabled = true;
@@ -155,8 +159,9 @@ export const delayedReEnable = async (modal: QPSModal, id: string): Promise<void
  */
 export const conditionalEnable = async (modal: QPSModal, id: string): Promise<void> => {
 	const plugin = modal.plugin;
-	plugin.cancelDelayedPluginEnable(id);
 	const { installed } = plugin.settings;
+	if (!installed[id] || isPluginPlatformMismatch(installed[id], Platform.isMobile)) return;
+	plugin.cancelDelayedPluginEnable(id);
 	if (installed[id].delayed && installed[id].time > 0) {
 		await modal.app.plugins.enablePlugin(id);
 		await modal.plugin.saveSettings();
@@ -165,6 +170,24 @@ export const conditionalEnable = async (modal: QPSModal, id: string): Promise<vo
 	}
 };
 
+/** Change only platform policy; never persist an exclusion as a user disable. */
+export async function setPluginTarget(modal: QPSModal, item: PluginInstalled, target: TargetPlatform): Promise<void> {
+	if (item.isDesktopOnly) return;
+	item.target = target;
+	clearTemporarySwitchState(modal.plugin, item.id);
+	modal.plugin.cancelDelayedPluginEnable(item.id);
+	await modal.plugin.saveSettings();
+	if (target === TargetPlatform.Both) {
+		// Restore normal Obsidian persistence when the restriction is removed.
+		if (item.enabled) await modal.app.plugins.enablePluginAndSave(item.id);
+		else await modal.app.plugins.disablePluginAndSave(item.id);
+	} else if (isPluginPlatformMismatch(item, Platform.isMobile) || !item.enabled) {
+		await modal.app.plugins.disablePlugin(item.id);
+	} else {
+		await modal.app.plugins.enablePlugin(item.id);
+	}
+}
+
 /** Immediately restores a plugin from a user action, bypassing its startup delay. */
 export const enablePluginImmediately = async (
 	modal: QPSModal,
@@ -172,7 +195,7 @@ export const enablePluginImmediately = async (
 ): Promise<void> => {
 	const plugin = modal.plugin;
 	const pluginItem = plugin.settings.installed[id];
-	if (!pluginItem) return;
+	if (!pluginItem || isPluginPlatformMismatch(pluginItem, Platform.isMobile)) return;
 
 	const hasStartupDelay = pluginItem.delayed && pluginItem.time > 0;
 	if (hasStartupDelay) {
@@ -194,7 +217,7 @@ function pluginBatchOptions(
 ): PluginBatchOptions {
 	const { installed } = modal.plugin.settings;
 	return {
-		ids,
+		ids: ids.filter((id) => !installed[id] || !isPluginPlatformMismatch(installed[id], Platform.isMobile)),
 		desiredEnabled,
 		disable: (id) => modal.app.plugins.disablePluginAndSave(id),
 		enable: enableAction,
@@ -281,6 +304,8 @@ export const modeSort = (
 					)
 				: sortByName(plugin, [...listItems]);
 		},
+		[Filters.desktopOnly]: () => sortByName(plugin, listItems.filter((id) => installed[id].isDesktopOnly === true)),
+		[Filters.notDesktopOnly]: () => sortByName(plugin, listItems.filter((id) => installed[id].isDesktopOnly !== true)),
 		[Filters.hidden]: () => getHidden(modal, listItems),
 		[Filters.all]: () => sortByName(plugin, [...listItems])
 	};
@@ -792,6 +817,7 @@ export async function installPluginFromRepository(
 	const repository = normalizeGitHubRepository(repositoryAddress);
 	if (!repository) throw new Error('Invalid GitHub repository.');
 	if (!isPluginManifest(manifest)) throw new Error('Invalid plugin manifest.');
+	if (Platform.isMobile && manifest.isDesktopOnly) throw new Error('This plugin only supports desktop devices.');
 	if (options.useReleaseZip && !options.installer) {
 		throw new Error('ZIP mode requires a validated release archive installer.');
 	}

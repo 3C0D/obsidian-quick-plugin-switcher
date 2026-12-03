@@ -1,3 +1,4 @@
+import type { RepositoryHistoryEntry } from '../repository_history.ts';
 import type { PluginManifest } from 'obsidian';
 import type { CommFilters, Filters, SortBy, TargetPlatform } from './variables.ts';
 import 'obsidian-typings';
@@ -71,6 +72,7 @@ declare global {
 		 */
 		commPlugins: Record<string, PluginCommInfo>;
 		unofficialPluginRepos: Record<string, string>;
+		repositoryHistory?: RepositoryHistoryEntry[];
 		unofficialPluginZipMode: Record<string, boolean>;
 		filtersComm: keyof typeof CommFilters;
 		selectedGroupComm: string;
@@ -102,6 +104,7 @@ declare global {
 			remote: {
 				dialog: {
 					showOpenDialogSync(options: {
+						defaultPath?: string;
 						title?: string;
 						properties?: string[];
 						filters?: Array<{ name: string; extensions: string[] }>;
