@@ -1238,9 +1238,10 @@ export class SeeNoteModal extends Modal {
 		this.modalEl.addClass('qps-note-modal');
 		contentEl.empty();
 		contentEl.addClass('qps-note-content');
-		contentEl.createEl('h3', {
+		const title = contentEl.createEl('h3', {
 			text: this.pluginItem.name + ' by ' + this.pluginItem.author
 		});
+		title.id = `qps-note-title-${this.pluginItem.id}`;
 		const info = contentEl.createDiv({ cls: 'qps-note-info' });
 		info.createEl('p', {
 			text: 'Stored in an editable Markdown document. Use headings level 2 (##) or below.',
@@ -1248,7 +1249,7 @@ export class SeeNoteModal extends Modal {
 		});
 		const editor = contentEl.createEl('textarea', { cls: 'qps-note-editor' });
 		editor.value = this.sectionContent ?? '';
-		editor.setAttribute('aria-label', `Note for ${this.pluginItem.name}`);
+		editor.setAttribute('aria-labelledby', title.id);
 		const actions = contentEl.createDiv({ cls: 'qps-note-actions' });
 		let saving = false;
 		const remove = new ButtonComponent(info).setButtonText('Delete note').onClick(async () => {

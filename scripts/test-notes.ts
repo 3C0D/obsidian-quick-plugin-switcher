@@ -23,7 +23,7 @@ function element(tag = ''): any {
     value: '',
     addClass() {},
     empty() {},
-    setAttribute() {},
+    setAttribute(name: string, value: string) { this[name] = value; },
     focus() {},
     createEl: (child: string) => element(child),
     createDiv: () => element()
@@ -109,6 +109,8 @@ for (const body of ['## Subheading', '### Subheading', '#tag', 'Ordinary note', 
   });
   editor.value = body;
   assert.equal(editor.onblur, undefined);
+  assert.equal(editor['aria-label'], undefined);
+  assert.ok(editor['aria-labelledby']?.startsWith('qps-note-title-'));
   assert.deepEqual(saved, []);
   await buttons.get('Save').action();
   assert.equal(closed, true);
