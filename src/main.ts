@@ -1,3 +1,4 @@
+import { isPluginPlatformMismatch, isPluginPlatformDependent } from './platform_policy.ts';
 import { Platform, Plugin, normalizePath } from 'obsidian';
 import { around } from 'monkey-around';
 import { QPSModal } from './main_modal.ts';
@@ -193,6 +194,7 @@ export default class QuickPluginSwitcher extends Plugin implements CommunityCata
 				getTemporarySwitchState(this, id) === undefined &&
 				isEnabled(this, id) !== installed[id].enabled &&
 				!installed[id].delayed &&
+				!installed[id].isDesktopOnly &&
 				!(
 					installed[id].target === TargetPlatform.Mobile ||
 					installed[id].target === TargetPlatform.Desktop
@@ -206,18 +208,12 @@ export default class QuickPluginSwitcher extends Plugin implements CommunityCata
 
 	/** Returns true if the plugin is configured for a platform other than the current one. */
 	isPlatformMismatch(pluginItem: PluginInstalled): boolean {
-		return (
-			(pluginItem.target === TargetPlatform.Mobile && Platform.isDesktop) ||
-			(pluginItem.target === TargetPlatform.Desktop && Platform.isMobile)
-		);
+		return isPluginPlatformMismatch(pluginItem, Platform.isMobile);
 	}
 
 	/** Returns true if the plugin is restricted to a specific platform (not Both). */
 	isPlatformDependent(pluginItem: PluginInstalled): boolean {
-		return (
-			pluginItem.target === TargetPlatform.Mobile ||
-			pluginItem.target === TargetPlatform.Desktop
-		);
+		return isPluginPlatformDependent(pluginItem);
 	}
 
 	/** Run delayed tasks only while this plugin is loaded and report async failures. */
@@ -286,8 +282,8 @@ export default class QuickPluginSwitcher extends Plugin implements CommunityCata
 
 				// Handle delayed or platform-dependent plugins
 				if (
-					(pluginItem.delayed || this.isPlatformDependent(pluginItem)) &&
-					pluginItem.enabled
+					this.isPlatformMismatch(pluginItem) ||
+					((pluginItem.delayed || this.isPlatformDependent(pluginItem)) && pluginItem.enabled)
 				) {
 					if (this.isPlatformMismatch(pluginItem)) {
 						await this.app.plugins.disablePlugin(id);
@@ -439,10 +435,11 @@ export default class QuickPluginSwitcher extends Plugin implements CommunityCata
 					const pluginItem = plugin.settings.installed[pluginId];
 
 					if (
-						pluginItem?.delayed &&
-						pluginItem.time > 0 &&
-						!plugin.immediatePluginEnables.has(pluginId)
+						pluginItem &&
+						(((pluginItem.delayed && pluginItem.time > 0) &&
+							!plugin.immediatePluginEnables.has(pluginId)) || plugin.isPlatformDependent(pluginItem))
 					) {
+						if (plugin.isPlatformMismatch(pluginItem)) return;
 						await manager.enablePlugin(pluginId);
 						pluginItem.enabled = true;
 						await plugin.saveSettings();
@@ -473,13 +470,15 @@ export default class QuickPluginSwitcher extends Plugin implements CommunityCata
 		for (const key of Object.keys(manifests)) {
 			// plugin has been toggled from obsidian UI ? or if is delayed unabled
 			if (stillInstalled.has(key)) {
-				if (
+				if (this.isPlatformMismatch(installed[key])) {
+					if (isEnabled(this, key)) await this.app.plugins.disablePlugin(key);
+				} else if (
 					getTemporarySwitchState(this, key) === undefined &&
 					isEnabled(this, key) !== installed[key].enabled
 				) {
 					if (
 						!(
-							installed[key].delayed ||
+							installed[key].delayed || installed[key].isDesktopOnly ||
 							installed[key].target === TargetPlatform.Mobile ||
 							installed[key].target === TargetPlatform.Desktop
 						)

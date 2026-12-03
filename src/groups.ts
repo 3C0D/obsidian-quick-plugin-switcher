@@ -1,3 +1,4 @@
+import { isPluginPlatformMismatch } from './platform_policy.ts';
 import { DropdownComponent, Menu, Notice, Platform, setTooltip } from 'obsidian';
 import type { CPModal } from './community-plugins_modal.ts';
 import { formatManifestFetchFailure, getManifestResult } from './github_api.ts';
@@ -128,7 +129,7 @@ const applyGroupDelay = async (
 		const condition = !!installed[id].time;
 		installed[id].delayed = condition;
 		settings.groups[groupNumber].applied = condition;
-		if (installed[id].enabled) {
+		if (installed[id].enabled && !isPluginPlatformMismatch(installed[id], Platform.isMobile)) {
 			await modal.app.plugins.disablePluginAndSave(id);
 			condition
 				? await modal.app.plugins.enablePlugin(id)

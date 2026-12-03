@@ -150,3 +150,7 @@ Une entrée directe **Delete note** apparaît sous **Plugin notes**, désactivé
 `yarn test:startup` : dix scénarios sur les méthodes réelles extraites de `main.ts`, avec un gestionnaire de plugins simulé. Échecs de désactivation, activation immédiate, inscription d'une commande et activation différée ; poursuite des plugins suivants, délais conservés, état désiré inchangé, gardes disabled/mismatch/already-loaded, arrêt avant traitement si QPS se décharge, et préchargement du catalogue après une erreur isolée.
 
 Dans Obsidian : vérifier les délais sur plusieurs plugins ; en environnement de test, provoquer une erreur sur l'un d'eux et vérifier que les suivants restent traités. Les échecs de préparation produisent un bilan unique, les échecs d'activation différée une notice au moment de l'échec. Ce correctif n'isole pas les erreurs des étapes précédentes de l'initialisation (`updateInstalledPlugins`, wrappers, synchronisation), ni celles de l'installation par lot.
+
+## Plateformes / configuration partagée
+
+Voir [PLATFORM_SYNC.md](PLATFORM_SYNC.md) pour le contrat fonctionnel, la réalisation, les limites et la matrice manuelle. `yarn test:platform` couvre 32 combinaisons sur les méthodes réelles et la politique commune, avec gestionnaire Obsidian simulé. Ne pas confondre ces tests avec une validation de synchronisation réelle ou un essai mobile physique.

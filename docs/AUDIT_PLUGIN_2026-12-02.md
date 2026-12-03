@@ -2,6 +2,8 @@
 
 ## Suivi des corrections
 
+- **Plateformes — A9 et A10 corrigés** : préservation de l'intention lors des changements de cible, blocage des activations sur plateforme exclue et lots ignorant ces plugins sans écraser leurs préférences. Menu à choix unique, plugins nativement desktop-only masqués dans la liste installée sur mobile. Voir [PLATFORM_SYNC.md](PLATFORM_SYNC.md). Trente-deux scénarios simulés ; synchronisation et UI sur appareils réels restent à valider. Le script d'audit conserve cinq scénarios non corrigés.
+
 - **Démarrage — A4 corrigé** : isolation par plugin dans `handleDelayedPlugins`, bilan des échecs de préparation et signalement des erreurs d'activation différée. Les plugins suivants et le préchargement du catalogue restent traités après une erreur isolée. Dix scénarios : `yarn test:startup`. Le script d'audit ne reproduit plus que sept scénarios non corrigés. Les autres étapes d'initialisation restent hors périmètre.
 
 - **Étape 4 — suppression explicite** : ajout de Delete note à droite de l'indication Markdown ; Save vide conserve la section et son titre au lieu de la supprimer. Vingt-huit scénarios de notes passent. Cette règle remplace la suppression par effacement du texte décrite dans les étapes antérieures.

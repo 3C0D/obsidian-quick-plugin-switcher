@@ -1,7 +1,7 @@
+import { isPluginPlatformMismatch } from './platform_policy.ts';
 import { Notice, Platform } from 'obsidian';
 import type QuickPluginSwitcher from './main.ts';
 import type { QPSModal } from './main_modal.ts';
-import { TargetPlatform } from './types/variables.ts';
 
 /** Returns the command identifier registered with Obsidian for an installed plugin. */
 export function getPluginCommandId(pluginItem: PluginInstalled): string {
@@ -31,15 +31,13 @@ export async function addCommandToPlugin(
 ): Promise<void> {
 	const plugin = 'plugin' in modal ? modal.plugin : modal;
 	if (!pluginItem.commandified) return;
-	const disabled =
-		(Platform.isDesktop && pluginItem.target === TargetPlatform.Mobile) ||
-		(Platform.isMobile && pluginItem.target === TargetPlatform.Desktop);
+
 	plugin.addCommand({
 		id: getPluginCommandId(pluginItem),
 		name: getPluginCommandName(pluginItem),
 		callback: async () => {
 			const isLoaded = modal.app.plugins.getPlugin(pluginItem.id);
-			if (disabled) {
+			if (isPluginPlatformMismatch(pluginItem, Platform.isMobile)) {
 				new Notice(`${pluginItem.name} not available on this platform`, 2500);
 				return;
 			}

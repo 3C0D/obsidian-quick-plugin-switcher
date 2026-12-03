@@ -1,3 +1,4 @@
+import { isPluginPlatformMismatch } from './platform_policy.ts';
 import type { App } from 'obsidian';
 import {
 	DropdownComponent,
@@ -313,6 +314,7 @@ export class QPSModal extends Modal {
 
 	setHotKeysdesc(): void {
 		const numberOfGroups = this.plugin.settings.numberOfGroups;
+		this.hotkeysDesc.createSpan({ text: 'ᴰ Desktop only · ' });
 		this.hotkeysDesc.createSpan({}, (el) => {
 			el.createSpan(
 				{ text: `(1-${numberOfGroups})➕ ` },
@@ -401,6 +403,7 @@ export class QPSModal extends Modal {
 		listItems = modeSort(this, plugin, listItems);
 
 		const itemsToShow = listItems.filter((id) => {
+			if (Platform.isMobile && installed[id].isDesktopOnly) return false;
 			if (
 				filters !== Filters.byGroup &&
 				installed[id].groupInfo.hidden &&
@@ -418,7 +421,7 @@ export class QPSModal extends Modal {
 					return false;
 				}
 			}
-			const enabled = getEffectivePluginEnabled(plugin, installed[id]);
+			const enabled = !isPluginPlatformMismatch(installed[id], Platform.isMobile) && getEffectivePluginEnabled(plugin, installed[id]);
 			if (filters === Filters.enabled && !enabled) {
 				return false;
 			}
@@ -510,10 +513,8 @@ const itemTogglePluginButton = (
 	pluginItem: PluginInstalled,
 	itemContainer: HTMLDivElement
 ): void => {
-	const platformOff =
-		(pluginItem.target === TargetPlatform.Mobile && Platform.isDesktop) ||
-		(pluginItem.target === TargetPlatform.Desktop && Platform.isMobile);
-	const desktopOnlyOff = (pluginItem.isDesktopOnly && Platform.isMobile) || platformOff;
+	const platformOff = isPluginPlatformMismatch(pluginItem, Platform.isMobile);
+	const desktopOnlyOff = platformOff;
 	const disable =
 		(pluginItem.id === 'quick-plugin-switcher' || desktopOnlyOff || platformOff) ??
 		false;

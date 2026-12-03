@@ -6,8 +6,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import ts from 'typescript';
-import { createRequire } from 'node:module';
-const { around } = createRequire(import.meta.url)('monkey-around');
+
 
 function evaluate(
   source: string,
@@ -29,6 +28,7 @@ const read = (file: string): string => fs.readFileSync(file, 'utf8');
 const vars = evaluate(read('src/types/variables.ts'), () => {
   throw new Error('Unexpected import');
 });
+const platformPolicy = evaluate(read('src/platform_policy.ts'), () => vars);
 const notices: string[] = [];
 const obsidian = {
   Notice: class {
@@ -56,6 +56,7 @@ function noteHarness(initial: string): {
   let content = initial;
   let callback: (text: string | null) => Promise<void>;
   const notes = evaluate(read('src/community_notes.ts'), (id) => {
+    if (id === './platform_policy.ts') return platformPolicy;
     if (id === 'obsidian') return obsidian;
     if (id === './secondary_modals.ts')
       return {
@@ -112,7 +113,8 @@ await proof('A2: saving a note discards a concurrent external edit', async () =>
 
 const groupItems: any[] = [];
 const groups = evaluate(read('src/groups.ts'), (id) => {
-  if (id === 'obsidian') return obsidian;
+  if (id === './platform_policy.ts') return platformPolicy;
+    if (id === 'obsidian') return obsidian;
   if (id === './types/variables.ts') return vars;
   if (id === './utils.ts') return { withHint: (s: string) => s };
   if (id === './modal_utils.ts')
@@ -209,7 +211,7 @@ await proof('A8: one activation failure stops the remaining group installs', asy
 });
 
 const commands = evaluate(read('src/plugin_commands.ts'), (id) =>
-  id === 'obsidian' ? obsidian : vars
+  id === 'obsidian' ? obsidian : id === './platform_policy.ts' ? platformPolicy : vars
 );
 await proof(
   'A7: palette callback announces success and resolves before failed activation',
@@ -241,106 +243,7 @@ await proof(
 );
 
 // A4 is covered by test-startup.ts after its correction.
-await proof(
-  'A9: changing target to Mobile on Desktop erases saved enabled preference',
-  async () => {
-    const main = ts.createSourceFile(
-      'main.ts',
-      read('src/main.ts'),
-      ts.ScriptTarget.Latest,
-      true
-    );
-    const cls = main.statements.find(ts.isClassDeclaration)!;
-    const method = cls.members.find(
-      (member) => member.name?.getText(main) === 'wrapDisableEnablePluginAndSave'
-    )!;
-    const { Subject } = evaluate(
-      `class Subject { ${method.getText(main)} }; exports.Subject = Subject;`,
-      () => ({}),
-      { around, clearTemporarySwitchState: () => {} }
-    );
-    const item = { id: 'p', enabled: true, target: vars.TargetPlatform.Both };
-    const subject = new Subject();
-    subject.settings = { installed: { p: item } };
-    subject.saveSettings = noop;
-    subject.immediatePluginEnables = new Set();
-    subject.isPlatformDependent = (p: typeof item) =>
-      p.target !== vars.TargetPlatform.Both;
-    subject.app = { plugins: { disablePluginAndSave: noop, enablePluginAndSave: noop } };
-    const wrappers = subject.wrapDisableEnablePluginAndSave();
-    try {
-      const context = ts.createSourceFile(
-        'context.ts',
-        read('src/context_menus.ts'),
-        ts.ScriptTarget.Latest,
-        true
-      );
-      let callback: ts.ArrowFunction | undefined;
-      function visit(node: ts.Node): void {
-        if (
-          ts.isArrowFunction(node) &&
-          ts.isBlock(node.body) &&
-          node.body.statements.some(
-            (s) =>
-              ts.isExpressionStatement(s) &&
-              ts.isBinaryExpression(s.expression) &&
-              s.expression.left.getText(context) === 'matchingItem.target'
-          )
-        )
-          callback = node;
-        ts.forEachChild(node, visit);
-      }
-      visit(context);
-      assert.ok(callback);
-      const { action } = evaluate(
-        `exports.action = ${callback!.getText(context)};`,
-        () => ({}),
-        {
-          key: 'Mobile',
-          matchingItem: item,
-          TargetPlatform: vars.TargetPlatform,
-          Platform: obsidian.Platform,
-          modal: { app: subject.app },
-          reOpenModal: noop
-        }
-      );
-      await action();
-      assert.equal(item.target, vars.TargetPlatform.Mobile);
-      assert.equal(item.enabled, false);
-    } finally {
-      wrappers.wrapper1();
-      wrappers.wrapper2();
-    }
-  }
-);
-await proof(
-  'A10: group conditional-enable ignores a mismatched QPS platform target',
-  async () => {
-    const utils = evaluate(read('src/modal_utils.ts'), (id) =>
-      id === 'obsidian' ? obsidian : {}
-    );
-    let enabled = false;
-    await utils.conditionalEnable(
-      {
-        plugin: {
-          cancelDelayedPluginEnable() {},
-          settings: {
-            installed: { p: { delayed: false, target: vars.TargetPlatform.Mobile } }
-          }
-        },
-        app: {
-          plugins: {
-            enablePluginAndSave: async () => {
-              enabled = true;
-            }
-          }
-        }
-      },
-      'p'
-    );
-    assert.equal(enabled, true);
-  }
-);
+// A9 and A10 now have desired-behavior coverage in test-platform.ts.
 
 console.log(
   `\n${count} audit scenarios reproduced. These are bug confirmations, not a clean health check.`
