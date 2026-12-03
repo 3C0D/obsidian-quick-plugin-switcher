@@ -154,3 +154,7 @@ Dans Obsidian : vérifier les délais sur plusieurs plugins ; en environnement d
 ## Plateformes / configuration partagée
 
 Voir [PLATFORM_SYNC.md](PLATFORM_SYNC.md) pour le contrat fonctionnel, la réalisation, les limites et la matrice manuelle. `yarn test:platform` couvre 32 combinaisons sur les méthodes réelles et la politique commune, avec gestionnaire Obsidian simulé. Ne pas confondre ces tests avec une validation de synchronisation réelle ou un essai mobile physique.
+
+## Chargement initial sans Node.js
+
+`yarn test:mobile-load` vérifie le bundle complet dans un contexte simulé mobile, sans packages Node disponibles. Régression ciblée : import de `module.createRequire` via l'entrée Node de fflate. Il ne démarre pas le cycle de vie Obsidian. Réexécuter l'émulation mobile dans Obsidian après déploiement pour confirmer le chargement réel.

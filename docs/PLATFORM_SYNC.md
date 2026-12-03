@@ -46,3 +46,9 @@ Tester la matrice cible × plateforme × enabled × compatibilité native, les t
 4. Désactivation volontaire sur la plateforme compatible : vérifier qu'elle reste désactivée au démarrage suivant.
 5. Délai + cible et état temporaire + changement de cible : vérifier l'annulation de l'ancien timer et la reprise de l'intention persistante.
 6. Synchronisation réelle : vérifier quels fichiers le service partage, son ordre de synchronisation et le contenu de la liste native Obsidian après une sauvegarde d'un autre plugin. Aucune promesse de synchronisation à chaud ni de blocage avant le chargement initial d'Obsidian.
+
+## Chargement mobile — correction après essai utilisateur
+
+Le journal de l'émulation Obsidian a révélé un blocage avant même `onload` : l'entrée Node de `fflate` importait `module.createRequire` pour ses workers. Le build utilise `platform: node` ; importer `fflate` sélectionnait donc cette entrée, même si QPS n'utilise que `unzipSync`. `src/plugin_zip.ts` importe désormais explicitement `fflate/browser`, utilisable aussi sur desktop.
+
+`yarn test:mobile-load` compile le plugin complet avec le résolveur Node puis évalue le bundle dans un contexte VM où seul `obsidian` est disponible et où toute demande de package Node échoue. Il vérifie aussi la sélection de l'entrée navigateur de fflate. Ce test couvre l'évaluation initiale du bundle, pas le cycle `onload`, le DOM ou un appareil réel. Les erreurs d'autres plugins (REST API, outils locaux…) ne sont pas corrigées par QPS.

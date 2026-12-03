@@ -28,7 +28,8 @@
     "prettier:fix": "prettier --write '**/*.{ts,json}'",
     "test:notes": "tsx scripts/test-notes.ts",
     "test:startup": "tsx scripts/test-startup.ts",
-    "test:platform": "tsx scripts/test-platform.ts"
+    "test:platform": "tsx scripts/test-platform.ts",
+    "test:mobile-load": "tsx scripts/test-mobile-load.ts"
   },
   "keywords": [],
   "author": "3C0D",
