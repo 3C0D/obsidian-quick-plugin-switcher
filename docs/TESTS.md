@@ -264,3 +264,16 @@ L'ouverture d'une note absente n'ajoute plus son titre au fichier. Création du 
 ### Dossier des notes dans les réglages
 
 Le champ ne sauvegarde plus chaque frappe : au blur, `commitNotesFolder` valide et normalise le chemin, crée le dossier absent via `vault.createFolder` (chemins imbriqués autorisés), puis enregistre le réglage. Notice seulement si création ; un fichier au même emplacement ou une erreur de création conserve le choix précédent. Sélection d'un dossier existant via les suggestions : valeur du champ mise à jour, engagement au blur. Champ vide = racine, sans création. Le fichier Markdown reste créé uniquement au Save d'une note. Les essais automatisés exécutent la vraie méthode avec adaptateur simulé ; vérifier le sélecteur et les dossiers imbriqués dans Obsidian.
+
+
+## Titres de notes avec identifiant et conversion
+
+Le format est `# Nom du plugin - id: identifiant`. Recherche prioritaire par identifiant exact ; repli par nom exact uniquement sur les anciens titres sans identifiant. Tous les H1 hors blocs de code restent des limites de section. Les noms affichés dans les titres identifiés ne sont pas automatiquement renommés.
+
+Lors de `updateNotes`, après chargement du catalogue, le fichier actif `Community plugins notes.md` est converti si nécessaire. Seuls les noms uniques du catalogue avec identifiant valide et une seule section ancienne sont convertis. Les titres inconnus, ambigus ou répétés, ceux qui portent déjà un identifiant, et les anciens titres dont l'identifiant existe déjà ailleurs restent inchangés. Les corps, le préambule et les fins de ligne ne sont pas reformatés par cette migration.
+
+Avant chaque conversion effective, copie exacte dans le même dossier : `Community plugins notes - before-id-migration-<date>-<suffixe>.md`. Un échec de sauvegarde empêche la conversion. `Vault.process` refuse d'appliquer une conversion calculée sur un contenu qui a changé ; la lecture des notes continue au format existant. Une migration réussie est idempotente ; aucun marqueur global n'empêche de convertir plus tard de nouveaux titres anciens. Seul le fichier de notes actuellement configuré est traité, pas tous les fichiers du vault.
+
+`yarn test:notes` couvre les deux formats, priorité ID, renommage du catalogue, LF/CRLF, blocs de code, ambiguïtés, répétitions, sauvegarde avant écriture, échec de copie/écriture, modification concurrente pendant la conversion, absence d'écriture à la seconde actualisation et création/édition/suppression par ID.
+
+Essais Obsidian : préparer une copie de notes anciennes, recharger QPS et ouvrir sa fenêtre principale ; attendre le rafraîchissement des notes, vérifier la copie de sauvegarde, les suffixes et les corps inchangés. Rafraîchir à nouveau : aucune nouvelle sauvegarde si rien n'est à convertir. Vérifier With Note, ouverture, Save et Delete. Les fichiers de sauvegarde restent à disposition de l'utilisateur, sans purge automatique. A2 reste différé pour les sauvegardes ordinaires de l'éditeur ; la protection concurrente décrite ici concerne la migration seulement.

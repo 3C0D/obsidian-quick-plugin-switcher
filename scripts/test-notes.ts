@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import ts from 'typescript';
+import { isValidPluginId } from '../src/plugin_id.ts';
 
 // Execute the actual modal class with only its Obsidian UI dependencies mocked.
 const source = ts.createSourceFile(
@@ -195,6 +196,7 @@ const notesOutput = ts.transpileModule(notesSource, {
 }).outputText;
 const notes: any = {};
 new Function('exports', 'require', notesOutput)(notes, (id: string) => {
+  if (id === './plugin_id.ts') return { isValidPluginId };
   if (id === 'obsidian') return { normalizePath: (p: string) => p, Notice: class {} };
   if (id === './secondary_modals.ts')
     return {
@@ -395,3 +397,104 @@ for (const newline of ['\n', '\r\n']) {
   assert.equal(entries.b.hasNote, false);
 }
 console.log('PASS note indicators match actual sections: LF/CRLF, fences, exact titles, empty sections and missing file.');
+
+const migrationPlugins = [
+  { id: 'alpha', name: 'Alpha' }, { id: 'beta', name: 'Beta' },
+  { id: 'one', name: 'Ambiguous' }, { id: 'two', name: 'Ambiguous' }
+];
+for (const newline of ['\n', '\r\n']) {
+  const original = ['Preamble', '# Beta', '', 'Body  ', '', '```md', '# Alpha', '```',
+    '# Alpha', '', 'Paragraph', '', '~~~md', '# Beta', '~~~',
+    '# Unknown', 'Keep', '# Ambiguous', 'Keep too'].join(newline);
+  const expected = original.replace('# Beta' + newline, '# Beta - id: beta' + newline)
+    .replace('```' + newline + '# Alpha' + newline, '```' + newline + '# Alpha - id: alpha' + newline);
+  const converted = notes.convertLegacyNoteHeadings(original, migrationPlugins);
+  assert.equal(converted, expected);
+  assert.equal(notes.convertLegacyNoteHeadings(converted, migrationPlugins), converted);
+  assert.ok(notes.findNoteSection(converted, 'Renamed Alpha', 'alpha'));
+  assert.equal(notes.findNoteSection(converted, 'Alpha', 'different'), undefined);
+  assert.equal(notes.findNoteSection(converted, 'Alpha'), undefined);
+  assert.ok(notes.findNoteSection(original, 'Alpha', 'alpha'));
+}
+for (const original of ['# Alpha', '# Alpha\n# Alpha\n', '# Alpha - id: alpha\n# Alpha\n']) {
+  const converted = notes.convertLegacyNoteHeadings(original, migrationPlugins);
+  assert.equal(converted, original === '# Alpha' ? '# Alpha - id: alpha' : original);
+}
+const priority = '# New name\nlegacy\n# Old name - id: alpha\nidentified\n';
+const selectedById = notes.findNoteSection(priority, 'New name', 'alpha');
+assert.equal(priority.slice(selectedById.bodyStart, selectedById.end), 'identified\n');
+assert.equal(notes.findNoteSection('# Alpha - id: other\n', 'Alpha', 'alpha'), undefined);
+
+// Actual migration: exact backup before process, no repeat writes, safe failures/conflicts.
+for (const mode of ['success', 'backup-failure', 'process-failure', 'concurrent-edit']) {
+  let text = '# Alpha\n\nOriginal body\n';
+  const original = text;
+  const operations: string[] = [];
+  const backups: string[] = [];
+  const entry = { id: 'alpha', name: 'Alpha', hasNote: false };
+  const host = {
+    settings: { commPluginsNotesFolder: 'Notes', commPlugins: { alpha: entry } },
+    ensureCatalog: async () => {},
+    app: { vault: {
+      getFileByPath: () => file,
+      read: async () => text,
+      create: async (path: string, body: string) => {
+        operations.push('backup');
+        assert.match(path, /^Notes\/Community plugins notes - before-id-migration-.+\.md$/);
+        assert.equal(body, original);
+        if (mode === 'backup-failure') throw new Error('disk full');
+        backups.push(body);
+        return {};
+      },
+      process: async (_file: unknown, transform: (body: string) => string) => {
+        operations.push('process');
+        assert.equal(backups.length, 1);
+        if (mode === 'process-failure') throw new Error('write failed');
+        if (mode === 'concurrent-edit') text += 'External edit\n';
+        text = transform(text);
+        return text;
+      }
+    } }
+  };
+  const oldWarn = console.warn;
+  console.warn = () => {};
+  try { await notes.updateNotes(host); } finally { console.warn = oldWarn; }
+  assert.equal(entry.hasNote, true);
+  if (mode === 'success') {
+    assert.equal(text, '# Alpha - id: alpha\n\nOriginal body\n');
+    assert.deepEqual(operations, ['backup', 'process']);
+    entry.name = 'Renamed';
+    await notes.updateNotes(host);
+    assert.equal(entry.hasNote, true);
+    assert.deepEqual(operations, ['backup', 'process']);
+  } else {
+    assert.equal(text, original + (mode === 'concurrent-edit' ? 'External edit\n' : ''));
+    assert.deepEqual(operations, mode === 'backup-failure' ? ['backup'] : ['backup', 'process']);
+  }
+}
+
+// New identified sections can be saved, renamed in the catalog, opened and deleted by ID.
+{
+  let text = '';
+  let exists = false;
+  const entry = { id: 'alpha', name: 'Alpha', hasNote: false };
+  const noteVault = {
+    getFileByPath: () => exists ? file : null,
+    read: async () => text,
+    create: async (_path: string, body: string) => { exists = true; text = body; return file; },
+    modify: async (_file: unknown, body: string) => { text = body; }
+  };
+  const modal = { app: { vault: noteVault }, onOpen: noop,
+    plugin: { settings: { commPluginsNotesFolder: '' }, saveSettings: noop } };
+  await notes.handleNote({}, modal, entry);
+  await callback!('Body');
+  assert.equal(text, '# Alpha - id: alpha\n\nBody\n');
+  entry.name = 'Renamed';
+  await notes.handleNote({}, modal, entry);
+  await callback!('Updated');
+  assert.equal(text, '# Alpha - id: alpha\n\nUpdated\n');
+  await notes.deletePluginNote(modal, entry);
+  assert.equal(text, '');
+  assert.equal(entry.hasNote, false);
+}
+console.log('PASS ID headings: legacy compatibility, safe/idempotent migration, backup/error/conflict handling, rename/save/delete.');

@@ -284,7 +284,7 @@ Use the **With Note** filter to show only plugins with saved notes. Click a card
 
 ![Community plugin note opened from its note icon](img/notemodal.png)
 
-  Notes are saved in **Community plugins notes.md**, sorted alphabetically by plugin name. Choose a different folder in settings if needed. Use **Save**, **Cancel**, or **Delete note** to manage your notes. Markdown is supported; use headings level 2 (`##`) or below, since level 1 separates plugin entries.
+  Notes are saved in **Community plugins notes.md**, sorted alphabetically by plugin name. Entries use `# Plugin name - id: plugin-id` so notes remain linked if a plugin is renamed. Existing titles are converted automatically when uniquely recognized, with a backup of the original file; older titles remain supported. Choose a different folder in settings if needed. Use **Save**, **Cancel**, or **Delete note** to manage your notes. Markdown is supported; use headings level 2 (`##`) or below, since level 1 separates plugin entries.
 
 ![Alphabetically sorted plugin notes in the shared Markdown document](img/notes_document.png)
 
