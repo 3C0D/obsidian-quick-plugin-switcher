@@ -141,3 +141,20 @@ for (const failure of [false, true]) {
 console.log(
   'PASS settings normalization, immutability, preservation, idempotence and actual load backup/failure ordering.'
 );
+
+
+// Untouched catalog must never be traversed or serialized during repair detection.
+const catalog = new Proxy({}, {
+  ownKeys: () => { throw new Error('Untouched catalog traversed'); },
+  get: () => { throw new Error('Untouched catalog read/serialized'); }
+});
+const withCatalog = normalizeSettingsData({ ...DEFAULT_SETTINGS, commPlugins: catalog });
+assert.equal(withCatalog.repaired, false);
+assert.equal(withCatalog.data.commPlugins, catalog);
+const reordered = { installed: { p: {
+  groupInfo: { groupWasEnabled: false, groupIndices: [], hidden: false },
+  time: 0, delayed: false, enabled: true, name: 'P', id: 'p'
+} } };
+assert.equal(normalizeSettingsData(reordered).repaired, false);
+assert.equal(normalizeSettingsData({ installed: null, commPlugins: catalog }).repaired, true);
+console.log('PASS no serialization/catalog traversal and no false repair from property order.');
