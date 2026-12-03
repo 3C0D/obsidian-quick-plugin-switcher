@@ -221,7 +221,6 @@ export class PluginCommandsModal extends Modal {
 				.setTooltip('Add this plugin’s switch command to Obsidian’s Command Palette')
 				.setDisabled(true)
 				.onClick(async () => {
-					if (this.plugin.isUnloading()) return;
 					const pluginItem = selectedPlugin();
 					if (!pluginItem || !canAddSelectedPlugin()) return;
 					try {
@@ -307,7 +306,6 @@ export class PluginCommandsModal extends Modal {
 						.setIcon('trash')
 						.setTooltip('Remove switch command from Obsidian’s Command Palette')
 						.onClick(async () => {
-					if (this.plugin.isUnloading()) return;
 							try {
 								await setPluginCommandifiedState(
 									this.plugin,
@@ -422,7 +420,6 @@ export class AddGitHubPluginModal extends Modal {
 		new Setting(contentEl).setName('Recent repositories')
 			.setDesc('Successful installs and linked repositories are remembered on this vault.')
 			.addButton((button) => button.setButtonText('Clear history').onClick(async () => {
-					if (this.plugin.isUnloading()) return;
 				const previous = this.plugin.settings.repositoryHistory;
 				this.plugin.settings.repositoryHistory = [];
 				try {
@@ -455,7 +452,6 @@ export class AddGitHubPluginModal extends Modal {
 				.setButtonText('Install plugin')
 				.setCta()
 				.onClick(async () => {
-					if (this.plugin.isUnloading()) return;
 					button.setDisabled(true).setButtonText('Installing…');
 					try {
 						await this.installFromRepository(
@@ -803,7 +799,6 @@ export class ConfigureGitHubRepoModal extends Modal {
 					.setButtonText('Clear')
 					.setWarning()
 					.onClick(async () => {
-					if (this.plugin.isUnloading()) return;
 						delete this.plugin.settings.unofficialPluginRepos[pluginItem.id];
 						if (this.plugin.settings.unofficialPluginZipMode) {
 							delete this.plugin.settings.unofficialPluginZipMode[pluginItem.id];
@@ -829,7 +824,6 @@ export class ConfigureGitHubRepoModal extends Modal {
 				.setButtonText('Save & verify')
 				.setCta()
 				.onClick(async () => {
-					if (this.plugin.isUnloading()) return;
 					button.setDisabled(true).setButtonText('Verifying…');
 					try {
 						const verification = await verifyGitHubRepositoryForPlugin(
@@ -1089,13 +1083,11 @@ export class ReadMeModal extends Modal {
 					const menu = new Menu();
 					menu.addItem((item) =>
 						item.setTitle('Copy (Ctrl+C)').onClick(async () => {
-					if (this.modal.plugin.isUnloading()) return;
 							await navigator.clipboard.writeText(selectedContent);
 						})
 					);
 					menu.addItem((item) =>
 						item.setTitle('translate (t)').onClick(async () => {
-					if (this.modal.plugin.isUnloading()) return;
 							await translation(this.app, selectedContent);
 						})
 					);
@@ -1171,7 +1163,6 @@ export class ReadMeModal extends Modal {
 				);
 				if (enable) button.setCta();
 				button.onClick(async () => {
-					if (this.modal.plugin.isUnloading()) return;
 					const installed = await installCommunityPlugin(
 						this.modal,
 						pluginItem,
@@ -1191,7 +1182,6 @@ export class ReadMeModal extends Modal {
 					new ButtonComponent(divButtons)
 						.setButtonText('Options')
 						.onClick(async () => {
-					if (this.modal.plugin.isUnloading()) return;
 							await openPluginSettings(this.modal, pluginItem);
 						});
 				}
@@ -1203,7 +1193,6 @@ export class ReadMeModal extends Modal {
 					new ButtonComponent(divButtons)
 						.setButtonText('Hotkeys')
 						.onClick(async () => {
-					if (this.modal.plugin.isUnloading()) return;
 							await showHotkeysFor(this.modal, pluginItem);
 						});
 				}
@@ -1213,7 +1202,6 @@ export class ReadMeModal extends Modal {
 				.setButtonText('Uninstall')
 				.setDisabled(isQPS)
 				.onClick(async () => {
-					if (this.modal.plugin.isUnloading()) return;
 					try {
 						const confirmed = await confirmDevelopmentPluginUninstall(
 							this.app,
@@ -1358,7 +1346,6 @@ export class SeeNoteModal extends Modal {
 		const actions = contentEl.createDiv({ cls: 'qps-note-actions' });
 		let saving = false;
 		const remove = new ButtonComponent(info).setButtonText('Delete note').onClick(async () => {
-					if (this.modal.plugin.isUnloading()) return;
 			if (saving) return;
 			saving = true;
 			remove.setDisabled(true);
@@ -1377,7 +1364,6 @@ export class SeeNoteModal extends Modal {
 		});
 		new ButtonComponent(actions).setButtonText('Cancel').onClick(() => this.close());
 		const save = new ButtonComponent(actions).setButtonText('Save').setCta().onClick(async () => {
-					if (this.modal.plugin.isUnloading()) return;
 			if (saving) return;
 			const draft = editor.value;
 			if (draft.split('\n').some((line) => /^ {0,3}#(?:[ \t]|$)/.test(line.replace(/\r$/, '')))) {

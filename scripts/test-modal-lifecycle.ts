@@ -63,7 +63,11 @@ for (const node of secondary.statements) {
     (member) =>
       ts.isMethodDeclaration(member) && member.name.getText(secondary) === 'onClose'
   );
-  assert.ok(open?.getText(secondary).includes('trackModal(this)'));
+  const opening = open as ts.MethodDeclaration;
+  const first = opening.body!.statements[0];
+  assert.ok(ts.isIfStatement(first), `${node.name?.text}: opening must stop on failed registration`);
+  assert.match(first.expression.getText(secondary), /^!this\.(?:plugin|options\.plugin|modal\.plugin)\.trackModal\(this\)$/);
+  assert.ok(ts.isReturnStatement(first.thenStatement));
   assert.ok(close?.getText(secondary).includes('untrackModal(this)'));
 }
 console.log(

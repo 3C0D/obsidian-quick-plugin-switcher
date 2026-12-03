@@ -64,3 +64,30 @@ jobs:
 
       - name: Test - secondary modal lifecycle
         run: yarn test:modal-lifecycle
+
+      - name: Test - notes
+        run: yarn test:notes
+
+      - name: Test - startup
+        run: yarn test:startup
+
+      - name: Test - platform
+        run: yarn test:platform
+
+      - name: Test - mobile-load
+        run: yarn test:mobile-load
+
+      - name: Test - mobile-actions
+        run: yarn test:mobile-actions
+
+      - name: Test - desktop-filter
+        run: yarn test:desktop-filter
+
+      - name: Test - repository-history
+        run: yarn test:repository-history
+
+      - name: Test - group-menus
+        run: yarn test:group-menus
+
+      - name: Test - action-errors
+        run: yarn test:action-errors

@@ -51,7 +51,7 @@ QPS is built around two windows that share your current vault settings:
 - **Enable or disable temporarily** for the current session without changing the saved startup state, with a red switch to highlight the temporary override.
 - Organize installed and community plugins into **1–6 independent color-coded groups**.
 - **Delay plugin activation at startup** per plugin or per group.
-- Set **Desktop / Mobile / Both** platform targets per plugin for cloud-synced vaults.
+- Set **All devices / Desktop only / Mobile only** platform targets per plugin for cloud-synced vaults.
 - Add **Command Palette switch commands** (`⇔ switch [plugin name]`) to toggle any plugin via hotkey or palette.
 - **Install unofficial plugins directly from GitHub** (standard release files or advanced release ZIP mode).
 - Check, cancel, and apply **official and unofficial plugin updates** separately.
@@ -148,9 +148,9 @@ Plugin cards communicate catalog provenance, startup delays, desktop-only requir
 - **Pending update**: gold double border for official plugins, orange double border for unofficial/GitHub plugins.
 - **Startup delay badge**: green number on the toggle showing the delay in seconds.
 - **[Temporary switch](#temporary-switch-session-only)**: red toggle background for both temporary states. **Enable temporarily** enables a disabled plugin for this session only; **Disable temporarily** disables an enabled plugin for this session only. The saved startup state remains unchanged.
-- **Desktop-only plugin (`ᴰ`)**: superscript `ᴰ` prefix and solid double bottom border (automatically disabled on mobile).
-- **Platform target — Desktop** (`Run on Desktop`): purple dashed bottom border.
-- **Platform target — Mobile** (`Run on Mobile`): green dashed bottom border (greyed/inactive while viewing on desktop).
+- **Desktop-only plugin (`ᴰ`)**: superscript `ᴰ` prefix and solid double bottom border (hidden on mobile; desktop settings are retained).
+- **Platform target — Desktop** (`Desktop only`): purple dashed bottom border.
+- **Platform target — Mobile** (`Mobile only`): green dashed bottom border (greyed/inactive while viewing on desktop).
 - **Group membership**: colored dots appear on cards belonging to one or more groups (up to 6 groups).
 
 ### Temporary Switch (Session Only)
@@ -205,7 +205,7 @@ Right-click any plugin card on desktop (or tap its action button on mobile) to a
 ![Quick plugin info with version, author and description](img/quick_info.png)
 
 - **Plugin folder (`f`)**: reveal the plugin's folder in your OS file manager (desktop).
-- **Run on Desktop / Mobile / Both**: store a platform target in QPS settings without modifying the plugin's manifest. Useful when syncing a vault across desktop and mobile devices—at startup, QPS disables plugins that don't match the current device for the session and enables matching ones (immediately or after their delay).
+- **All devices / Desktop only / Mobile only**: store a platform target in QPS settings without modifying the plugin's manifest. Useful when syncing a vault across desktop and mobile devices—at startup, QPS disables plugins that don't match the current device for the session and enables matching ones (immediately or after their delay).
 - **[Temporary Switch](#temporary-switch-session-only)**: an enabled plugin offers **Disable temporarily**, while a disabled plugin offers **Enable temporarily**. The command changes only the current runtime state, without modifying the saved startup state. While the override is active, **Clear temporary state** restores that saved state immediately; using the regular switch also exits temporary mode with a classic saved toggle.
 - **Set / Edit delay (dbl-click)**, **Remove delay** (when configured), **Update plugin**, **Cancel pending update** (when marked for update), **Set / Edit GitHub repository** (for unofficial plugins), **Add switch command to Command Palette**.
 - **Add to group (`1`–`6`)** / **Remove from group (`0`)**.
@@ -291,7 +291,7 @@ Right-click any group in the Community Plugins bar to run catalog batch operatio
 
 ![Community plugin note editor modal](img/notemodal.png)
 
-  Notes are stored in a single Markdown file (`Community plugins notes.md`) in your vault root or the folder configured under **Community plugins notes folder** in settings. QPS uses `#` (`H1`) headings to separate plugin entries, so avoid `H1` headings inside note content. Delete all text in a note to remove it.
+  Notes are stored in a single Markdown file (`Community plugins notes.md`) in your vault root or the folder configured under **Community plugins notes folder** in settings. QPS uses `#` (`H1`) headings to separate plugin entries, so avoid `H1` headings inside note content. Use **Save** to save a note or **Cancel** to discard edits. Saving empty text keeps its heading; use **Delete note** to remove the entry. Reloading or disabling QPS discards an unsaved draft.
 
 - **Built-in GitHub README viewer**: **double-click** a card or press **`Ctrl`/`Cmd`** while hovering to read the plugin's GitHub README right inside Obsidian. For plugins that are not installed, **Install & enable** comes first, followed by **Install**; enabling or disabling an installed plugin is done in the main window. The README also provides GitHub Repo, Uninstall, Settings, Hotkeys, and Notes actions:
 
@@ -333,7 +333,7 @@ Hover over a community plugin card and press:
 QPS runs on both **Desktop** and **Mobile** (`isDesktopOnly: false`):
 
 - On mobile, the keyboard shortcut helper strip is hidden and touch menus / **`⋮` action buttons** / double-taps replace right-clicks and hotkeys.
-- Desktop-only plugins (`ᴰ`) and Desktop-targeted plugins remain visible on mobile, with their toggle disabled so they cannot be activated on an incompatible device.
+- Native desktop-only plugins (`ᴰ`) are hidden on mobile; their desktop settings are retained. Cross-platform plugins targeted to **Desktop only** remain visible on mobile with their toggle disabled.
 - OS file-system actions (open plugin folder, Vault/JSON import dialogs) and Command Palette switch-command creation are desktop-only.
 
 ---

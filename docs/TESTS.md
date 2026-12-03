@@ -246,3 +246,7 @@ L'utilisateur indique avoir effectué des essais dans Obsidian au cours de cette
 ### Ouverture centralisée des fenêtres
 
 `trackModal` retourne désormais un booléen : `false` après fermeture si QPS se décharge, `true` après inscription sinon. Tous les `onOpen` s'arrêtent avec `if (!plugin.trackModal(this)) return;`. Les doubles vérifications synchrones ont été retirées, notamment dans ReadMeModal ; les contrôles après attente asynchrone sont conservés. Le test vérifie les deux valeurs de retour. Le callback de déchargement et ConfirmModal exécutés par le test sont extraits directement de leurs sources TypeScript, sans réécriture de leur logique ; l'environnement Obsidian reste simulé.
+
+### Couverture CI après revue
+
+Les neuf suites notes/startup/platform/mobile-load/mobile-actions/desktop-filter/repository-history/group-menus/action-errors ont été ajoutées à la CI, en complément des tests déjà déclarés. Toutes ont été relancées localement avec succès lors de cet ajout. Le test structurel des modales exige maintenant un `if (!…trackModal(this)) return;` comme première instruction, en plus des tests exécutables du déchargement réel et de ConfirmModal. Les gardes synchrones redondantes en tête des handlers de clic ont été retirées ; les contrôles des reprises asynchrones restent en place.
