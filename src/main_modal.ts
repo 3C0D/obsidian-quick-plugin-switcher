@@ -291,8 +291,8 @@ export class QPSModal extends Modal {
 			);
 		} else {
 			const hints = contentEl.createDiv({ cls: 'qps-mobile-hints' });
-			hints.createDiv({ text: 'Double-tap group name: rename · Double-tap color circle: group delay' });
-			hints.createDiv({ text: 'Double-tap plugin name: delay · ⋮: options' });
+			hints.createDiv({ text: 'Dbl-tap group name: rename · Dbl-tap color circle: group delay' });
+			hints.createDiv({ text: 'Dbl-tap plugin name: delay · ⋮: options' });
 		}
 	}
 

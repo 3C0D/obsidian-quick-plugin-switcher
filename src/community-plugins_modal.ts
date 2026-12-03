@@ -365,8 +365,8 @@ export class CPModal extends Modal {
 			);
 		} else {
 			const hints = contentEl.createDiv({ cls: 'qps-mobile-hints' });
-			hints.createDiv({ text: 'Double-tap group name: rename' });
-			hints.createDiv({ text: 'Double-tap plugin card: README · ⋮: options' });
+			hints.createDiv({ text: 'Dbl-tap group name: rename' });
+			hints.createDiv({ text: 'Dbl-tap plugin card: README · ⋮: options' });
 		}
 	}
 
