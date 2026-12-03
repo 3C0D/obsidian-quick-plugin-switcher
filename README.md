@@ -279,11 +279,9 @@ Right-click any group in the Community Plugins bar to run catalog batch operatio
 
 - **Personal plugin notes**: click the **note button** (or hover a card and press **`n`**) to write notes about any community plugin. Cards with an existing note display a highlighted green note icon:
 
-**With Note** shows only plugins with saved notes:
+Use the **With Note** filter to show only plugins with saved notes. Click a card’s **note icon** to open and edit its note:
 
-![Community plugins filtered by saved notes](img/notes_filter.png)
-
-![Community plugin note editor modal](img/notemodal.png)
+![Community plugin note opened from its note icon](img/notemodal.png)
 
   Notes are saved in **Community plugins notes.md**, sorted alphabetically by plugin name. Choose a different folder in settings if needed. Use **Save**, **Cancel**, or **Delete note** to manage your notes. Markdown is supported; use headings level 2 (`##`) or below, since level 1 separates plugin entries.
 
