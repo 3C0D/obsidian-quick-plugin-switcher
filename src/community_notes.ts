@@ -244,8 +244,7 @@ export function formatNoteSections(content: string): string {
 
 /** The explicit suffix identifies new sections; ordinary H1s remain legacy boundaries. */
 function parseNoteTitle(title: string): { name: string; id?: string } {
-	const match = /^(.*?) \(id: ([A-Za-z0-9._-]+)\)$/.exec(title)
-		?? /^(.*?) - id: ([A-Za-z0-9._-]+)$/.exec(title);
+	const match = /^(.*?) \(id: ([A-Za-z0-9._-]+)\)$/.exec(title);
 	return match && isValidPluginId(match[2])
 		? { name: match[1], id: match[2] }
 		: { name: title };
@@ -271,14 +270,11 @@ export function convertLegacyNoteHeadings(content: string, plugins: { name: stri
 		if (!heading.id) counts.set(heading.name, (counts.get(heading.name) ?? 0) + 1);
 	}
 	for (const heading of [...headings].reverse()) {
-		let id = heading.id;
-		if (!id) {
-			if (counts.get(heading.name) !== 1) continue;
-			const ids = byName.get(heading.name);
-			if (!ids || ids.size !== 1) continue;
-			id = [...ids][0];
-			if (existingIds.has(id)) continue;
-		}
+		if (heading.id || counts.get(heading.name) !== 1) continue;
+		const ids = byName.get(heading.name);
+		if (!ids || ids.size !== 1) continue;
+		const id = [...ids][0];
+		if (existingIds.has(id)) continue;
 		const lineEnd = content.indexOf('\n', heading.start);
 		const end = lineEnd < 0 ? content.length : lineEnd;
 		const textEnd = content[end - 1] === '\r' ? end - 1 : end;

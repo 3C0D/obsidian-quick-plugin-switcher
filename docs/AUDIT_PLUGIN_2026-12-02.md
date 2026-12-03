@@ -335,6 +335,6 @@ Le fonctionnement des délais au démarrage n'est pas déclaré défectueux : le
 ### Présentation des identifiants de notes — parenthèses
 
 - Format écrit : `# Nom du plugin (id: identifiant)` pour distinguer le nom des tirets internes aux IDs.
-- Les trois formats restent lus : nom seul, suffixe intermédiaire `- id: …`, suffixe entre parenthèses.
-- La conversion normalise aussi le suffixe intermédiaire, avec la même sauvegarde préalable et sans toucher aux corps. Les identifiants déjà présents sont conservés, même absents du catalogue.
+- Deux formats lus : nom seul (historique) et suffixe entre parenthèses. Le format intermédiaire avec tiret était un essai local non distribué ; sa compatibilité a été retirée.
+- La conversion concerne uniquement les titres historiques sans identifiant. Les titres déjà identifiés entre parenthèses restent inchangés, même si leur ID est absent du catalogue.
 - Tests ciblés des notes, build et lint réussis. Aucun essai Obsidian réel pour cette présentation.
