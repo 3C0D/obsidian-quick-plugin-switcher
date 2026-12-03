@@ -906,12 +906,20 @@ export const openDelayEditor = (
 	let saved = false;
 	const setDelay = (): void => {
 		if (saved) return;
+		const value = Number(input.value.trim());
+		if (!Number.isFinite(value) || value < 0) {
+			new Notice('Enter a positive delay in seconds, or 0 to cancel.', 4000);
+			return;
+		}
 		saved = true;
 		input.onblur = null;
 		input.onkeydown = null;
 		setTimeout(async () => {
 			try {
 				await modal.addDelay(pluginItem.id, input);
+			} catch (error: unknown) {
+				console.warn('Quick Plugin Switcher could not save the plugin delay:', error);
+				new Notice('Could not save the plugin delay.', 4000);
 			} finally {
 				modal.isDblClick = false;
 			}

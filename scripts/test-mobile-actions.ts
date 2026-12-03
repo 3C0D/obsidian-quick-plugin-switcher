@@ -320,3 +320,62 @@ assert.equal(renamed, 1);
 console.log(
   'PASS explicit mobile group menu button and rename action; no long press required.'
 );
+
+// Real individual-delay editor: invalid input must remain editable without saving.
+const delayDeclaration = source.statements.find(node => ts.isVariableStatement(node) &&
+  node.declarationList.declarations.some(declaration => declaration.name.getText(source) === 'openDelayEditor'))!;
+const editorCode = ts.transpileModule(delayDeclaration.getText(source), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
+}).outputText;
+let editorInput: any;
+const delayMessages: string[] = [];
+const pendingDelaySaves: Array<() => Promise<void>> = [];
+const editorExports: any = {};
+new Function('exports', 'createInput', 'setTooltip', 'Notice', 'setTimeout', editorCode)(
+  editorExports,
+  () => editorInput,
+  () => {},
+  class { constructor(message: string) { delayMessages.push(message); } },
+  (callback: () => Promise<void>) => { pendingDelaySaves.push(callback); }
+);
+const mainSource = ts.createSourceFile('main_modal.ts', fs.readFileSync('src/main_modal.ts', 'utf8'), ts.ScriptTarget.Latest, true);
+const modalClass = mainSource.statements.find(node => ts.isClassDeclaration(node) && node.name?.text === 'QPSModal') as ts.ClassDeclaration;
+const updateDelay = modalClass.members.find(node => node.name?.getText(mainSource) === 'updateDelay')!.getText(mainSource);
+const delayRefreshes: string[] = [];
+const UpdateDelay = new Function('reOpenModal', 'delayedReEnable', 'TargetPlatform',
+  ts.transpileModule(`class DelayHarness { ${updateDelay} }`, {
+    compilerOptions: { target: ts.ScriptTarget.ES2022 }
+  }).outputText + '; return DelayHarness;'
+)(async () => { delayRefreshes.push('refresh'); }, async () => {}, {});
+for (const value of ['abc', '12abc', '-1', 'Infinity', 'NaN', '', '0', '2.5']) {
+  const item = { id: 'p', time: 4, delayed: true, enabled: false };
+  const modal = new UpdateDelay();
+  modal.plugin = { settings: { installed: { p: item } } };
+  modal.addDelay = async (id: string, input: { value: string }) => modal.updateDelay(id, input.value);
+  editorInput = { value, onblur: null, onkeydown: null };
+  const input = editorInput;
+  editorExports.openDelayEditor(modal, {}, item);
+  const valid = Number.isFinite(Number(value)) && Number(value) >= 0;
+  const beforeMessages = delayMessages.length;
+  const enter = input.onkeydown;
+  const blur = input.onblur;
+  enter({ key: 'Enter', preventDefault() {} });
+  if (!valid) {
+    assert.equal(delayMessages.length, beforeMessages + 1);
+    assert.equal(pendingDelaySaves.length, 0);
+    assert.equal(item.time, 4);
+    assert.equal(item.delayed, true);
+    assert.equal(input.onblur, blur);
+    assert.equal(input.onkeydown, enter);
+    input.value = '3';
+    enter({ key: 'Enter', preventDefault() {} });
+  }
+  blur(); // A blur already queued after Enter must not schedule a second save.
+  assert.equal(pendingDelaySaves.length, 1);
+  await pendingDelaySaves.shift()!();
+  assert.equal(item.time, valid ? Number(value) : 3);
+  assert.equal(item.delayed, item.time > 0);
+  assert.equal(modal.isDblClick, false);
+}
+assert.equal(delayRefreshes.length, 8);
+console.log('PASS 8 individual-delay validation/correction scenarios, single submit and actual storage (including decimals).');

@@ -290,4 +290,12 @@ Le fonctionnement des délais au démarrage n'est pas déclaré défectueux : le
 - **Environnement :** tentative npm refusée par la politique du projet ; installation ensuite réalisée avec Yarn dans un dossier temporaire, à partir du lockfile dont seules les URL du registre ont été adaptées dans la copie temporaire. Aucun changement à `package.json`, `yarn.lock` ou la configuration du dépôt. Dépendances accessibles par le `node_modules` ignoré du dépôt.
 - **Essais manuels restants :** dans Obsidian, vérifier Entrée puis perte de focus, saisie négative puis correction, délai positif et retour à zéro sur un groupe de plugins de test. Pas de nouvelle validation graphique ou sur mobile physique.
 
+### Complément I2 — délai individuel harmonisé
+
+- Même validation avant la validation unique de l'éditeur : lettres, nombres non finis et valeurs négatives refusés avec la notice courte existante. Le champ et ses callbacks restent disponibles pour corriger la saisie ; le délai enregistré est inchangé.
+- Vide ou 0 annule le délai. Les secondes décimales sont conservées, comme pour les groupes, au lieu d'être tronquées.
+- Capture des erreurs asynchrones de sauvegarde avec notice et nettoyage du drapeau d'édition.
+- Huit scénarios ajoutés à `test:mobile-actions`, exerçant l'éditeur et la méthode réelle de stockage : refus, correction, zéro/vide/décimal et Entrée + blur.
+- Vérifications : build, lint, `test:mobile-actions`, `test:group-menus` et `git diff --check` réussis. Affichage réel de la notice à confirmer dans Obsidian ; les tests utilisent un mock de Notice.
+
 **Prochaine correction proposée : I4, visibilité après réduction du nombre de groupes.** Attendre l'accord utilisateur avant de commencer.

@@ -447,7 +447,7 @@ export class QPSModal extends Modal {
 		const { installed } = settings;
 		const pluginItem = installed[id];
 		const wasDelayed = pluginItem.delayed;
-		pluginItem.time = Math.max(0, Number.parseInt(value, 10) || 0);
+		pluginItem.time = Number(value.trim());
 		pluginItem.delayed = pluginItem.time > 0;
 
 		if (
