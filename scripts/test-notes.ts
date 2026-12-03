@@ -21,6 +21,7 @@ const notices: string[] = [];
 function element(tag = ''): any {
   const el: any = {
     value: '',
+    isConnected: true,
     addClass() {},
     empty() {},
     setAttribute(name: string, value: string) {
@@ -63,7 +64,9 @@ const output = ts.transpileModule(declaration.getText(source), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
 }).outputText;
 const exports: any = {};
-new Function('exports', 'Modal', 'ButtonComponent', 'Notice', output)(
+const focusTasks = new Map<number, () => void>();
+let nextFocusTask = 0;
+new Function('exports', 'Modal', 'ButtonComponent', 'Notice', 'setTimeout', 'clearTimeout', output)(
   exports,
   Modal,
   ButtonComponent,
@@ -71,7 +74,9 @@ new Function('exports', 'Modal', 'ButtonComponent', 'Notice', output)(
     constructor(message: string) {
       notices.push(message);
     }
-  }
+  },
+  (cb: () => void) => { const id = ++nextFocusTask; focusTasks.set(id, cb); return id; },
+  (id: number) => focusTasks.delete(id)
 );
 let passed = 0;
 function openEditor(cb: (value: string, deleteNote?: boolean) => Promise<void>): any {
@@ -85,6 +90,8 @@ function openEditor(cb: (value: string, deleteNote?: boolean) => Promise<void>):
     cb
   );
   modal.onOpen();
+  assert.notEqual(editor.focused, true);
+  for (const [id, task] of focusTasks) { focusTasks.delete(id); task(); }
   assert.equal(editor.focused, true, 'Note editor receives focus on opening');
   return modal;
 }
@@ -326,3 +333,10 @@ for (let i = 0; i < 5; i++) {
 }
 assert.equal(notes.formatNoteSections('# B\n\n```md\n# A\n```\n\n# A\n\nReal\n'), '# A\n\nReal\n\n# B\n\n```md\n# A\n```\n');
 console.log('PASS alphabetical order, stable add/delete cycles, LF/CRLF, preamble, fences and internal blank lines.');
+
+const focusModal = openEditor(async () => {});
+focusModal.onOpen();
+assert.ok(focusTasks.size > 0);
+focusModal.onClose();
+assert.equal(focusTasks.size, 0);
+console.log('PASS deferred note focus and cancellation on close.');
