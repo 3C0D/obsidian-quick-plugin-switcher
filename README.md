@@ -99,8 +99,8 @@ Install plugins from any public GitHub repository—even if they are not listed 
 ![Install unofficial plugin from GitHub modal](img/install_github_modal.png)
 
 - Paste a **Repository URL** (for example `https://github.com/owner/repo`) or enter the **Publisher / GitHub owner** and **Plugin name / repository** separately.
-- A valid URL fills the owner and repository fields. The URL field suggests recent successful installs or linked repositories by plugin name or repository; the separate fields suggest only owners or repository names. QPS remembers up to 50 entries, including after uninstall; use **Clear history** to remove them.
-- **Advanced mode: install the release ZIP** downloads the latest release ZIP archive, validates the plugin manifest, ID, paths, and size limits, and extracts the files into the plugin folder (remembering ZIP mode for future updates). Only use this mode with releases you trust.
+- Paste a URL to fill the other fields automatically, or reuse a repository from the searchable history.
+- **Advanced mode: install the release ZIP** installs the release archive and remembers this choice for updates. Only install plugins from sources you trust.
 
 #### Show Startup Time
 
@@ -114,9 +114,9 @@ Click the **rocket icon** to manage updates separately for official community ca
 
 - **Search** checks for newer releases and marks plugins with pending updates (gold double border for official plugins, orange double border for unofficial plugins).
 - **Cancel pending** clears all pending update markers for that category (or right-click an individual marked plugin and choose **`Cancel pending update`** to exclude it from bulk apply).
-- **Apply** downloads and installs all pending updates for that category. If Quick Plugin Switcher itself is in the update list, it is always updated last, then reloaded so its window restarts cleanly on the new version.
-- For already-installed unofficial plugins without a saved GitHub repository, QPS automatically tries to discover and verify the repository from the plugin's `manifest.json` (`authorUrl` / `author`, confirming an exact `manifest.id` match). You can also configure or override a repository manually via **`Set GitHub repository`** in the plugin's context menu.
-- Development plugins (detected locally on desktop when their folder contains `.git`, `package.json`, or `node_modules`) are skipped during update checks, never uninstalled without an explicit confirmation, and protected against being overwritten by a GitHub release install.
+- **Apply** installs pending updates for that category. QPS updates itself last.
+- QPS tries to find the repository for installed unofficial plugins. Use **Set GitHub repository** in the context menu to choose it manually.
+- Local development plugins are protected from release updates and require confirmation before uninstalling.
 
 Pending updates use distinct border colors depending on plugin provenance—a **gold double border** for official catalog plugins and an **orange double border** for unofficial/GitHub plugins:
 
@@ -147,7 +147,7 @@ Plugin cards communicate catalog provenance, startup delays, desktop-only requir
 - **Unofficial / GitHub plugin**: teal border and plugin name.
 - **Pending update**: gold double border for official plugins, orange double border for unofficial/GitHub plugins.
 - **Startup delay badge**: green number on the toggle showing the delay in seconds.
-- **[Temporary switch](#temporary-switch-session-only)**: red toggle background for both temporary states. **Enable temporarily** enables a disabled plugin for this session only; **Disable temporarily** disables an enabled plugin for this session only. The saved startup state remains unchanged.
+- **[Temporary switch](#temporary-switch-session-only)**: red toggle background when the current state differs from the saved startup preference.
 - **Desktop-only plugin (`ᴰ`)**: superscript `ᴰ` prefix and solid double bottom border (hidden on mobile; desktop settings are retained).
 - **Platform target — Desktop** (`Desktop only`): purple dashed bottom border.
 - **Platform target — Mobile** (`Mobile only`): green dashed bottom border (greyed/inactive while viewing on desktop).
@@ -168,11 +168,11 @@ Starting from a plugin with no temporary override:
 
 ![Annotated temporary state: red toggle, Disable temporarily and Clear temporary state](img/temporary_switch_active.png)
 
-1. **Red toggle** — the current state differs from the saved startup preference. Red marks both temporary activation and temporary deactivation; the toggle position still shows whether the plugin is currently enabled.
-2. **Opposite action** — the menu updates after the change. In this example, Smart Print was disabled and is now temporarily enabled, so it offers **Disable temporarily**. Returning to the saved state removes the red marker.
-3. **Clear temporary state** — restore the saved state immediately and remove the marker. In this example, Smart Print becomes disabled again. Clear is available only while a temporary override exists.
+- **Red toggle**: temporary state; its position shows whether the plugin is currently enabled.
+- **Clear temporary state**: return to the saved state.
+- Using the regular toggle returns to normal, saved control.
 
-Using the **regular toggle** also exits temporary mode, but performs a normal saved toggle. Bulk actions clear temporary markers for the plugins they affect. **Ctrl+click directly on the switch** performs a temporary toggle. Hover the switch and press **Delete** (**Suppr** on a French keyboard) to restore the saved state, just like Clear. Without a temporary marker, Delete does nothing on the switch. Over the plugin name, Delete keeps its group-removal action; double-click still edits the startup delay; **`Ctrl` / `Cmd`** opens quick info (scoped to the name input so it never conflicts with Ctrl+click on the switch). Escape keeps its normal modal-closing role.
+Desktop shortcuts: **Ctrl+click the switch** to toggle temporarily; hover the switch and press **Delete** to restore the saved state.
 
 ### Startup Delays
 
@@ -184,7 +184,7 @@ Delay specific plugins after Obsidian starts—either per plugin or for an entir
 - **Whole group**: **double-click** a group's colored circle or right-click the group and select **`Delay group`** (this overrides individual delays for plugins in that group).
 - QPS itself cannot be delayed.
 
-> **How startup delays work:** Obsidian loads enabled plugins before QPS initializes, so a delayed plugin is loaded once at startup, unloaded by QPS, and then reloaded after the configured delay (its initial `onload` still runs).
+> Delays start when QPS schedules activation after Obsidian’s interface is ready, not when Obsidian launches. Keep QPS enabled so it can start your delayed plugins.
 
 ### Context Menu & Platform Targets
 
@@ -198,7 +198,7 @@ Right-click any plugin card on desktop (or tap its action button on mobile) to a
 
 - **Plugin folder (`f`)**: reveal the plugin's folder in your OS file manager (desktop).
 - **All devices / Desktop only / Mobile only**: store a platform target in QPS settings without modifying the plugin's manifest. Useful when syncing a vault across desktop and mobile devices—at startup, QPS disables plugins that don't match the current device for the session and enables matching ones (immediately or after their delay).
-- **[Temporary Switch](#temporary-switch-session-only)**: an enabled plugin offers **Disable temporarily**, while a disabled plugin offers **Enable temporarily**. The command changes only the current runtime state, without modifying the saved startup state. While the override is active, **Clear temporary state** restores that saved state immediately; using the regular switch also exits temporary mode with a classic saved toggle.
+- **[Temporary Switch](#temporary-switch-session-only)**: enable or disable for this session without changing the saved startup preference.
 - **Set / Edit delay (dbl-click)**, **Remove delay** (when configured), **Update plugin**, **Cancel pending update** (when marked for update), **Set / Edit GitHub repository** (for unofficial plugins), **Add switch command to Command Palette**.
 - **Add to group (`1`–`6`)** / **Remove from group (`0`)**.
 - **Uninstall plugin** (QPS protects itself from individual disable/uninstall actions).
@@ -261,7 +261,7 @@ Open **`⋮` → Save & install plugins** in the Installed Plugins window to mig
 
 ![Save and install plugins submenu for vault imports and JSON lists](img/save_install_menu.png)
 
-- **Install (or Install & enable) plugins based on another Vault**: scans `.obsidian/plugins` in another vault (skipping dev folders) and installs matching community plugins into the current vault.
+- **Install (or Install & enable) plugins based on another Vault**: choose a known vault or browse for one, then select its configuration folder to import matching community plugins.
 - **Save installed plugins to JSON list**: exports a JSON array of installed plugin IDs.
 - **Install (or Install & enable) plugins from a JSON list**: installs catalog plugins from an exported JSON ID list.
 
@@ -285,11 +285,11 @@ Right-click any group in the Community Plugins bar to run catalog batch operatio
 
   Notes are saved in **Community plugins notes.md**, sorted alphabetically by plugin name. Choose a different folder in settings if needed. Use **Save**, **Cancel**, or **Delete note** to manage your notes. Markdown is supported; use headings level 2 (`##`) or below, since level 1 separates plugin entries.
 
-- **Built-in GitHub README viewer**: **double-click** a card or press **`Ctrl`/`Cmd`** while hovering to read the plugin's GitHub README right inside Obsidian. For plugins that are not installed, **Install & enable** comes first, followed by **Install**; enabling or disabling an installed plugin is done in the main window. The README also provides GitHub Repo, Uninstall, Settings, Hotkeys, and Notes actions:
+- **Built-in GitHub README viewer**: **double-click** a card or press **`Ctrl`/`Cmd`** while hovering to read the plugin's GitHub README right inside Obsidian. Use it to read documentation, install plugins and access their notes or related actions:
 
 ![Built-in GitHub README modal](img/readme.png)
 
-  Loading failures show an explanation and a **Retry** button. QPS also discovers alternate README names and locations via GitHub when needed; non-Markdown formats are shown as plain text.
+  If loading fails, use **Retry** or open the GitHub repository.
 
 - **Translation**: select text on a card or inside the README modal and press **`t`** (or use the context menu) to translate it via the external `obsidian-translate` plugin (with a translator configured).
 
@@ -322,7 +322,7 @@ Hover over a community plugin card and press:
 
 ### Mobile Support
 
-QPS runs on both **Desktop** and **Mobile** (`isDesktopOnly: false`):
+QPS provides desktop and touch interfaces. Mobile improvements have been tested in desktop emulation; physical Android/iOS validation remains incomplete.
 
 - On mobile, the keyboard shortcut helper strip is hidden and touch menus / **`⋮` action buttons** / double-taps replace right-clicks and hotkeys.
 - Native desktop-only plugins (`ᴰ`) are hidden on mobile; their desktop settings are retained. Cross-platform plugins targeted to **Desktop only** remain visible on mobile with their toggle disabled.
