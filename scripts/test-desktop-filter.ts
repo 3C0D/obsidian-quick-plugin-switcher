@@ -44,3 +44,21 @@ check(Filters.desktopOnly, [], []);
 check(Filters.notDesktopOnly, [], []);
 check(Filters.all, Object.keys(installed), ['compatible', 'unspecified', 'desktop']);
 console.log(`${passed} desktop compatibility filter regression scenarios passed.`);
+
+
+const delayed = {
+  individual: { name: 'Zulu', delayed: true, time: 15 },
+  group: { name: 'Alpha', delayed: true, time: 5 },
+  zero: { name: 'Zero', delayed: true, time: 0 },
+  inactive: { name: 'Inactive', delayed: false, time: 10 },
+  invalid: { name: 'Invalid', delayed: true, time: Infinity },
+  negative: { name: 'Negative', delayed: true, time: -1 },
+  normal: { name: 'Normal' }
+};
+const delayPlugin = { settings: { installed: delayed, filters: Filters.withDelay } };
+const delayInput = Object.keys(delayed);
+assert.deepEqual(exports.modeSort({}, delayPlugin, delayInput), ['group', 'individual']);
+assert.deepEqual(delayInput, Object.keys(delayed));
+assert.deepEqual(exports.modeSort({}, delayPlugin, ['individual', 'normal']), ['individual']);
+assert.deepEqual(exports.modeSort({}, delayPlugin, []), []);
+console.log('PASS With delay filter: active positive delays only, search intersection, alphabetical order, no mutation.');

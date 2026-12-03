@@ -134,6 +134,7 @@ Available filters:
 - **All**, **Enabled**, **Disabled**, **Enabled First**
 - **Official Plugins** / **Unofficial Plugins** (based on the loaded Obsidian community catalog)
 - **Desktop only** / **Not desktop only** (based on the plugin manifest, not its QPS platform target)
+- **With delay** (plugins with an active startup delay)
 - **By Group** (adds a group selector dropdown)
 - **Hidden** (lists plugins currently hidden via their group)
 
@@ -279,11 +280,13 @@ Right-click any group in the Community Plugins bar to run catalog batch operatio
 
 - **Personal plugin notes**: click the **note button** (or hover a card and press **`n`**) to write notes about any community plugin. Cards with an existing note display a highlighted green note icon:
 
-![Note button indicator with tooltip](img/note_button.png)
+Use the **With Note** filter to show only plugins with saved notes. Click a card’s **note icon** to open and edit its note:
 
-![Community plugin note editor modal](img/notemodal.png)
+![Community plugin note opened from its note icon](img/notemodal.png)
 
   Notes are saved in **Community plugins notes.md**, sorted alphabetically by plugin name. Choose a different folder in settings if needed. Use **Save**, **Cancel**, or **Delete note** to manage your notes. Markdown is supported; use headings level 2 (`##`) or below, since level 1 separates plugin entries.
+
+![Alphabetically sorted plugin notes in the shared Markdown document](img/notes_document.png)
 
 - **Built-in GitHub README viewer**: **double-click** a card or press **`Ctrl`/`Cmd`** while hovering to read the plugin's GitHub README right inside Obsidian. Use it to read documentation, install plugins and access their notes or related actions:
 
