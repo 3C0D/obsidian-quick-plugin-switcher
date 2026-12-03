@@ -210,7 +210,7 @@ export class QPSSettingTab extends PluginSettingTab {
 		true
 	);
 
-	/** Strips group indices above the new value from all plugins to avoid orphaned group references. */
+	/** Removes deleted memberships and derives visibility from the remaining groups. */
 	private async handleGroupReduction(
 		key: 'numberOfGroups' | 'numberOfGroupsComm',
 		value: number
@@ -218,6 +218,7 @@ export class QPSSettingTab extends PluginSettingTab {
 		const { settings } = this.plugin;
 		const targetGroup =
 			key === 'numberOfGroups' ? settings.installed : settings.commPlugins;
+		const groups = key === 'numberOfGroups' ? settings.groups : settings.groupsComm;
 
 		// Use Object.keys() instead of for...in to avoid iterating over prototype properties
 		for (const pluginKey of Object.keys(targetGroup)) {
@@ -230,6 +231,9 @@ export class QPSSettingTab extends PluginSettingTab {
 			if (groupInfo && groupInfo.groupIndices) {
 				groupInfo.groupIndices = groupInfo.groupIndices.filter(
 					(groupIndex: number) => groupIndex <= value
+				);
+				groupInfo.hidden = groupInfo.groupIndices.some(
+					(groupIndex) => groups[groupIndex]?.hidden === true
 				);
 			}
 		}

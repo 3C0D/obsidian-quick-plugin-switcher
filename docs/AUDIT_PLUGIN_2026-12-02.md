@@ -28,7 +28,7 @@ Aucun nouveau défaut critique démontré. Ce n'est pas une certification d'abse
 Une case ne doit être cochée qu'après correction et compte rendu des validations réellement exécutées.
 
 - [x] I2 — délai de groupe : validation, anti-double déclenchement, isolation des erreurs.
-- [ ] I4 — visibilité après réduction du nombre de groupes.
+- [x] I4 — visibilité après réduction du nombre de groupes.
 - [ ] M4 — même analyseur pour détection et édition des notes.
 - [ ] M3 — chemin de repli fondé sur `vault.configDir`.
 - [ ] I3 — cycle de vie des interactions tactiles et minuteurs.
@@ -86,7 +86,7 @@ A2 était déjà identifié et volontairement différé. Ne pas l'appliquer sans
 
 **Risque : moyen. Effort : moyen.** La structure est confirmée ; aucun symptôme précis n'a été reproduit sur appareil physique.
 
-### I4 — Réduction des groupes : visibilité non recalculée
+### I4 — Réduction des groupes : visibilité non recalculée — corrigé
 
 **Source :** `src/settings.ts`, environ 214–245, `handleGroupReduction()`.
 
@@ -298,4 +298,14 @@ Le fonctionnement des délais au démarrage n'est pas déclaré défectueux : le
 - Huit scénarios ajoutés à `test:mobile-actions`, exerçant l'éditeur et la méthode réelle de stockage : refus, correction, zéro/vide/décimal et Entrée + blur.
 - Vérifications : build, lint, `test:mobile-actions`, `test:group-menus` et `git diff --check` réussis. Affichage réel de la notice à confirmer dans Obsidian ; les tests utilisent un mock de Notice.
 
-**Prochaine correction proposée : I4, visibilité après réduction du nombre de groupes.** Attendre l'accord utilisateur avant de commencer.
+### Correction I4 réalisée
+
+- `handleGroupReduction()` recalcule `hidden` immédiatement après le retrait des appartenances supprimées, à partir des groupes restants de la même fenêtre.
+- Sans groupe restant masqué, la fiche redevient visible ; avec un autre groupe masqué, elle le reste. Aucun changement des préférences d'activation, délais ou réglages des groupes ; l'autre fenêtre n'est pas modifiée.
+- Douze cas ajoutés à `test:group-menus` (six par fenêtre) : appartenance supprimée seule, appartenance visible ou masquée restante, fiches déjà visibles/masquées et absence d'appartenance. Contrôles supplémentaires d'isolation et de sauvegarde unique.
+- Le test a d'abord reproduit le défaut (`removedOnly`, `hidden` restait vrai), puis réussi après correction. Une erreur de typage dans le test ajouté a été corrigée avant validation finale.
+- Vérifications réussies : build, lint, `test:group-menus`, `test:settings`, `test:mobile-actions` et `git diff --check`.
+- Essai Obsidian restant : masquer un groupe de test puis le supprimer en réduisant le nombre de groupes ; vérifier la réapparition et le maintien du masquage si une autre appartenance masquée subsiste, dans les deux fenêtres.
+- Portée : recalcul lors d'une réduction ; pas de migration automatique de toutes les fiches anciennement orphelines au démarrage.
+
+**Prochaine correction proposée : M4, unifier la détection des notes avec l'analyseur des sections.** Attendre l'accord utilisateur avant de commencer.

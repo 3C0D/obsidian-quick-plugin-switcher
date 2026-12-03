@@ -422,6 +422,57 @@ for (const community of [false, true]) {
 }
 console.log('4 settings group-reduction selection scenarios passed.');
 
+// Reduction must derive visibility from the surviving memberships in this window only.
+for (const community of [false, true]) {
+  const infoKey = community ? 'groupCommInfo' : 'groupInfo';
+  const cases = [
+    { id: 'removedOnly', indices: [3], hidden: true, expected: [], expectedHidden: false },
+    { id: 'visibleRemaining', indices: [1, 3], hidden: true, expected: [1], expectedHidden: false },
+    { id: 'hiddenRemaining', indices: [2, 3], hidden: true, expected: [2], expectedHidden: true },
+    { id: 'alreadyVisible', indices: [1], hidden: false, expected: [1], expectedHidden: false },
+    { id: 'alreadyHidden', indices: [2], hidden: true, expected: [2], expectedHidden: true },
+    { id: 'noMembership', indices: [], hidden: true, expected: [], expectedHidden: false }
+  ];
+  const entries = Object.fromEntries(cases.map(test => [test.id, {
+    [infoKey]: { groupIndices: [...test.indices], hidden: test.hidden },
+    enabled: true, time: 7, marker: test.id
+  }]));
+  const untouched = { other: { groupInfo: { groupIndices: [3], hidden: true },
+    groupCommInfo: { groupIndices: [3], hidden: true } } };
+  const settings = {
+    numberOfGroups: 3, numberOfGroupsComm: 3,
+    selectedGroup: 'Group3', selectedGroupComm: 'Group3',
+    groups: { 1: { hidden: community }, 2: { hidden: !community }, 3: { hidden: true } },
+    groupsComm: { 1: { hidden: !community }, 2: { hidden: community }, 3: { hidden: true } },
+    installed: community ? untouched : entries,
+    commPlugins: community ? entries : untouched
+  };
+  const originalOther = JSON.stringify(untouched);
+  const originalGroups = JSON.stringify([settings.groups, settings.groupsComm]);
+  const tab = new Reduction();
+  tab.plugin = { settings };
+  let saves = 0;
+  tab.persistSettings = async () => { saves++; };
+  const key = community ? 'numberOfGroupsComm' : 'numberOfGroups';
+  await tab.handleGroupReduction(key, 2);
+  for (const test of cases) {
+    const info = entries[test.id][infoKey] as { groupIndices: number[]; hidden: boolean };
+    assert.deepEqual(info.groupIndices, test.expected, test.id);
+    assert.equal(info.hidden, test.expectedHidden, test.id);
+    assert.equal(entries[test.id].enabled, true);
+    assert.equal(entries[test.id].time, 7);
+    assert.equal(entries[test.id].marker, test.id);
+  }
+  assert.equal(JSON.stringify(untouched), originalOther);
+  assert.equal(JSON.stringify([settings.groups, settings.groupsComm]), originalGroups);
+  assert.equal(settings[key], 2);
+  assert.equal(settings[community ? 'numberOfGroups' : 'numberOfGroupsComm'], 3);
+  assert.equal(settings[community ? 'selectedGroup' : 'selectedGroupComm'], 'Group3');
+  assert.equal(saves, 1);
+}
+console.log('12 group-reduction visibility cases passed, including cross-window isolation and unchanged preferences.');
+
+
 // Exercise the real group-delay editor and its application loop through DOM callbacks.
 function delayFixture(value: string, failure = '', mobile = false) {
   const calls: string[] = [];
