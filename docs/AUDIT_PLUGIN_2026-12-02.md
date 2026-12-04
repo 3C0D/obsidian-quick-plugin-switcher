@@ -34,7 +34,7 @@ Une case ne doit être cochée qu'après correction et compte rendu des validati
 - [x] I3 — cycle de vie des interactions tactiles et minuteurs.
 - [x] M2 — instrumentation et sauvegarde conditionnelle au démarrage ; comparaison réelle après correction restante.
 - [x] M5 — retour explicite des erreurs de sauvegarde des réglages.
-- [ ] M6 — import externe : isoler les manifests invalides.
+- [x] M6 — import externe : isoler les manifests invalides.
 - [ ] H1 — vérifier les dépendances prétendument inutilisées et leur configuration.
 - [ ] H2 — décider des versions de dépendances et du contrôle de formatage.
 - [ ] M1/M7 — extractions métier et évolution des tests, progressivement.
@@ -168,7 +168,7 @@ Le repli utilise `adapter.getFullPath('.obsidian/plugins')`.
 
 **Risque : faible. Effort : faible.**
 
-### M6 — Manifest invalide : arrêt de l'import externe
+### M6 — Manifest invalide : arrêt de l'import externe — corrigé
 
 **Source :** `src/community_sync.ts`, `installPluginFromOtherVault()`.
 
@@ -404,3 +404,14 @@ Deux réactivations sans changement : ligne de sauvegarde absente, synchronisati
 - Build, lint, les 17 suites et `git diff --check` réussis. Essai natif en situation de disque non accessible non effectué. Ce changement ne promet pas un rollback de toutes les autres actions de réglages.
 
 **Prochain point proposé : M6, poursuivre la collecte lors d'un import de vault malgré un manifest invalide.**
+
+
+### Correction M6 — import de vault tolérant aux manifests invalides
+
+- Capture des erreurs par dossier source : JSON invalide, manifest illisible et ID absent/invalide sont ignorés, avec un bilan des dossiers concernés et détails console. Les autres plugins sont collectés normalement.
+- Validation de l'ID avec le validateur partagé existant. Les dossiers de développement restent exclus ; les dossiers sans manifest ou sans main.js restent ignorés comme auparavant.
+- Une erreur de lecture du répertoire global reste bloquante et signalée. Aucune modification des fichiers du vault source.
+- Tests sur dossiers temporaires : JSON cassé, null, ID absent, traversée de chemin, ID numérique, manifest non lisible (chemin répertoire), poursuite vers une entrée valide et source entièrement invalide.
+- Build, lint, les 17 suites et `git diff --check` réussis. Pas de nouvel essai du dialogue natif Electron ni de véritable permission Windows refusée.
+
+**Prochaine étape proposée : H1, vérifier les dépendances potentiellement inutilisées avant tout retrait.**

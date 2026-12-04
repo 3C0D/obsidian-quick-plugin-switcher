@@ -1,3 +1,4 @@
+import { isValidPluginId } from './plugin_id.ts';
 import { chooseKnownVault, getKnownVaultPaths } from './vault_chooser.ts';
 import { FileSystemAdapter, Notice, Platform } from 'obsidian';
 import type { CPModal } from './community-plugins_modal.ts';
@@ -168,6 +169,7 @@ export async function installPluginFromOtherVault(
 		}
 
 		const installedPlugins: string[] = [];
+		const skippedFolders: string[] = [];
 		try {
 			const pluginFolders = fs.readdirSync(pluginsPath);
 
@@ -176,16 +178,22 @@ export async function installPluginFromOtherVault(
 				const manifestJsonPath = path.join(pluginFolderPath, 'manifest.json');
 				const mainJsPath = path.join(pluginFolderPath, 'main.js');
 
-				if (isDevelopmentFolder(pluginFolderPath)) {
-					// Skip local development plugins (.git, package.json, or node_modules)
-					continue;
-				}
-
-				if (fs.existsSync(manifestJsonPath) && fs.existsSync(mainJsPath)) {
-					const manifestContent = fs.readFileSync(manifestJsonPath, 'utf-8');
-					const manifestData = JSON.parse(manifestContent);
-					const pluginId = manifestData.id;
-					installedPlugins.push(pluginId);
+				try {
+					if (isDevelopmentFolder(pluginFolderPath)) {
+						// Local development plugins are intentionally excluded, not errors.
+						continue;
+					}
+					if (fs.existsSync(manifestJsonPath) && fs.existsSync(mainJsPath)) {
+						const manifestData: unknown = JSON.parse(fs.readFileSync(manifestJsonPath, 'utf-8'));
+						if (!manifestData || typeof manifestData !== 'object' ||
+							!('id' in manifestData) || !isValidPluginId(manifestData.id)) {
+							throw new Error('Invalid plugin manifest ID');
+						}
+						installedPlugins.push(manifestData.id);
+					}
+				} catch (error: unknown) {
+					skippedFolders.push(pluginFolder);
+					console.warn(`Quick Plugin Switcher skipped source plugin folder ${pluginFolder}:`, error);
 				}
 			}
 		} catch (error) {
@@ -193,6 +201,10 @@ export async function installPluginFromOtherVault(
 			console.error('Error reading plugins directory:', errorMsg);
 			new Notice('Error reading plugins directory', 2500);
 			return;
+		}
+
+		if (skippedFolders.length) {
+			new Notice(`Skipped unreadable or invalid plugin folders: ${skippedFolders.join(', ')}.`, 6000);
 		}
 
 		if (!installedPlugins.length) {

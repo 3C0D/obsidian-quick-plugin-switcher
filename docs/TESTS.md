@@ -319,3 +319,8 @@ Tests automatisés : `test:startup` exerce les méthodes réelles d'initialisati
 ## Échec de sauvegarde du dossier des notes — M5
 
 `test:settings` exécute les vraies méthodes `persistSettings` et `commitNotesFolder` ensemble. Il vérifie l'erreur de sauvegarde pour un dossier créé, un dossier existant et le choix de la racine : ancien chemin conservé, pas de notice de réussite, puis nouvelle tentative possible. Le dossier éventuellement créé n'est pas supprimé ; aucun fichier de notes n'est créé par ce parcours. Les interrupteurs conservent une gestion sans rejet non capturé. Aucun essai de panne disque dans Obsidian réel.
+
+
+## Import externe — manifests invalides (M6)
+
+`test:vault-import` vérifie qu'un manifest JSON cassé, null, sans ID, à ID non sûr/numérique ou non lisible n'interrompt pas les dossiers suivants. Une entrée valide est toujours transmise à l'installation et une notice récapitule les dossiers ignorés. Une source entièrement invalide n'installe rien. Les tests utilisent de vrais dossiers temporaires mais des dialogues/installations simulés ; le manifest non lisible est représenté par un répertoire au lieu d'un fichier, pas une panne de permissions Windows.
