@@ -1,6 +1,6 @@
 # Tests — Quick Plugin Switcher
 
-Les six scripts de `scripts/` dont le nom commence par `test-` ou `check-` servent à vérifier le plugin sans ouvrir Obsidian. Chacun dure quelques secondes.
+Les dix-huit scripts de `scripts/` dont le nom commence par `test-` ou `check-` (17 suites `test:*` plus la vérification réseau `check:plugin-ids`) servent à vérifier le plugin sans ouvrir Obsidian. Chacun dure quelques secondes.
 
 ## Lancer les tests
 
@@ -12,10 +12,22 @@ yarn test:plugin-zip
 yarn test:dev-plugin
 yarn test:catalog
 yarn test:readme
+yarn test:notes
+yarn test:startup
+yarn test:platform
+yarn test:mobile-load
+yarn test:mobile-actions
+yarn test:desktop-filter
+yarn test:repository-history
+yarn test:group-menus
+yarn test:action-errors
+yarn test:vault-import
+yarn test:settings
+yarn test:modal-lifecycle
 yarn check:plugin-ids
 ```
 
-À chaque pull request, GitHub Actions exécute aussi `yarn build`, `yarn lint` et les cinq suites (`.github/workflows/ci.yml`). `yarn check:plugin-ids` en est exclu : il a besoin du réseau.
+À chaque pull request, GitHub Actions exécute aussi `yarn build`, `yarn lint` et les 17 suites `test:*` (`.github/workflows/ci.yml`). `yarn check:plugin-ids` en est exclu : il a besoin du réseau.
 
 ## Ce que teste chaque script
 

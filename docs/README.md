@@ -9,4 +9,4 @@ Ces documents sont des repères pour les mainteneurs et les assistants de code. 
 - [Tests](TESTS.md) — scripts de régression et vérifications manuelles.
 - [Informations sur les plugins](Informations%20sur%20les%20plugins.md) — scorecards Obsidian, projets comparables, options à étudier et références de code.
 
-Référence vérifiée le 28 novembre 2026 avec le manifest `8.2.1` (`minAppVersion` `1.5.7`). Actualiser les documents quand un changement modifie le comportement décrit. Les anciens plans de refonte et listes de corrections ponctuelles ont été retirés, car ils ne décrivaient plus l’état courant.
+Référence vérifiée le 4 décembre 2026 avec le manifest `9.5.0` (`minAppVersion` `1.5.7`). Actualiser les documents quand un changement modifie le comportement décrit. Les anciens plans de refonte et listes de corrections ponctuelles ont été retirés, car ils ne décrivaient plus l’état courant.

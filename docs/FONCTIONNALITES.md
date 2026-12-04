@@ -1,6 +1,6 @@
 # Inventaire fonctionnel — Quick Plugin Switcher
 
-> État vérifié le 28 novembre 2026 contre le code et le manifest `8.2.1`. `isDesktopOnly` vaut `false` et `minAppVersion` vaut `1.5.7`. Ce document décrit ce qui est implémenté, pas une feuille de route.
+> État vérifié le 4 décembre 2026 contre le code et le manifest `9.5.0`. `isDesktopOnly` vaut `false` et `minAppVersion` vaut `1.5.7`. Ce document décrit ce qui est implémenté, pas une feuille de route.
 
 ## Vue d’ensemble
 
@@ -9,7 +9,7 @@ QPS propose deux fenêtres qui partagent les réglages du coffre courant :
 1. **Plugins installés** (`QPSModal`) pour gérer les plugins déjà installés.
 2. **Plugins communautaires** (`CPModal`) pour parcourir le catalogue officiel, installer des plugins et organiser leurs groupes.
 
-La fenêtre principale s’ouvre depuis l’icône de ruban ou la commande `Quick Plugin Switcher: Open modal`. À son ouverture, QPS synchronise son inventaire et tente d’actualiser en arrière-plan le catalogue communautaire et ses statistiques. Les données récupérées sont conservées dans les réglages ; les appels simultanés sont regroupés et une actualisation réussie est limitée à une par période de deux minutes. Un échec ne met pas à jour cette échéance et peut être retenté.
+La fenêtre principale s’ouvre depuis l’icône de ruban ou la commande `Quick Plugin Switcher: Open modal`. À son ouverture, QPS synchronise son inventaire et tente d’actualiser en arrière-plan le catalogue communautaire et ses statistiques. Les données récupérées sont conservées dans le cache du catalogue ; les appels simultanés sont regroupés et une actualisation réussie est limitée à une par période de deux minutes. Un échec ne met pas à jour cette échéance et peut être retenté.
 
 ## Plugins installés
 
@@ -75,7 +75,7 @@ La cible **Desktop**, **Mobile** ou **Both** est enregistrée dans les réglages
 
 ### Catalogue, recherche et tri
 
-- Le catalogue officiel `community-plugins.json` et les statistiques `community-plugin-stats.json` sont récupérés depuis le dépôt `obsidian-releases` et mis en cache dans les réglages QPS. Le cache existant reste disponible si un rafraîchissement échoue.
+- Le catalogue officiel `community-plugins.json` et les statistiques `community-plugin-stats.json` sont récupérés depuis le dépôt `obsidian-releases` et mis en cache dans `community-catalog.json`, à côté des réglages QPS. Le cache existant reste disponible si un rafraîchissement échoue.
 - La recherche couvre le nom, l’auteur et la description ; les correspondances sont surlignées.
 - Les cartes sont rendues progressivement, par lots de 50, au fur et à mesure du défilement.
 - Filtres : **All**, **Enabled**, **Installed**, **Not Installed**, **By Group**, **Hidden** et **With Note**. Le sélecteur de groupe ne propose que les groupes non vides. Le compteur **Not Installed** est affiché sur desktop, pas sur mobile.
@@ -122,7 +122,7 @@ La page de réglages expose :
 - la conservation de la dernière valeur des menus déroulants ;
 - le dossier du fichier de notes communautaires, avec suggestion de dossiers du coffre.
 
-L’inventaire, les filtres, groupes, délais, cibles de plateforme, compteurs, commandes QPS, sources GitHub et cache communautaire sont conservés par `loadData()` / `saveData()` dans le coffre courant. Une action temporaire ne modifie pas `installed[id].enabled` : cette valeur conserve l’état enregistré pour le prochain démarrage, tandis que le marqueur visuel temporaire reste strictement en mémoire.
+L’inventaire, les filtres, groupes, délais, cibles de plateforme, compteurs, commandes QPS et sources GitHub sont conservés par `loadData()` / `saveData()` dans le coffre courant ; le cache communautaire vit dans `community-catalog.json`. Une action temporaire ne modifie pas `installed[id].enabled` : cette valeur conserve l’état enregistré pour le prochain démarrage, tandis que le marqueur visuel temporaire reste strictement en mémoire.
 
 ## Différences desktop / mobile
 
