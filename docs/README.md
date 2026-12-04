@@ -2,6 +2,7 @@
 
 Ces documents sont des repères pour les mainteneurs et les assistants de code. Les inventaires et guides décrivent le comportement présent dans le dépôt ; les documents d'étude datés distinguent explicitement leurs propositions. Le code et `manifest.json` restent la source de vérité.
 
+- [Changements futurs](CHANGEMENTS_FUTURS.md) — travaux différés et ordre de mise en œuvre.
 - [Inventaire des fonctionnalités](FONCTIONNALITES.md) — capacités exposées et différences desktop/mobile.
 - [Guide pour agents IA](GUIDE_AGENT_IA.md) — contraintes de plateforme, invariants de données, zones à risque et vérifications.
 - [Démarrage et diagnostic QPS](DEMARRAGE_QPS.md) — étapes, sauvegarde conditionnelle, variable console et différence entre mesures à chaud et à froid.
