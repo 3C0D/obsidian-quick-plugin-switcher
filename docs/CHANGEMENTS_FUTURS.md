@@ -2,21 +2,60 @@
 
 Travaux prévus pour plus tard, à déclencher explicitement. Leur présence ici ne signifie pas qu'ils sont déjà appliqués.
 
-## Formatage global puis contrôle Prettier en CI
+## Session finale de maintenance : dépendances, formatage et vérifications
 
-**Quand :** après les corrections fonctionnelles en cours.
+**Quand :** une fois le travail de fond sur le code terminé, avant de préparer la prochaine publication. Ne pas mélanger cette session aux corrections fonctionnelles en cours.
 
-**Objectif :** uniformiser la présentation du code, puis conserver ce style automatiquement. Aucun problème concret d'incompatibilité entre formatage local et CI n'a été constaté.
+**Objectif :** actualiser les outils et bibliothèques, traiter les incompatibilités éventuelles, puis uniformiser la présentation du code. On conserve les indications de versions actuelles (`latest`, `*`, plages) selon le choix du mainteneur ; pas d'épinglage général prévu.
 
-### Ordre retenu
+### Comprendre install et upgrade
+
+Avec Yarn 1, utilisé par ce projet :
+
+- `yarn install` installe les dépendances prévues par `package.json`, en réutilisant les versions de `yarn.lock` lorsqu'elles conviennent. C'est utile pour retrouver un environnement reproductible, mais ce n'est pas une actualisation systématique.
+- `yarn upgrade` recherche les versions autorisées par les indications de `package.json`, puis actualise le lockfile. Avec `*` ou `latest`, cela permet de récupérer les versions les plus récentes disponibles.
+- `yarn upgrade obsidian` ne cible que les définitions de l'API Obsidian ; cela ne met pas à jour l'application Obsidian.
+- `yarn upgrade --latest` peut dépasser les plages déclarées et modifier `package.json` : ce n'est pas la commande retenue par défaut pour cette session.
+
+Injecter une configuration récente puis lancer `install` ne suffit donc pas nécessairement à actualiser les versions déjà verrouillées. Le lockfile n'a pas de numéro de version croissant : il enregistre les versions précises des paquets retenus.
+
+Une mise à jour peut révéler des API dépréciées ou des incompatibilités, mais ne garantit pas leur disparition à l'avenir ; elle peut aussi en introduire. Faire d'abord les corrections avec les versions connues permet de distinguer un problème du plugin d'un changement d'outil. Aucun upgrade n'était nécessaire pour justifier les corrections déjà effectuées.
+
+### 1. Établir le point de départ
+
+- Partir d'un état propre et sauvegardé dans Git.
+- Exécuter `yarn build`, `yarn lint` et chaque suite `test:*` de `package.json` pour disposer d'un résultat de référence. `yarn test:*` n'est pas une commande générique garantissant l'exécution de toutes les suites.
+- Vérifier les versions de Node/Yarn utilisées localement et en CI.
+
+### 2. Actualiser les dépendances
+
+1. Lancer `yarn upgrade`, sans supprimer arbitrairement le lockfile.
+2. Examiner les changements de `package.json` et `yarn.lock`, les avertissements et les notes de version pertinentes, surtout pour les mises à jour majeures.
+3. Relancer la compilation, ESLint et toutes les suites de tests.
+4. Corriger les incompatibilités observées, sans désactiver des contrôles simplement pour obtenir un résultat vert. Si une mise à jour exige un chantier trop large, l'isoler ou la reporter explicitement.
+5. Pour une nouvelle API Obsidian utilisée dans le code, vérifier sa compatibilité avec `minAppVersion` : des types plus récents ne rendent pas cette API disponible sur les anciennes applications.
+6. Faire un **commit consacré aux dépendances et aux adaptations nécessaires**, puis le pousser.
+
+### 3. Formater globalement
 
 1. Lancer `yarn prettier:fix` : le script actuel formate les fichiers TypeScript et JSON visés dans le dépôt, pas uniquement le fichier ouvert.
-2. Vérifier le résultat avec `yarn prettier`, puis la compilation, ESLint et toutes les suites de tests. Corriger les éventuels tests sensibles à la forme du source sans changer les comportements attendus.
-3. Faire un **commit séparé consacré au formatage**, sans corrections métier mélangées, puis le pousser.
-4. Ajouter ensuite `yarn prettier` au workflow GitHub Actions, dans un changement distinct. Cette commande vérifie le formatage sans modifier les fichiers et bloque le contrôle si le style n'est pas respecté.
+2. Vérifier avec `yarn prettier`, puis compilation, ESLint et toutes les suites de tests. Certains tests extraient du code source : adapter seulement leur dépendance à la forme si nécessaire, sans affaiblir les comportements vérifiés.
+3. Examiner le diff et faire un **commit séparé consacré au formatage**, sans corrections métier mélangées, puis le pousser.
+
+Aucun ajout du formatage Markdown ou CSS au périmètre n'est décidé ici.
+
+### 4. Ajouter le contrôle Prettier en CI
+
+Après le formatage global, ajouter `yarn prettier` au workflow GitHub Actions, dans un changement distinct. Cette commande vérifie le formatage sans modifier les fichiers et bloque le contrôle si le style n'est pas respecté.
 
 Utiliser la même version de Prettier et la même configuration en local et en CI ; conserver le lockfile et l'installation verrouillée. Vérifier les tâches de l'éditeur si elles utilisent leur propre formateur.
 
-**Pourquoi cet ordre ?** Activer le contrôle avant d'uniformiser les fichiers pourrait bloquer les PR pour du formatage ancien sans rapport avec leurs changements. Une fois le dépôt formaté, le contrôle empêche simplement les écarts de revenir.
+**Pourquoi cet ordre ?** Activer le contrôle avant d'uniformiser les fichiers pourrait bloquer les PR pour du formatage ancien sans rapport avec leurs changements. Une fois le dépôt formaté, le contrôle empêche simplement les écarts de revenir. Aucun problème concret d'incompatibilité entre formatage local et CI n'a été constaté.
 
-**Pour l'instant :** ne pas lancer le formatage global ni ajouter de contrôle CI bloquant sans demande explicite. Aucun ajout du formatage Markdown ou CSS au périmètre n'est décidé ici.
+### 5. Valider dans Obsidian avant publication
+
+- Vérifier les fonctions principales dans Obsidian : ouverture des fenêtres, activation/désactivation, délais, groupes, notes et parcours d'installation/mise à jour avec des plugins de test.
+- Distinguer les résultats automatisés des essais réels ; noter les limites Windows/mobile et du démarrage à froid.
+- Vérifier la CI et consigner les versions et validations finales. Préparer ensuite la publication selon le processus habituel, sans fusion ni release automatique implicite.
+
+**Pour l'instant :** planifier uniquement. Aucun upgrade, formatage global ou nouveau contrôle CI n'est lancé par la rédaction de ce document.
