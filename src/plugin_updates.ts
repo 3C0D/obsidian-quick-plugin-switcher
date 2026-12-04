@@ -1,3 +1,4 @@
+import { normalizeGitHubRepository } from './plugin_repository.ts';
 import { type App, ButtonComponent, Menu, Notice, Platform } from 'obsidian';
 import { compare, valid } from 'semver';
 import type QuickPluginSwitcher from './main.ts';
@@ -21,7 +22,6 @@ import {
 	isCommunityPluginCatalogLoaded,
 	isDevelopmentPlugin,
 	isUnofficialPlugin,
-	normalizeGitHubRepository,
 	orderUpdatesWithSelfLast,
 	reOpenModal,
 	SELF_PLUGIN_ID,

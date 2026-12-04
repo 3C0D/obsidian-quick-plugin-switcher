@@ -1,3 +1,4 @@
+import { normalizeGitHubRepository, isPluginManifest, extractGitHubOwner, extractGitHubUsernameCandidate, rankGitHubRepositoryCandidates } from '../src/plugin_repository.ts';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import ts from 'typescript';
@@ -124,10 +125,6 @@ class Suggest {
   }
 }
 const exports: any = {};
-const normalizeGitHubRepository = (value: string): string | null => {
-  const match = /^(?:https:\/\/github.com\/)?([\w-]+\/[\w.-]+)$/.exec(value);
-  return match?.[1] ?? null;
-};
 new Function(
   'exports',
   'Modal',
@@ -237,3 +234,33 @@ for (const [field, expected] of [
   assert.deepEqual(labels, expected);
 }
 console.log('Field-specific suggestion labels and owner deduplication passed.');
+
+
+// Import the actual pure repository helpers, without an Obsidian runtime or UI mocks.
+for (const input of ['Owner/Repo', 'https://github.com/Owner/Repo', 'git@github.com:Owner/Repo.git', 'git+https://github.com/Owner/Repo.git']) {
+  assert.equal(normalizeGitHubRepository(input), 'owner/repo');
+}
+for (const input of ['', 'https://example.com/owner/repo', '../repo', 'owner/repo/tree/main']) {
+  assert.equal(normalizeGitHubRepository(input), null);
+}
+assert.equal(extractGitHubOwner('https://github.com/Owner'), 'owner');
+assert.equal(extractGitHubOwner('https://github.com/owner/repo'), null);
+assert.equal(extractGitHubUsernameCandidate('Owner'), 'owner');
+assert.equal(extractGitHubUsernameCandidate('settings'), null);
+assert.equal(extractGitHubUsernameCandidate('not a user'), null);
+const manifest = { id: 'safe-plugin', name: 'Safe Plugin', version: '1.0.0' };
+assert.equal(isPluginManifest(manifest), true);
+for (const value of [null, [], { ...manifest, id: '../unsafe' }, { ...manifest, name: '' }, { ...manifest, version: 1 }, { ...manifest, author: false }]) {
+  assert.equal(isPluginManifest(value), false);
+}
+const candidates = [
+  { fullName: 'owner/unrelated', name: 'unrelated', description: 'Nothing relevant' },
+  { fullName: 'Owner/obsidian-safe-plugin', name: 'obsidian-safe-plugin' },
+  { fullName: 'owner/obsidian-safe-plugin', name: 'obsidian-safe-plugin' },
+  { fullName: 'https://example.com/owner/safe', name: 'safe' }
+];
+const snapshot = JSON.stringify(candidates);
+assert.deepEqual(rankGitHubRepositoryCandidates('safe-plugin', 'Safe Plugin', candidates), ['owner/obsidian-safe-plugin']);
+assert.deepEqual(rankGitHubRepositoryCandidates('safe-plugin', 'Safe Plugin', candidates, 0), []);
+assert.equal(JSON.stringify(candidates), snapshot);
+console.log('PASS directly imported repository helpers: URLs, owners, manifests, ranking/deduplication and immutability.');

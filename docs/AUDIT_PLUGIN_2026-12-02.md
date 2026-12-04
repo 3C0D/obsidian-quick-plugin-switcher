@@ -427,3 +427,11 @@ Deux réactivations sans changement : ligne de sauvegarde absente, synchronisati
 - Aucun changement fonctionnel ni gain de performance d'Obsidian revendiqué. Les avertissements de peer dependencies déjà présents restent hors périmètre.
 
 **Prochain point proposé : H2, politique de versions des dépendances et formatage CI, à traiter séparément.**
+
+### M1/M7 — première extraction : dépôts GitHub et manifests
+
+- Déplacement du bloc de 221 lignes de `modal_utils.ts` vers `plugin_repository.ts` : validation de manifest, normalisation de dépôt, extraction de compte et classement de candidats, constantes et helpers privés associés.
+- Bloc déplacé vérifié identique octet pour octet, hors nouveaux imports du module. Le nouveau module ne dépend à l'exécution que de `plugin_id.ts` ; `PluginManifest` est un import de type uniquement.
+- Imports directs adaptés dans `github_api.ts`, `plugin_updates.ts`, `secondary_modals.ts` et `modal_utils.ts`. Aucune réexportation de compatibilité inutile. `github_api.ts` n'importe plus `modal_utils.ts` ; les autres dépendances/cycles restent hors périmètre.
+- `test:repository-history` utilise désormais le vrai normaliseur au lieu d'une imitation locale. Tests directs ajoutés pour URL, comptes, manifests, classement, déduplication et absence de mutation, sans runtime Obsidian.
+- Les 17 suites passent ; build, lint et contrôle du diff exécutés avant commit. Pas de nouvelle fonctionnalité ni gain de performance revendiqué. M1/M7 restent ouverts pour les extractions suivantes éventuelles.

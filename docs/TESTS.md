@@ -324,3 +324,7 @@ Tests automatisés : `test:startup` exerce les méthodes réelles d'initialisati
 ## Import externe — manifests invalides (M6)
 
 `test:vault-import` vérifie qu'un manifest JSON cassé, null, sans ID, à ID non sûr/numérique ou non lisible n'interrompt pas les dossiers suivants. Une entrée valide est toujours transmise à l'installation et une notice récapitule les dossiers ignorés. Une source entièrement invalide n'installe rien. Les tests utilisent de vrais dossiers temporaires mais des dialogues/installations simulés ; le manifest non lisible est représenté par un répertoire au lieu d'un fichier, pas une panne de permissions Windows.
+
+## Fonctions de dépôt directement importables
+
+`test:repository-history` importe les fonctions de `src/plugin_repository.ts` sans simuler Obsidian : normalisation des adresses GitHub, comptes, validation de manifests et classement/déduplication sans mutation. Le test du formulaire GitHub utilise également le vrai normaliseur. Les parcours d'installation et de mise à jour restent couverts par les suites existantes.

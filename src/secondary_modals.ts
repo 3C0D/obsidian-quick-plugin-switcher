@@ -1,3 +1,4 @@
+import { isPluginManifest, normalizeGitHubRepository } from './plugin_repository.ts';
 import { readmeFailureMessage } from './readme_loader.ts';
 import type { App, TextComponent } from 'obsidian';
 import {
@@ -33,9 +34,7 @@ import {
 	isInstalled,
 	isInstalledDevelopmentPlugin,
 	installPluginFromRepository,
-	isPluginManifest,
 	modifyGitHubLinks,
-	normalizeGitHubRepository,
 	openPluginSettings,
 	reOpenModal,
 	SELF_PLUGIN_ID,
