@@ -2,6 +2,22 @@
 
 Travaux prévus pour plus tard, à déclencher explicitement. Leur présence ici ne signifie pas qu'ils sont déjà appliqués.
 
+## Garde-fou contre la commande intégrée `yarn version`
+
+**À prévoir :** ajouter un script `preversion` qui refuse la commande intégrée de Yarn 1 et affiche : « Utilisez yarn v ou yarn update-version. »
+
+**Pourquoi :** `yarn version` ne connaît pas les fichiers propres à Obsidian. Elle peut changer `package.json` sans synchroniser `manifest.json` et `versions.json`, et crée par défaut un commit et un tag Git. Nos commandes `yarn v` et `yarn update-version` exécutent le script personnalisé qui coordonne les fichiers du plugin.
+
+Exemple à intégrer plus tard dans les scripts de `package.json` :
+
+```json
+"preversion": "node -e \"console.error('Utilisez yarn v ou yarn update-version.'); process.exit(1)\""
+```
+
+Avant application, tester dans un dossier temporaire avec Yarn 1 : refus avant modification du fichier, absence de commit/tag, et absence d'appel à ce hook par nos commandes personnalisées. Ne pas exécuter une vraie montée de version dans le dépôt pour ce test. C'est un garde-fou contre une erreur, pas une protection impossible à contourner.
+
+**Statut :** proposition documentée uniquement ; aucun hook ajouté actuellement.
+
 ## Session finale de maintenance : dépendances, formatage et vérifications
 
 **Quand :** une fois le travail de fond sur le code terminé, avant de préparer la prochaine publication. Ne pas mélanger cette session aux corrections fonctionnelles en cours.
