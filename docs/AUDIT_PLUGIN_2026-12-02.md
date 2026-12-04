@@ -35,7 +35,7 @@ Une case ne doit être cochée qu'après correction et compte rendu des validati
 - [x] M2 — instrumentation et sauvegarde conditionnelle au démarrage ; comparaison réelle après correction restante.
 - [x] M5 — retour explicite des erreurs de sauvegarde des réglages.
 - [x] M6 — import externe : isoler les manifests invalides.
-- [ ] H1 — vérifier les dépendances prétendument inutilisées et leur configuration.
+- [x] H1 — vérifier les dépendances prétendument inutilisées et leur configuration.
 - [ ] H2 — décider des versions de dépendances et du contrôle de formatage.
 - [ ] M1/M7 — extractions métier et évolution des tests, progressivement.
 
@@ -415,3 +415,15 @@ Deux réactivations sans changement : ligne de sauvegarde absente, synchronisati
 - Build, lint, les 17 suites et `git diff --check` réussis. Pas de nouvel essai du dialogue natif Electron ni de véritable permission Windows refusée.
 
 **Prochaine étape proposée : H1, vérifier les dépendances potentiellement inutilisées avant tout retrait.**
+
+
+### H1 — dépendances directes inutilisées : vérifiées et retirées
+
+- Recherche dans sources, scripts, configurations et commandes du dépôt ; contrôle des dépendances indirectes avec `yarn why`.
+- Retrait de `@popperjs/core`, `@types/markdown-it`, `cross-env`, `fs-extra`, `@types/fs-extra` et `json-stringify-pretty-compact`. Lockfile élagué sans changement des versions conservées.
+- **`jiti` conservé** : le chargeur ESLint (`lib/config/config-loader.js`) l'importe pour charger la configuration TypeScript `eslint.config.mts`. L'absence d'import dans le code QPS n'était pas une preuve d'inutilité.
+- Une ancienne version de `fs-extra` reste transitive via Electron/obsidian-typings ; elle ne doit pas être supprimée manuellement.
+- Installation propre dans un dossier temporaire avec les versions du lockfile (URL du registre adaptées dans la copie de travail pour l'accès réseau), scripts d'installation désactivés. Build, lint, les 17 suites et `git diff --check` réussis sans les dépendances retirées. Les workflows réels de release et les cibles externes de développement n'ont pas été exécutés.
+- Aucun changement fonctionnel ni gain de performance d'Obsidian revendiqué. Les avertissements de peer dependencies déjà présents restent hors périmètre.
+
+**Prochain point proposé : H2, politique de versions des dépendances et formatage CI, à traiter séparément.**
