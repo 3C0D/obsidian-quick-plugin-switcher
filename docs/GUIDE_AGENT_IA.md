@@ -34,6 +34,12 @@
 - Le mode ZIP exécute du code tiers : garder l’avertissement utilisateur et les contrôles de confiance/URL. Une compilation réussie ne remplace pas un test manuel d’installation, de mise à jour et d’échec d’écriture dans Obsidian.
 - Les scans de mises à jour sont séparés entre plugins officiels et non officiels. Une réponse GitHub `403`/`429` doit arrêter le scan concerné sans effacer les mises à jour trouvées pendant ce scan.
 
+## Concision (UI, messages et commentaires)
+
+- Garder les textes d’interface, notices, descriptions de réglages et commentaires **succincts**, clairs et orientés vers l’essentiel.
+- Éviter le jargon technique côté utilisateur (noms de fichiers internes, détails d’implémentation) et les consignes évidentes.
+- Ne pas écrire de longs commentaires qui paraphrasent le code.
+
 ## CSS
 
 - Éditer `src/styles.css` (source lisible) ; `scripts/esbuild.config.ts` le compile vers `styles.css` minifié à la racine du dépôt, qui est le fichier livré à Obsidian.

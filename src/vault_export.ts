@@ -563,27 +563,21 @@ class ExportToVaultModal extends Modal {
 			text: `Target: ${this.config.targetVaultLabel} (${this.config.targetConfigName}/plugins)`
 		});
 
-		const banner = contentEl.createDiv({
-			cls: this.config.targetIsOpen
-				? 'qps-export-banner qps-export-banner-warning'
-				: 'qps-export-banner'
-		});
-		banner.setText(
-			this.config.targetIsOpen
-				? '⚠ This vault appears to be open in Obsidian. Close it before exporting, or restart it afterwards.'
-				: 'After exporting, open the target vault to use the exported plugins.'
-		);
+		if (this.config.targetIsOpen) {
+			contentEl.createDiv({
+				cls: 'qps-export-banner qps-export-banner-warning',
+				text: '⚠ Target vault is open. Close it before exporting, or restart it afterwards.'
+			});
+		}
 
 		contentEl.createDiv({
 			cls: 'setting-item-description qps-export-note',
-			text: 'Copies each full plugin folder, including settings/data. Already installed plugins are unchecked by default.'
+			text: 'Copies each plugin folder with its data. Already installed plugins are unchecked.'
 		});
 
 		const syncSetting = new Setting(contentEl)
 			.setName('Sync enabled state')
-			.setDesc(
-				'Keep each exported plugin enabled or disabled as in this vault. Other plugins in the target vault are unchanged.'
-			)
+			.setDesc('Keep the enabled state of exported plugins.')
 			.addToggle((toggle) =>
 				toggle.setValue(this.syncEnabledState).onChange((value) => {
 					this.syncEnabledState = value;
@@ -746,7 +740,7 @@ class ExportToVaultModal extends Modal {
 			}
 		}
 
-		let syncNote = '';
+		let syncError = '';
 		if (this.syncEnabledState && exported.length > 0) {
 			const qpsWillBeInTarget =
 				exported.some((item) => item.isSelf) ||
@@ -773,26 +767,19 @@ class ExportToVaultModal extends Modal {
 			}
 			try {
 				syncTargetCommunityPlugins(fs, path, this.config.targetConfigPath, states);
-				syncNote = ' Enabled state synced.';
 			} catch (error) {
 				console.error('Could not update target community-plugins.json:', error);
-				syncNote = ' Could not update community-plugins.json (see console).';
+				syncError = ' Could not sync enabled state.';
 			}
 		}
 
 		this.exporting = false;
 		if (exported.length > 0) {
+			const restartHint = this.config.targetIsOpen ? ' Restart the target vault.' : '';
 			const suffix = failed.length > 0 ? ` Failed: ${failed.join(', ')}.` : '';
-			const actionHint = this.config.targetIsOpen
-				? this.syncEnabledState
-					? 'Restart the target vault to apply.'
-					: 'Restart the target vault and enable the exported plugins.'
-				: this.syncEnabledState
-					? 'Open the target vault to use them.'
-					: 'Open the target vault and enable them.';
 			new Notice(
-				`Exported ${exported.length} plugin${exported.length === 1 ? '' : 's'} to "${this.config.targetVaultLabel}".${syncNote} ${actionHint}${suffix}`,
-				7000
+				`Exported ${exported.length} plugin${exported.length === 1 ? '' : 's'} to "${this.config.targetVaultLabel}".${restartHint}${syncError}${suffix}`,
+				5000
 			);
 			this.close();
 		} else {
