@@ -230,7 +230,7 @@ Une case n’est cochée qu’après modification, vérifications automatiques e
 - [x] **0.** Synchroniser la documentation en retard (`TESTS.md`, `CONFIGURATION_PLUGIN_OBSIDIAN.md`, `FONCTIONNALITES.md`, `GUIDE_AGENT_IA.md`, `docs/README.md`) (`C6`).
 
 ### Phase 1 — Bugs et robustesse (avant de déplacer les fichiers)
-- [ ] **1.** Importer `Notice` dans `src/main.ts` (`B1`).
+- [x] **1.** Importer `Notice` dans `src/main.ts` (`B1`).
 - [ ] **2.** Touche `Delete` : recalculer `hidden` + corriger l’indice de menu `(0)` → `(Del)` (`B2`, `R3`).
 - [ ] **3.** Raccourcis clavier (`:` manquant) + sous-menu desktop `Plugin features` synchrone (`B6`, `B5`).
 - [ ] **4.** Clic droit desktop « Set group delay » sur `.qps-circle-title-group` + garde `groupMenu()` (`B12`).
