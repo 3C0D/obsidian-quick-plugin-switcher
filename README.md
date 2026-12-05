@@ -209,14 +209,17 @@ Right-click any plugin card on desktop (or tap its action button on mobile) to a
 ![Floating groups bar](img/groupbar.png)
 
 - Configure **1 to 6 groups** in settings (4 by default). Installed plugins and Community Plugins have separate group sets.
-- **Double-click a group name** to rename it.
+- **Double-click a group name** to rename it (`Esc` cancels).
 
 ![Renaming a group inline](img/group_rename.png)
 
-- **Double-click a group's colored circle** to set a shared startup delay for all plugins in that group.
-- Hover a group and press **`h`** (or use its context menu) to **hide or show** its plugins.
+- **Double-click a group's colored circle** to set a shared startup delay for all plugins in that group (`Esc` cancels).
 
-![Hidden group name and group tooltip](img/group_hidden.png)
+![Setting a shared startup delay inline for a group](img/group_delay.png)
+
+- Hover a group and press **`h`** (or use its context menu) to **hide or show** its plugins (struck-through when hidden).
+
+![Hidden group shown struck-through in the groups bar](img/group_hidden.png)
 
 - **Right-click a group** to open batch group actions:
 
