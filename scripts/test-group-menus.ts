@@ -617,3 +617,89 @@ assert.equal(
   2
 );
 console.log('6 Delete group-removal visibility and menu-hint checks passed.');
+
+// Community modal must hide hidden items in every filter except By Group and Hidden (matching QPSModal).
+{
+  const cpSource = ts.createSourceFile(
+    'community-plugins_modal.ts',
+    fs.readFileSync('src/community-plugins_modal.ts', 'utf8'),
+    ts.ScriptTarget.Latest,
+    true
+  );
+  const cpClass = cpSource.statements.find(ts.isClassDeclaration)!;
+  const addItemsMethod = cpClass.members.find(
+    (m) => m.name?.getText(cpSource) === 'addItems'
+  )!;
+  const cpmModeSortFn = cpSource.statements.find(
+    (s) => ts.isFunctionDeclaration(s) && s.name?.text === 'cpmModeSort'
+  )!;
+  const harness = ts.transpileModule(
+    `
+    ${cpmModeSortFn.getText(cpSource)}
+    class Subject {
+      app = {};
+      plugin;
+      items = { empty() {}, createDiv() { return { setAttribute() {} }; } };
+      itemRenderToken = 0;
+      rendered = [];
+      constructor(plugin) { this.plugin = plugin; }
+      cancelPendingItemRender() {}
+      renderCommunityItem(id) { this.rendered.push(id); }
+      ${addItemsMethod.getText(cpSource)}
+    }
+    exports.Subject = Subject;
+    `,
+    { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }
+  ).outputText;
+  const cpExports: any = {};
+  new Function(
+    'exports',
+    'CommFilters',
+    'getCommunityPluginIds',
+    'getCommunityPluginState',
+    'doSearchCPM',
+    'sortItemsBy',
+    'getIndexFromSelectedGroup',
+    'getScrollContainer',
+    harness
+  )(
+    cpExports,
+    CommFilters,
+    () => ['visible-on', 'hidden-on', 'visible-off', 'hidden-off'],
+    () => ({
+      installedIds: new Set(['visible-on', 'hidden-on']),
+      enabledIds: new Set(['visible-on', 'hidden-on'])
+    }),
+    (_v: string, plugins: Record<string, unknown>) => Object.keys(plugins),
+    () => {},
+    exports.getIndexFromSelectedGroup,
+    () => null
+  );
+  const cases: Array<[string, string, string[]]> = [
+    [CommFilters.all, 'SelectGroup', ['visible-on', 'visible-off']],
+    [CommFilters.enabled, 'SelectGroup', ['visible-on']],
+    [CommFilters.installed, 'SelectGroup', ['visible-on']],
+    [CommFilters.notInstalled, 'SelectGroup', ['visible-off']],
+    [CommFilters.hasNote, 'SelectGroup', ['visible-on', 'visible-off']],
+    [CommFilters.byGroup, 'SelectGroup', ['visible-on', 'hidden-on', 'visible-off', 'hidden-off']],
+    [CommFilters.byGroup, 'Group1', ['hidden-on', 'hidden-off']],
+    [CommFilters.hidden, 'SelectGroup', ['hidden-on', 'hidden-off']]
+  ];
+  for (const [filter, selectedGroupComm, ids] of cases) {
+    const subject = new cpExports.Subject({
+      settings: {
+        filtersComm: filter,
+        selectedGroupComm,
+        commPlugins: {
+          'visible-on': { hasNote: true, groupCommInfo: { hidden: false, groupIndices: [2] } },
+          'hidden-on': { hasNote: true, groupCommInfo: { hidden: true, groupIndices: [1] } },
+          'visible-off': { hasNote: true, groupCommInfo: { hidden: false, groupIndices: [] } },
+          'hidden-off': { hasNote: true, groupCommInfo: { hidden: true, groupIndices: [1] } }
+        }
+      }
+    });
+    await subject.addItems('');
+    assert.deepEqual(subject.rendered, ids, `Unexpected items for community filter ${filter}/${selectedGroupComm}`);
+  }
+  console.log('8 community hidden-filter consistency checks passed.');
+}

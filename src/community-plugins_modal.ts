@@ -475,7 +475,7 @@ export class CPModal extends Modal {
 				groupInfo.hidden = false;
 			}
 		}
-		if (filtersComm === CommFilters.all) {
+		if (filtersComm !== CommFilters.byGroup && filtersComm !== CommFilters.hidden) {
 			listItems = listItems.filter(
 				(id) => commPlugins[id].groupCommInfo?.hidden !== true
 			);
