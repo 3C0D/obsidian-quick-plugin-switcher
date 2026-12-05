@@ -349,12 +349,34 @@ new Function('exports', 'createInput', 'setTooltip', 'Notice', 'scheduleModalInt
 const mainSource = ts.createSourceFile('main_modal.ts', fs.readFileSync('src/main_modal.ts', 'utf8'), ts.ScriptTarget.Latest, true);
 const modalClass = mainSource.statements.find(node => ts.isClassDeclaration(node) && node.name?.text === 'QPSModal') as ts.ClassDeclaration;
 const updateDelay = modalClass.members.find(node => node.name?.getText(mainSource) === 'updateDelay')!.getText(mainSource);
+const modalUtilsFile = ts.createSourceFile('modal_utils.ts', fs.readFileSync('src/modal_utils.ts', 'utf8'), ts.ScriptTarget.Latest, true);
+const tempSwitchFile = ts.createSourceFile('temporary_switch.ts', fs.readFileSync('src/temporary_switch.ts', 'utf8'), ts.ScriptTarget.Latest, true);
+const tempSwitchExports: any = {};
+new Function('exports', ts.transpileModule(tempSwitchFile.getText(tempSwitchFile), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
+}).outputText)(tempSwitchExports);
+const runtimeHelpersSnippet = modalUtilsFile.statements
+  .filter(node => ts.isFunctionDeclaration(node) && (node.name?.text === 'capturePluginRuntimeState' || node.name?.text === 'restorePluginRuntimeState'))
+  .map(node => node.getText(modalUtilsFile))
+  .join('\n');
+const runtimeHelpers: any = {};
+new Function('exports', 'getTemporarySwitchState', 'setTemporarySwitchState', 'clearTemporarySwitchState',
+  ts.transpileModule(runtimeHelpersSnippet, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
+  }).outputText
+)(runtimeHelpers, tempSwitchExports.getTemporarySwitchState, tempSwitchExports.setTemporarySwitchState, tempSwitchExports.clearTemporarySwitchState);
 const delayRefreshes: string[] = [];
-const UpdateDelay = new Function('reOpenModal', 'delayedReEnable', 'TargetPlatform',
+const UpdateDelay = new Function('reOpenModal', 'delayedReEnable', 'TargetPlatform', 'capturePluginRuntimeState', 'restorePluginRuntimeState',
   ts.transpileModule(`class DelayHarness { ${updateDelay} }`, {
     compilerOptions: { target: ts.ScriptTarget.ES2022 }
   }).outputText + '; return DelayHarness;'
-)(async () => { delayRefreshes.push('refresh'); }, async () => {}, {});
+)(
+  async () => { delayRefreshes.push('refresh'); },
+  async () => {},
+  { Desktop: 'desktop', Mobile: 'mobile' },
+  runtimeHelpers.capturePluginRuntimeState,
+  runtimeHelpers.restorePluginRuntimeState
+);
 for (const value of ['abc', '12abc', '-1', 'Infinity', 'NaN', '', '0', '2.5']) {
   const item = { id: 'p', time: 4, delayed: true, enabled: false };
   const modal = new UpdateDelay();
@@ -387,6 +409,35 @@ for (const value of ['abc', '12abc', '-1', 'Infinity', 'NaN', '', '0', '2.5']) {
   assert.equal(modal.isDblClick, false);
 }
 assert.equal(delayRefreshes.length, 8);
+// Clearing a delay on a saved-enabled plugin that is temporarily disabled preserves its runtime disabled state.
+{
+  const item = { id: 'temp-off', time: 4, delayed: true, enabled: true };
+  const loaded = new Set<string>();
+  const calls: string[] = [];
+  const modal = new UpdateDelay();
+  modal.plugin = { settings: { installed: { 'temp-off': item } } };
+  tempSwitchExports.setTemporarySwitchState(modal.plugin, 'temp-off', false);
+  modal.app = {
+    plugins: {
+      getPlugin: (id: string) => (loaded.has(id) ? {} : null),
+      enablePluginAndSave: async (id: string) => {
+        calls.push('enableAndSave');
+        tempSwitchExports.clearTemporarySwitchState(modal.plugin, id);
+        loaded.add(id);
+      },
+      disablePlugin: async (id: string) => {
+        calls.push('disable');
+        loaded.delete(id);
+      }
+    }
+  };
+  await modal.updateDelay('temp-off', '0');
+  assert.deepEqual(calls, ['enableAndSave', 'disable']);
+  assert.equal(loaded.has('temp-off'), false);
+  assert.equal(item.enabled, true);
+  assert.equal(item.delayed, false);
+  assert.equal(tempSwitchExports.getTemporarySwitchState(modal.plugin, 'temp-off'), false);
+}
 {
   const item = { id: 'p', time: 4, delayed: true, enabled: false };
   const modal = new UpdateDelay();

@@ -7,12 +7,14 @@ import {
 	createInput,
 	finishPluginBatch,
 	reOpenModal,
+	capturePluginRuntimeState,
 	runPluginBatchForModal,
 	showPluginBatchNotice,
 	conditionalEnable,
 	installPluginFromRepository,
 	isInstalled,
 	isInstalledDevelopmentPlugin,
+	restorePluginRuntimeState,
 	SELF_PLUGIN_ID,
 	uninstallPluginAndClearSource
 } from './modal_utils.ts';
@@ -171,10 +173,18 @@ const applyGroupDelay = async (
 		item.delayed = delayed;
 		if (!item.enabled || isPluginPlatformMismatch(item, Platform.isMobile)) continue;
 		try {
+			const runtimeSnapshot = capturePluginRuntimeState(
+				modal.app,
+				plugin,
+				id,
+				item.enabled
+			);
 			await modal.app.plugins.disablePluginAndSave(id);
-			if (delayed) await modal.app.plugins.enablePlugin(id);
-			else await modal.app.plugins.enablePluginAndSave(id);
+			if (!delayed) await modal.app.plugins.enablePluginAndSave(id);
 			item.enabled = true;
+			await restorePluginRuntimeState(modal.app, plugin, id, runtimeSnapshot, {
+				rethrow: true
+			});
 		} catch (error: unknown) {
 			// A partial restart must not leave a false enabled indicator.
 			item.enabled = isEnabled(modal, id);

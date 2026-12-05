@@ -149,18 +149,92 @@ export async function openDirectoryInFileManager(
 	}
 }
 
+export interface PluginRuntimeStateSnapshot {
+	wasEnabled: boolean;
+	savedEnabled: boolean | undefined;
+	temporaryState: boolean | undefined;
+}
+
+/** Captures a plugin's live runtime state and any active temporary-switch override. */
+export function capturePluginRuntimeState(
+	app: App,
+	plugin: Plugin,
+	pluginId: string,
+	fallbackSavedEnabled?: boolean
+): PluginRuntimeStateSnapshot {
+	const installedItem = plugin.settings.installed?.[pluginId];
+	return {
+		wasEnabled: Boolean(app.plugins.getPlugin(pluginId)),
+		savedEnabled: installedItem?.enabled ?? fallbackSavedEnabled,
+		temporaryState: getTemporarySwitchState(plugin, pluginId)
+	};
+}
+
 /**
- * Disables then immediately re-enables a plugin without saving between the two steps,
- * used to apply a delayed start without persisting the disabled state.
+ * Restores a plugin's in-memory enabled/disabled state without calling *AndSave,
+ * keeping Obsidian's saved startup list and any active temporary switch in sync.
  */
+export async function restorePluginRuntimeState(
+	app: App,
+	plugin: Plugin,
+	pluginId: string,
+	snapshot: PluginRuntimeStateSnapshot,
+	options: { rethrow?: boolean } = {}
+): Promise<void> {
+	const currentlyEnabled = Boolean(app.plugins.getPlugin(pluginId));
+	try {
+		if (snapshot.wasEnabled && !currentlyEnabled) {
+			try {
+				await app.plugins.enablePlugin(pluginId);
+			} catch (error) {
+				if (options.rethrow) throw error;
+				console.error(
+					`Could not restore the enabled state for ${pluginId}:`,
+					error
+				);
+			}
+		} else if (!snapshot.wasEnabled && currentlyEnabled) {
+			try {
+				await app.plugins.disablePlugin(pluginId);
+			} catch (error) {
+				if (options.rethrow) throw error;
+				console.error(
+					`Could not restore the disabled state for ${pluginId}:`,
+					error
+				);
+			}
+		}
+	} finally {
+		if (snapshot.temporaryState !== undefined) {
+			const runtimeEnabled = Boolean(app.plugins.getPlugin(pluginId));
+			const baselineEnabled =
+				snapshot.savedEnabled ?? plugin.settings.installed?.[pluginId]?.enabled;
+			if (baselineEnabled !== undefined) {
+				if (runtimeEnabled === baselineEnabled) {
+					clearTemporarySwitchState(plugin, pluginId);
+				} else {
+					setTemporarySwitchState(plugin, pluginId, runtimeEnabled);
+				}
+			}
+		}
+	}
+}
+
+/** Re-registers a plugin for delayed startup without overriding its temporary runtime state. */
 export const delayedReEnable = async (modal: QPSModal, id: string): Promise<void> => {
 	const { plugin } = modal;
 	const { settings } = plugin;
 	const { installed } = settings;
 	if (isPluginPlatformMismatch(installed[id], Platform.isMobile)) return;
+	const runtimeSnapshot = capturePluginRuntimeState(
+		modal.app,
+		plugin,
+		id,
+		installed[id].enabled
+	);
 	await modal.app.plugins.disablePluginAndSave(id);
-	await modal.app.plugins.enablePlugin(id);
 	installed[id].enabled = true;
+	await restorePluginRuntimeState(modal.app, plugin, id, runtimeSnapshot);
 };
 
 /**
@@ -647,7 +721,17 @@ export async function installPluginFromRepository(
 			throw error;
 		}
 
+		const isReplacing =
+			Boolean(options.allowReplace && context.app.plugins.manifests[manifest.id]) &&
+			manifest.id !== SELF_PLUGIN_ID;
+		const runtimeSnapshot = isReplacing
+			? capturePluginRuntimeState(context.app, context.plugin, manifest.id)
+			: null;
+
 		try {
+			if (runtimeSnapshot?.wasEnabled) {
+				await context.app.plugins.disablePlugin(manifest.id);
+			}
 			if (options.installer) {
 				await options.installer();
 			} else {
@@ -667,6 +751,15 @@ export async function installPluginFromRepository(
 				}
 			}
 			throw error;
+		} finally {
+			if (runtimeSnapshot && context.app.plugins.manifests[manifest.id]) {
+				await restorePluginRuntimeState(
+					context.app,
+					context.plugin,
+					manifest.id,
+					runtimeSnapshot
+				);
+			}
 		}
 
 		try {

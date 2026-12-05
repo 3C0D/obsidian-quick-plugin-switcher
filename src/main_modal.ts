@@ -28,6 +28,7 @@ import {
 	handleTouchStart
 } from './modal_components.ts';
 import {
+	capturePluginRuntimeState,
 	delayedReEnable,
 	openDirectoryInFileManager,
 	pressDelay,
@@ -35,6 +36,7 @@ import {
 	temporarySwitchPlugin,
 	clearTemporarySwitch,
 	reOpenModal,
+	restorePluginRuntimeState,
 	openPluginSettings,
 	showHotkeysFor,
 	getElementFromMousePosition,
@@ -460,7 +462,14 @@ export class QPSModal extends Modal {
 			pluginItem.target !== TargetPlatform.Desktop &&
 			pluginItem.target !== TargetPlatform.Mobile
 		) {
+			const runtimeSnapshot = capturePluginRuntimeState(
+				this.app,
+				this.plugin,
+				id,
+				pluginItem.enabled
+			);
 			await this.app.plugins.enablePluginAndSave(id);
+			await restorePluginRuntimeState(this.app, this.plugin, id, runtimeSnapshot);
 		}
 		if (pluginItem.delayed && pluginItem.enabled) {
 			await delayedReEnable(this, id);

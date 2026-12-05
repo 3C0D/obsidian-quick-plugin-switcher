@@ -2,6 +2,42 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import ts from 'typescript';
 import { Groups, GroupsComm, Filters, CommFilters } from '../src/types/variables.ts';
+import {
+  clearTemporarySwitchState,
+  getTemporarySwitchState,
+  setTemporarySwitchState
+} from '../src/temporary_switch.ts';
+
+function loadRuntimeStateHelpers() {
+  const modalUtilsFile = ts.createSourceFile(
+    'modal_utils.ts',
+    fs.readFileSync('src/modal_utils.ts', 'utf8'),
+    ts.ScriptTarget.Latest,
+    true
+  );
+  const snippet = modalUtilsFile.statements
+    .filter(
+      (node) =>
+        ts.isFunctionDeclaration(node) &&
+        (node.name?.text === 'capturePluginRuntimeState' ||
+          node.name?.text === 'restorePluginRuntimeState')
+    )
+    .map((node) => node.getText(modalUtilsFile))
+    .join('\n');
+  const transpiled = ts.transpileModule(snippet, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
+  }).outputText;
+  const mod: any = {};
+  new Function(
+    'exports',
+    'getTemporarySwitchState',
+    'setTemporarySwitchState',
+    'clearTemporarySwitchState',
+    transpiled
+  )(mod, getTemporarySwitchState, setTemporarySwitchState, clearTemporarySwitchState);
+  return mod;
+}
+const runtimeStateHelpers = loadRuntimeStateHelpers();
 
 const Platform = { isDesktop: true, isMobile: false };
 let refreshes = 0;
@@ -63,6 +99,8 @@ new Function('exports', 'require', code)(exports, (id: string) => {
   if (id === './modal_utils.ts')
     return {
       createInput: () => delayInput,
+      capturePluginRuntimeState: runtimeStateHelpers.capturePluginRuntimeState,
+      restorePluginRuntimeState: runtimeStateHelpers.restorePluginRuntimeState,
       reOpenModal: async () => {
         refreshes++;
       }
@@ -570,7 +608,63 @@ for (const failure of ['disable:a', 'enable:a']) {
   assert.equal(f.settings.installed.desktop.time, 5);
   Platform.isMobile = false;
 }
-console.log('10 group-delay scenarios passed (validation, single submit, partial failures, platform).');
+for (const value of ['5', '0']) {
+  const calls: string[] = [];
+  const loaded = new Set<string>();
+  const owner = {
+    settings: {
+      groups: { 1: { time: 4, applied: true } },
+      installed: {
+        tempOff: { name: 'tempOff', enabled: true, time: 4, delayed: true, isDesktopOnly: false }
+      }
+    }
+  };
+  setTemporarySwitchState(owner, 'tempOff', false);
+  const modal = {
+    plugin: owner,
+    app: {
+      plugins: {
+        getPlugin: (id: string) => (loaded.has(id) ? {} : null),
+        disablePluginAndSave: async (id: string) => {
+          calls.push('disableAndSave:' + id);
+          clearTemporarySwitchState(owner, id);
+          loaded.delete(id);
+        },
+        enablePluginAndSave: async (id: string) => {
+          calls.push('enableAndSave:' + id);
+          clearTemporarySwitchState(owner, id);
+          loaded.add(id);
+        },
+        enablePlugin: async (id: string) => {
+          calls.push('enable:' + id);
+          loaded.add(id);
+        },
+        disablePlugin: async (id: string) => {
+          calls.push('disable:' + id);
+          loaded.delete(id);
+        }
+      }
+    }
+  };
+  delayInput = {
+    value,
+    inputMode: '',
+    classList: { add() {}, has: () => true },
+    onblur: null,
+    onkeydown: null
+  };
+  exports.addDelayToGroup(modal, 1, { textContent: '4' }, ['tempOff']);
+  await delayInput.onblur();
+  assert.equal(loaded.has('tempOff'), false, `temp-disabled plugin must stay unloaded for delay=${value}`);
+  assert.equal(owner.settings.installed.tempOff.enabled, true);
+  assert.equal(getTemporarySwitchState(owner, 'tempOff'), false);
+  if (value === '5') {
+    assert.deepEqual(calls, ['disableAndSave:tempOff']);
+  } else {
+    assert.deepEqual(calls, ['disableAndSave:tempOff', 'enableAndSave:tempOff', 'disable:tempOff']);
+  }
+}
+console.log('12 group-delay scenarios passed (validation, single submit, partial failures, platform, temporary switch).');
 
 // Single-group removal helper must recompute hidden and reset empty group selections in both windows.
 for (const kind of ['installed', 'community'] as const) {
