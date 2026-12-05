@@ -3,6 +3,7 @@
 Ces documents sont des repères pour les mainteneurs et les assistants de code. Les inventaires et guides décrivent le comportement présent dans le dépôt ; les documents d'étude datés distinguent explicitement leurs propositions. Le code et `manifest.json` restent la source de vérité.
 
 - [Audit complet (4 décembre 2026)](AUDIT_PLUGIN_2026-12-04.md) — état des lieux, constats vérifiés, plan de refactorisation et suivi point par point (remplace `AUDIT_PLUGIN_2026-12-02.md`, conservé pour l’historique).
+- [Astuces et pièges de code](ASTUCES_CODE.md) — mémo court des solutions pratiques Obsidian/QPS (`Scope` pour `Échap`, `inputMode` mobile, `Menu` synchrone, tests/mocks).
 - [Changements futurs](CHANGEMENTS_FUTURS.md) — travaux différés et ordre de mise en œuvre.
 - [Inventaire des fonctionnalités](FONCTIONNALITES.md) — capacités exposées et différences desktop/mobile.
 - [Guide pour agents IA](GUIDE_AGENT_IA.md) — contraintes de plateforme, invariants de données, zones à risque et vérifications.
