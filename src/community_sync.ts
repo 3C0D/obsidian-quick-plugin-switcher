@@ -610,6 +610,14 @@ class ImportFromVaultModal extends Modal {
 				copied.push(candidate);
 			} catch (error) {
 				console.error(`Failed to import plugin ${candidate.id}:`, error);
+				if (wasRunning) {
+					// Keep runtime state aligned with the saved one after a failed copy.
+					try {
+						await this.app.plugins.enablePlugin(candidate.id);
+					} catch (reEnableError: unknown) {
+						console.warn(`Could not re-enable ${candidate.id} after a failed import:`, reEnableError);
+					}
+				}
 				failed.push(candidate.name);
 			}
 		}
