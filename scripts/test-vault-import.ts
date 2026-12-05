@@ -262,7 +262,7 @@ try {
   await exports.getPluginsList(modal);
   assert.ok(notices.some((message) => message.includes('Could not save the JSON file')));
 
-  // pluginActionsButton hides "Save & install plugins" on mobile and exposes it on desktop.
+  // pluginActionsButton hides "Import / export plugins" on mobile and exposes it on desktop.
   const componentsFile = ts.createSourceFile(
     'modal_components.ts',
     fs.readFileSync('src/modal_components.ts', 'utf8'),
@@ -331,11 +331,13 @@ try {
   menuTitles.length = 0;
   actionsPlatform.isDesktop = true;
   clickHandler!({});
-  assert.equal(menuTitles.includes('Save & install plugins'), true);
+  assert.equal(menuTitles.includes('Import / export plugins'), true);
+  assert.equal(menuTitles.includes('Toggle all plugins'), true);
   menuTitles.length = 0;
   actionsPlatform.isDesktop = false;
   clickHandler!({});
-  assert.equal(menuTitles.includes('Save & install plugins'), false);
+  assert.equal(menuTitles.includes('Import / export plugins'), false);
+  assert.equal(menuTitles.includes('Toggle all plugins'), true);
 
   console.log('18 vault/JSON sync scenarios passed (identity, catalog preload, desktop export notice, mobile hiding).');
 } finally {

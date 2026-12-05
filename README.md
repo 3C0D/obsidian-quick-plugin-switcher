@@ -68,13 +68,13 @@ QPS is built around two windows that share your current vault settings:
 
 - **Search plugins**: filters immediately by plugin name. Check **Author** to include author names in the search.
 - **Plugin tools (`⋮`)**: install an unofficial plugin from GitHub, save or install plugin lists, toggle plugins in bulk, manage Command Palette switch commands, or open Obsidian's **Startup time** breakdown.
-- **Toggle plugins** (inside `⋮`): disable all enabled plugins (except QPS itself) while remembering them for one-click restore, or disable enabled plugins in a specific group and restore them later.
+- **Toggle all plugins** (inside `⋮`): disable all enabled plugins (except QPS itself) while remembering them for one-click restore, or disable enabled plugins in a specific group and restore them later.
 - **Community Plugins button** (cloud icon): switch to the Community Plugins catalog window.
 - **Updates button** (rocket icon): check, cancel, or apply official and unofficial plugin updates.
 
 ### More Actions: Command Palette Switches & GitHub Install
 
-Clicking **`⋮`** (**Plugin tools**) in the top-right toolbar opens additional plugin management tools, including **Toggle plugins** and **Save & install plugins**:
+Clicking **`⋮`** (**Plugin tools**) in the top-right toolbar opens additional plugin management tools, including **Toggle all plugins** and **Import / export plugins**:
 
 ![Plugin tools menu](img/more_actions_menu.png)
 
@@ -258,7 +258,7 @@ Click the **cloud button** in the main window to open the Community Plugins brow
 
 ### Vault & JSON Sync (Desktop only)
 
-Open **`⋮` → Save & install plugins** in the Installed Plugins window to migrate or replicate plugin setups across vaults:
+Open **`⋮` → Import / export plugins** in the Installed Plugins window to migrate or replicate plugin setups across vaults:
 
 ![Save and install plugins submenu for vault imports and JSON lists](img/save_install_menu.png)
 
@@ -332,7 +332,7 @@ QPS provides desktop and touch interfaces. Mobile improvements have been tested 
 
 - On mobile, the keyboard shortcut helper strip is hidden and touch menus / **`⋮` action buttons** / double-taps replace right-clicks and hotkeys.
 - Native desktop-only plugins (`ᴰ`) are hidden on mobile; their desktop settings are retained. Cross-platform plugins targeted to **Desktop only** remain visible on mobile with their toggle disabled.
-- OS file-system actions (open plugin folder, **Save & install plugins** vault/JSON export and import submenu) and Command Palette switch-command creation are desktop-only and hidden on mobile.
+- OS file-system actions (open plugin folder, **Import / export plugins** vault/JSON submenu) and Command Palette switch-command creation are desktop-only and hidden on mobile.
 
 ---
 

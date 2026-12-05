@@ -1,6 +1,6 @@
 # Export de plugins vers un autre coffre (Desktop uniquement)
 
-Fiche de référence pour la fonctionnalité **Export plugins to another Vault** / **Export only QPS to another Vault** (`src/vault_export.ts`), accessible depuis **`⋮` → Save & install plugins** *(masquée sur mobile)*.
+Fiche de référence pour la fonctionnalité **Export plugins to another Vault** / **Export only QPS to another Vault** (`src/vault_export.ts`), accessible depuis **`⋮` → Import / export plugins** *(masquée sur mobile)*.
 
 ## Principes retenus
 
