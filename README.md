@@ -102,6 +102,18 @@ Install plugins from any public GitHub repository—even if they are not listed 
 - Paste a URL to fill the other fields automatically, or reuse a repository from the searchable history.
 - **Advanced mode: install the release ZIP**: use for plugins that ship extra files, assets, or subfolders beyond the 3 standard release files (`main.js`, `manifest.json`, `styles.css`). QPS validates and extracts the archive (preserving existing `data.json`) and remembers this mode for future updates. Only install plugins from sources you trust.
 
+#### Configure GitHub repository
+
+Right-click any installed unofficial plugin to link it to a public GitHub repository for update checks—useful when QPS could not detect it automatically. **Edit GitHub repository** appears instead when one is already configured.
+
+![Context menu entry Set GitHub repository](img/github_repo_context_menu.png)
+
+![Configure GitHub repository modal](img/configure_github_repo_modal.png)
+
+- **Save & verify** checks that the repository exists and contains the plugin before saving.
+- **Clear** (shown only when a repository is configured) removes the link.
+- **Advanced mode: update via release ZIP** makes future updates download and extract the release ZIP instead of the standard release files. Only enable it for sources you trust.
+
 #### Show Startup Time
 
 Opens Obsidian's built-in **Startup time** breakdown modal and automatically expands the **Community plugins** section so you can inspect per-plugin load times. Requires **Debug startup time** to be enabled in **Obsidian Settings → General → Advanced**.
@@ -115,7 +127,7 @@ Click the **rocket icon** to manage updates separately for official community ca
 - **Search** checks for newer releases and marks plugins with pending updates (gold double border for official plugins, orange double border for unofficial plugins).
 - **Cancel pending** clears all pending update markers for that category (or right-click an individual marked plugin and choose **`Cancel pending update`** to exclude it from bulk apply).
 - **Apply** installs pending updates for that category. QPS updates itself last.
-- QPS tries to find the repository for installed unofficial plugins. Use **Set GitHub repository** in the context menu to choose it manually.
+- QPS tries to find the repository for installed unofficial plugins. Use **Set GitHub repository** in the context menu to choose it manually (see [Configure GitHub repository](#configure-github-repository)).
 - Local development plugins are protected from release updates and require confirmation before uninstalling.
 
 Pending updates use distinct border colors depending on plugin provenance—a **gold double border** for official catalog plugins and an **orange double border** for unofficial/GitHub plugins:
