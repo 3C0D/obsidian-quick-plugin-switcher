@@ -100,7 +100,7 @@ Install plugins from any public GitHub repository—even if they are not listed 
 
 - Paste a **Repository URL** (for example `https://github.com/owner/repo`) or enter the **Publisher / GitHub owner** and **Plugin name / repository** separately.
 - Paste a URL to fill the other fields automatically, or reuse a repository from the searchable history.
-- **Advanced mode: install the release ZIP** installs the release archive and remembers this choice for updates. Only install plugins from sources you trust.
+- **Advanced mode: install the release ZIP**: use for plugins that ship extra files, assets, or subfolders beyond the 3 standard release files (`main.js`, `manifest.json`, `styles.css`). QPS validates and extracts the archive (preserving existing `data.json`) and remembers this mode for future updates. Only install plugins from sources you trust.
 
 #### Show Startup Time
 
