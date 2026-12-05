@@ -15,7 +15,12 @@ class FileSystemAdapter {
 const notices: string[] = [];
 const dialogs: any[] = [];
 let choices: (string[] | undefined)[] = [];
+let saveChoice: string | undefined;
 let installed: string[][] = [];
+let installedIds: string[] = ['p', 'q'];
+let ensureCatalogCalls = 0;
+let catalogReady = true;
+let unloading = false;
 const Platform = { isDesktop: true, isWin: process.platform === 'win32' };
 const file = ts.createSourceFile(
   'sync.ts',
@@ -23,13 +28,15 @@ const file = ts.createSourceFile(
   ts.ScriptTarget.Latest,
   true
 );
-const node = file.statements.find(
-  (node) =>
-    ts.isFunctionDeclaration(node) && node.name?.text === 'installPluginFromOtherVault'
-)!;
-const code = ts.transpileModule(node.getText(file), {
-  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
-}).outputText;
+const code = ts.transpileModule(
+  file.statements
+    .filter((node) => ts.isFunctionDeclaration(node))
+    .map((node) => node.getText(file))
+    .join('\n'),
+  {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
+  }
+).outputText;
 const exports: any = {};
 new Function(
   'exports',
@@ -39,6 +46,8 @@ new Function(
   'FileSystemAdapter',
   'window',
   'installAllPluginsInGroup',
+  'getInstalled',
+  'isCommunityPluginCatalogLoaded',
   'isDevelopmentFolder',
   'getKnownVaultPaths',
   'chooseKnownVault',
@@ -62,6 +71,10 @@ new Function(
           showOpenDialogSync: (options: unknown) => {
             dialogs.push(options);
             return choices.shift();
+          },
+          showSaveDialogSync: (options: unknown) => {
+            dialogs.push(options);
+            return saveChoice;
           }
         }
       }
@@ -70,6 +83,8 @@ new Function(
   async (_modal: unknown, ids: string[]) => {
     installed.push(ids);
   },
+  () => installedIds,
+  (settings: { plugins?: string[] }) => Array.isArray(settings.plugins) && settings.plugins.length > 0,
   () => false,
   () => [],
   async () => undefined,
@@ -84,21 +99,36 @@ for (const folder of ['.obsidian', '.custom']) {
   fs.writeFileSync(path.join(plugin, 'manifest.json'), JSON.stringify({ id: 'p' }));
   fs.writeFileSync(path.join(plugin, 'main.js'), '');
 }
-const modal = {
+const modal: any = {
   app: {
     vault: {
       adapter: new FileSystemAdapter(current),
       configDir: '.custom',
-      getName: () => 'Notes'
+      getName: () => 'Notes',
+      create: async () => {
+        throw new Error('vault.create must never be called for desktop-only JSON export');
+      }
     }
   },
-  plugin: { settings: { commPlugins: { p: {} } } }
+  plugin: {
+    isUnloading: () => unloading,
+    ensureCatalog: async () => {
+      ensureCatalogCalls++;
+      if (catalogReady) {
+        modal.plugin.settings.plugins = ['p'];
+        modal.plugin.settings.commPlugins = { p: { id: 'p', repo: 'owner/p' } };
+      }
+    },
+    settings: { plugins: [] as string[], commPlugins: {} as Record<string, unknown> }
+  }
 };
 async function run(answer: (string[] | undefined)[]): Promise<void> {
   notices.length = 0;
   dialogs.length = 0;
   installed = [];
   choices = [...answer];
+  modal.plugin.settings.plugins = [];
+  modal.plugin.settings.commPlugins = {};
   await exports.installPluginFromOtherVault(modal);
 }
 try {
@@ -158,10 +188,156 @@ try {
   assert.ok(notices.some(message => message.includes('a-broken-json')));
   console.log('PASS invalid/unreadable manifests are isolated; valid plugins continue; all-invalid source is reported.');
   Platform.isDesktop = false;
+  const callsBeforeMobile = ensureCatalogCalls;
   await run([[source]]);
   assert.equal(dialogs.length, 0);
   assert.equal(installed.length, 0);
-  console.log('10 vault import identity/configuration/cancellation scenarios passed.');
+  assert.equal(ensureCatalogCalls, callsBeforeMobile, 'mobile vault import must exit before loading catalog');
+
+  // Vault import fails fast before opening OS dialogs when catalog cannot be loaded.
+  Platform.isDesktop = true;
+  catalogReady = false;
+  await run([[source]]);
+  assert.equal(dialogs.length, 0);
+  assert.equal(installed.length, 0);
+  assert.ok(notices.some((message) => message.includes('Community catalog not loaded')));
+  catalogReady = true;
+
+  // JSON list import calls ensureCatalog(), skips dialogs when catalog unavailable, and handles empty matches & mobile.
+  const listFile = path.join(root, 'plugins.json');
+  fs.writeFileSync(listFile, JSON.stringify(['p', 'unknown']));
+  notices.length = 0;
+  dialogs.length = 0;
+  installed = [];
+  modal.plugin.settings.plugins = [];
+  modal.plugin.settings.commPlugins = {};
+  choices = [[listFile]];
+  await exports.installFromList(modal, true);
+  assert.deepEqual(installed, [['p']]);
+
+  fs.writeFileSync(listFile, JSON.stringify(['unknown-only']));
+  notices.length = 0;
+  installed = [];
+  choices = [[listFile]];
+  await exports.installFromList(modal, false);
+  assert.deepEqual(installed, []);
+  assert.ok(notices.some((message) => message.includes('Found no plugin')));
+
+  catalogReady = false;
+  notices.length = 0;
+  dialogs.length = 0;
+  modal.plugin.settings.plugins = [];
+  modal.plugin.settings.commPlugins = {};
+  choices = [[listFile]];
+  await exports.installFromList(modal, false);
+  assert.equal(dialogs.length, 0);
+  assert.ok(notices.some((message) => message.includes('Community catalog not loaded')));
+  catalogReady = true;
+
+  Platform.isDesktop = false;
+  notices.length = 0;
+  dialogs.length = 0;
+  await exports.installFromList(modal, false);
+  assert.equal(dialogs.length, 0);
+  assert.ok(notices.some((message) => message.includes('only available in desktop')));
+
+  // JSON export is desktop-only and displays a Notice on write error.
+  notices.length = 0;
+  dialogs.length = 0;
+  await exports.getPluginsList(modal);
+  assert.equal(dialogs.length, 0);
+  assert.ok(notices.some((message) => message.includes('only available in desktop')));
+
+  Platform.isDesktop = true;
+  const exportedPath = path.join(root, 'exported.json');
+  saveChoice = exportedPath;
+  notices.length = 0;
+  await exports.getPluginsList(modal);
+  assert.deepEqual(JSON.parse(fs.readFileSync(exportedPath, 'utf8')), ['p', 'q']);
+  assert.ok(notices.some((message) => message.includes('created')));
+
+  // Writing into a directory path forces fs.writeFileSync to fail and triggers a desktop Notice.
+  saveChoice = root;
+  notices.length = 0;
+  await exports.getPluginsList(modal);
+  assert.ok(notices.some((message) => message.includes('Could not save the JSON file')));
+
+  // pluginActionsButton hides "Save & install plugins" on mobile and exposes it on desktop.
+  const componentsFile = ts.createSourceFile(
+    'modal_components.ts',
+    fs.readFileSync('src/modal_components.ts', 'utf8'),
+    ts.ScriptTarget.Latest,
+    true
+  );
+  const actionsStmt = componentsFile.statements.find(
+    (stmt) =>
+      ts.isVariableStatement(stmt) &&
+      stmt.declarationList.declarations.some(
+        (d) => ts.isIdentifier(d.name) && d.name.text === 'pluginActionsButton'
+      )
+  )!;
+  const actionsCode = ts.transpileModule(actionsStmt.getText(componentsFile), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
+  }).outputText;
+  const actionsExports: any = {};
+  let clickHandler: ((event: unknown) => void) | null = null;
+  const menuTitles: string[] = [];
+  const actionsPlatform = { isDesktop: true };
+  class MockButton {
+    setButtonText() { return this; }
+    setClass() { return this; }
+    setTooltip() { return this; }
+    onClick(fn: (event: unknown) => void) { clickHandler = fn; return this; }
+  }
+  class MockMenu {
+    addItem(cb: (item: any) => void) {
+      const item = {
+        setTitle(title: string) { menuTitles.push(title); return this; },
+        setIcon() { return this; },
+        onClick() { return this; },
+        setSubmenu() { return new MockMenu(); }
+      };
+      cb(item);
+      return this;
+    }
+    addSeparator() { return this; }
+    showAtMouseEvent() {}
+  }
+  new Function(
+    'exports',
+    'ButtonComponent',
+    'Menu',
+    'Platform',
+    'AddGitHubPluginModal',
+    'PluginCommandsModal',
+    'populatePluginListMenu',
+    'populatePowerMenu',
+    'openStartupBreakdown',
+    'reOpenModal',
+    actionsCode
+  )(
+    actionsExports,
+    MockButton,
+    MockMenu,
+    actionsPlatform,
+    class { open() {} },
+    class { open() {} },
+    () => {},
+    () => {},
+    async () => {},
+    async () => {}
+  );
+  actionsExports.pluginActionsButton(modal, {});
+  menuTitles.length = 0;
+  actionsPlatform.isDesktop = true;
+  clickHandler!({});
+  assert.equal(menuTitles.includes('Save & install plugins'), true);
+  menuTitles.length = 0;
+  actionsPlatform.isDesktop = false;
+  clickHandler!({});
+  assert.equal(menuTitles.includes('Save & install plugins'), false);
+
+  console.log('18 vault/JSON sync scenarios passed (identity, catalog preload, desktop export notice, mobile hiding).');
 } finally {
   fs.rmSync(root, { recursive: true, force: true });
 }

@@ -238,7 +238,7 @@ Une case n’est cochée qu’après modification, vérifications automatiques e
 - [x] **5.** Désinstallation d’un groupe : protéger QPS + demander confirmation + griser les entrées de menus de groupes sans action applicable (`B7`).
 - [x] **6.** Mises à jour officielles séquentielles (`B3`).
 - [x] **6 bis.** Préservation de l’état en mémoire et des bascules temporaires lors des mises à jour (ZIP, non officielles, officielles), remplacements de dépôt et changements de délai (`R8`).
-- [ ] **7.** Import/export JSON & autre coffre : `ensureCatalog()`, `Notice` d’erreur desktop, nom unique mobile le même jour, masquer les imports desktop-only sur mobile (`B4`, `R2`).
+- [x] **7.** Import/export JSON & autre coffre : `ensureCatalog()` + notice catalogue absent, `Notice` d’erreur d’export desktop, et passage complet de *Save & install plugins* (import **et** export) en desktop-only (masqué sur mobile + suppression de la branche `vault.create` + note `README.md`) (`B4`, `R2`).
 - [ ] **8.** Sauvegardes protégées avec restauration dans `AddGitHubPluginModal` et `ConfigureGitHubRepoModal` (`B14`).
 - [ ] **9.** Command Palette : relire `settings.installed[id]` à l’exécution + lien avec `temporary_switch.ts` (`B13`).
 - [ ] **10.** Onglet Réglages : rafraîchir `lastConfirmedValues`, un `debounce` par curseur, nettoyage `hide()` (`B10`).

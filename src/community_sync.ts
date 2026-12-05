@@ -4,20 +4,43 @@ import { FileSystemAdapter, Notice, Platform } from 'obsidian';
 import type { CPModal } from './community-plugins_modal.ts';
 import type { QPSModal } from './main_modal.ts';
 import { installAllPluginsInGroup } from './groups.ts';
-import { getInstalled, isDevelopmentFolder } from './modal_utils.ts';
+import {
+	getInstalled,
+	isCommunityPluginCatalogLoaded,
+	isDevelopmentFolder
+} from './modal_utils.ts';
+
+async function ensureCatalogLoaded(modal: QPSModal | CPModal): Promise<boolean> {
+	await modal.plugin.ensureCatalog();
+	if (modal.plugin.isUnloading()) return false;
+	if (!isCommunityPluginCatalogLoaded(modal.plugin.settings)) {
+		new Notice('Community catalog not loaded, try again online', 3500);
+		return false;
+	}
+	return true;
+}
 
 export async function installFromList(
 	modal: QPSModal | CPModal,
 	enable = false
 ): Promise<void> {
-	const pluginList = await getPluginListFromFile();
-
-	if (pluginList) {
-		const plugins = Object.keys(modal.plugin.settings.commPlugins).filter((id) =>
-			pluginList.includes(id)
-		);
-		await installAllPluginsInGroup(modal, plugins, enable);
+	if (!Platform.isDesktop) {
+		new Notice('File import only available in desktop version', 3000);
+		return;
 	}
+	if (!(await ensureCatalogLoaded(modal))) return;
+
+	const pluginList = await getPluginListFromFile();
+	if (!pluginList) return;
+
+	const plugins = Object.keys(modal.plugin.settings.commPlugins).filter((id) =>
+		pluginList.includes(id)
+	);
+	if (!plugins.length) {
+		new Notice('Found no plugin to install', 2500);
+		return;
+	}
+	await installAllPluginsInGroup(modal, plugins, enable);
 }
 
 async function getPluginListFromFile(): Promise<string[] | null> {
@@ -60,38 +83,29 @@ export async function getPluginsList(
 	modal: QPSModal | CPModal,
 	_save = false
 ): Promise<void> {
-	const installed = getInstalled(modal.app);
+	if (!Platform.isDesktop) {
+		new Notice('File export only available in desktop version', 3000);
+		return;
+	}
 
-	if (Platform.isDesktop) {
-		// Desktop version: use file dialog
-		const filePath = (
-			window as unknown as WindowWithElectron
-		).electron!.remote.dialog.showSaveDialogSync({
-			title: 'Save installed plugins list as JSON',
-			filters: [{ name: 'JSON Files', extensions: ['json'] }]
-		}) as string | undefined;
-		if (filePath && filePath.length) {
-			try {
-				const jsonContent = JSON.stringify(installed, null, 2);
-				const fs = window.require('fs');
-				fs.writeFileSync(filePath, jsonContent);
-				new Notice(`${filePath} created`, 2500);
-			} catch (error) {
-				const errorMsg = error instanceof Error ? error.message : String(error);
-				console.error('Error saving JSON file:', errorMsg);
-			}
-		}
-	} else {
-		// Portable version: save to vault
+	const installed = getInstalled(modal.app);
+	// Desktop version: use file dialog
+	const filePath = (
+		window as unknown as WindowWithElectron
+	).electron!.remote.dialog.showSaveDialogSync({
+		title: 'Save installed plugins list as JSON',
+		filters: [{ name: 'JSON Files', extensions: ['json'] }]
+	}) as string | undefined;
+	if (filePath && filePath.length) {
 		try {
 			const jsonContent = JSON.stringify(installed, null, 2);
-			const fileName = `installed-plugins-${new Date().toISOString().split('T')[0]}.json`;
-			await modal.app.vault.create(fileName, jsonContent);
-			new Notice(`${fileName} created in vault root`, 2500);
+			const fs = window.require('fs');
+			fs.writeFileSync(filePath, jsonContent);
+			new Notice(`${filePath} created`, 2500);
 		} catch (error) {
 			const errorMsg = error instanceof Error ? error.message : String(error);
 			console.error('Error saving JSON file:', errorMsg);
-			new Notice('Error saving plugin list', 2500);
+			new Notice('Error: Could not save the JSON file.', 3000);
 		}
 	}
 }
@@ -104,6 +118,7 @@ export async function installPluginFromOtherVault(
 		new Notice('Import from other vault only available in desktop version', 3000);
 		return;
 	}
+	if (!(await ensureCatalogLoaded(modal))) return;
 
 	const knownPaths = getKnownVaultPaths(modal.app);
 	const selected = knownPaths.length ? await chooseKnownVault(modal.app, knownPaths) : null;
@@ -215,6 +230,10 @@ export async function installPluginFromOtherVault(
 		const plugins = Object.keys(modal.plugin.settings.commPlugins).filter((id) => {
 			return installedPlugins.includes(id);
 		});
+		if (!plugins.length) {
+			new Notice('Found no plugin to install', 2500);
+			return;
+		}
 		await installAllPluginsInGroup(modal, plugins, enable);
 	}
 }

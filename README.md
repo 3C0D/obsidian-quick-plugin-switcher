@@ -20,7 +20,7 @@ Open QPS at any time from the **ribbon icon** or via the command **`Quick Plugin
   - [Keyboard Shortcuts (Installed Plugins)](#keyboard-shortcuts-installed-plugins)
 - [Second Window — Community Plugins](#second-window--community-plugins)
   - [Filters & Sorting](#filters--sorting)
-  - [Vault & JSON Sync](#vault--json-sync)
+  - [Vault & JSON Sync (Desktop only)](#vault--json-sync-desktop-only)
   - [Community Groups](#community-groups)
   - [Plugin Cards, Notes & Built-in README](#plugin-cards-notes--built-in-readme)
   - [Keyboard Shortcuts (Community Plugins)](#keyboard-shortcuts-community-plugins)
@@ -256,15 +256,17 @@ Click the **cloud button** in the main window to open the Community Plugins brow
 - **Sort**: click the sort button for downloads, alphabetical, recently updated, or recently released—plus **`Inv`** to invert the sort direction.
 - **Search**: matches plugin **name**, **author**, and **description** with highlighted matches.
 
-### Vault & JSON Sync
+### Vault & JSON Sync (Desktop only)
 
-Open **`⋮` → Save & install plugins** in the Installed Plugins window to migrate or replicate plugin setups across vaults (desktop for imports):
+Open **`⋮` → Save & install plugins** in the Installed Plugins window to migrate or replicate plugin setups across vaults:
 
 ![Save and install plugins submenu for vault imports and JSON lists](img/save_install_menu.png)
 
 - **Install (or Install & enable) plugins based on another Vault**: choose a known vault or browse for one, then select its configuration folder to import matching community plugins.
-- **Save installed plugins to JSON list**: exports a JSON array of installed plugin IDs.
+- **Save installed plugins to JSON list**: exports a JSON array of installed plugin IDs via the OS save dialog.
 - **Install (or Install & enable) plugins from a JSON list**: installs catalog plugins from an exported JSON ID list.
+
+*Note: This submenu is desktop-only and hidden on mobile, since OS file/folder pickers are unavailable on iOS and Android. For vaults synced between desktop and mobile, use the per-plugin **All devices / Desktop only / Mobile only** platform targets instead.*
 
 ### Community Groups
 
@@ -329,7 +331,7 @@ QPS provides desktop and touch interfaces. Mobile improvements have been tested 
 
 - On mobile, the keyboard shortcut helper strip is hidden and touch menus / **`⋮` action buttons** / double-taps replace right-clicks and hotkeys.
 - Native desktop-only plugins (`ᴰ`) are hidden on mobile; their desktop settings are retained. Cross-platform plugins targeted to **Desktop only** remain visible on mobile with their toggle disabled.
-- OS file-system actions (open plugin folder, Vault/JSON import dialogs) and Command Palette switch-command creation are desktop-only.
+- OS file-system actions (open plugin folder, **Save & install plugins** vault/JSON export and import submenu) and Command Palette switch-command creation are desktop-only and hidden on mobile.
 
 ---
 

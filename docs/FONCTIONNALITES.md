@@ -99,7 +99,7 @@ Le sous-menu **Save & install plugins** (dans le menu `⋮` de la fenêtre princ
 - L’import d’une liste JSON attend un **tableau d’identifiants** et n’installe que ceux présents dans le catalogue communautaire courant.
 - L’export sérialise lui aussi un **tableau d’identifiants de plugins installés** (`app.plugins.manifests`) : ce fichier est au format accepté par l’import. Les plugins non présents dans le catalogue courant restent ignorés lors de l’installation depuis cette liste.
 - L’import depuis un autre coffre lit les manifests de `.obsidian/plugins`, ignore les dossiers de développement et réinstalle les identifiants qui existent dans le catalogue communautaire. Il ne copie pas les dossiers de plugin.
-- Hors desktop, l’export écrit `installed-plugins-AAAA-MM-JJ.json` à la racine du coffre ; les entrées d’import restent actuellement visibles dans le sous-menu mais affichent une notice indiquant qu’elles sont réservées au desktop (point `R2` de l’audit).
+- **Réservé au desktop :** l’ensemble du sous-menu **Save & install plugins** (export JSON, import JSON et import depuis un autre coffre) est masqué sur mobile et bloqué hors desktop par une notice. Avant un import, QPS charge le catalogue communautaire (`ensureCatalog()`) et affiche une notice s’il n’est pas disponible. En cas d’erreur d’écriture lors de l’export desktop, une notice d’erreur est affichée.
 
 ### README, notes et traduction
 
@@ -131,8 +131,7 @@ L’inventaire, les filtres, groupes, délais, cibles de plateforme, compteurs, 
 | Actions d’une ligne | Menu contextuel, gestes souris et raccourcis clavier. | Bouton d’actions et gestes tactiles ; les doubles-taps remplacent certains doubles-clics. |
 | Ligne d’aide des raccourcis | Affichée si le réglage est activé. | Masquée ; les parcours mis en avant sont les menus tactiles, les boutons et les infobulles. |
 | Ouvrir le dossier d’un plugin | Disponible dans l’interface desktop. | Non proposé. |
-| Importer une liste JSON ou un autre coffre | Dialogues système et accès au système de fichiers. | Import indisponible (notice desktop-only ; entrées encore visibles dans `⋮`, voir `R2`). |
-| Exporter la liste installée | Dialogue système. | Écrit `installed-plugins-AAAA-MM-JJ.json` à la racine du coffre via le sous-menu `⋮`. |
+| Importer / exporter une liste JSON ou depuis un autre coffre | Sous-menu **Save & install plugins** (dialogues système). | Masqué et indisponible (notice desktop-only). |
 | Ajouter une commande QPS dans la palette | Disponible. | Non proposé. |
 | Plugin desktop-only ou cible incompatible | Peut être ciblé séparément. | Visible, mais QPS empêche son activation quand la plateforme ne convient pas. |
 

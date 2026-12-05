@@ -674,11 +674,13 @@ export const pluginActionsButton = (modal: QPSModal, el: HTMLSpanElement): void 
 						).open()
 					)
 			);
-			menu.addItem((item) => {
-				item.setTitle('Save & install plugins').setIcon('files');
-				const submenu = item.setSubmenu();
-				populatePluginListMenu(modal, submenu);
-			});
+			if (Platform.isDesktop) {
+				menu.addItem((item) => {
+					item.setTitle('Save & install plugins').setIcon('files');
+					const submenu = item.setSubmenu();
+					populatePluginListMenu(modal, submenu);
+				});
+			}
 			menu.addItem((item) => {
 				item.setTitle('Toggle plugins').setIcon('toggle-right');
 				const submenu = item.setSubmenu();
