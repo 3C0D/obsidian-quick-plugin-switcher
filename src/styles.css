@@ -321,6 +321,16 @@
   color: rgb(3, 3, 3)
 }
 
+.qps-group-span-container input.qps-group-delay-input {
+  width: 3.5rem;
+  min-width: 0;
+  height: 1.6rem;
+  padding: 0 4px;
+  margin-right: 4px;
+  text-align: center;
+  box-sizing: border-box;
+}
+
 /* groups ------ end -------------------- */
 
 

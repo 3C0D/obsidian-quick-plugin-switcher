@@ -94,6 +94,8 @@ export const addDelayToGroup = (
 	const currentValue = (settings.groups[groupNumber]?.time || 0).toString();
 	const input = createInput(span, currentValue);
 	if (!input) return;
+	input.classList.add('qps-group-delay-input');
+	input.inputMode = 'decimal';
 	setTooltip(
 		input,
 		'Delay in seconds. 0 or empty cancels.',

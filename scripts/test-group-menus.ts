@@ -495,10 +495,19 @@ function delayFixture(value: string, failure = '', mobile = false) {
     enablePluginAndSave: async (id: string) => { calls.push('saved:' + id); loaded.add(id); }
   } } };
   Platform.isMobile = mobile;
-  delayInput = { value, onblur: null, onkeydown: null };
+  const classes = new Set<string>();
+  delayInput = {
+    value,
+    inputMode: '',
+    classList: { add: (name: string) => classes.add(name), has: (name: string) => classes.has(name) },
+    onblur: null,
+    onkeydown: null
+  };
   const input = delayInput;
   const span = { textContent: '4' };
   exports.addDelayToGroup(modal, 1, span, ['a', 'b', 'off', 'desktop', 'missing', 'a']);
+  assert.equal(classes.has('qps-group-delay-input'), true);
+  assert.equal(input.inputMode, 'decimal');
   return { input, settings, calls, span };
 }
 for (const value of ['-2', 'Infinity', 'NaN', '12abc']) {
