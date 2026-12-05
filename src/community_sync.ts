@@ -22,6 +22,7 @@ import {
 } from './modal_utils.ts';
 import { isValidPluginId } from './plugin_id.ts';
 import { confirm } from './secondary_modals.ts';
+import { clearTemporarySwitchState } from './temporary_switch.ts';
 import { chooseKnownVault, getKnownVaultEntries } from './vault_chooser.ts';
 import {
 	chooseVaultConfigFolder,
@@ -419,8 +420,12 @@ class ImportFromVaultModal extends Modal {
 		const toolbarRight = toolbar.createDiv({ cls: 'qps-import-toolbar-right' });
 		this.countEl = toolbarRight.createSpan({ cls: 'qps-export-count' });
 		toolbarRight.createSpan({
+			cls: 'qps-import-source-header',
+			text: 'Source'
+		});
+		toolbarRight.createSpan({
 			cls: 'qps-import-enabled-header',
-			text: 'Enabled'
+			text: 'Enable'
 		});
 
 		const listEl = contentEl.createDiv({ cls: 'qps-export-list' });
@@ -430,7 +435,16 @@ class ImportFromVaultModal extends Modal {
 			this.renderRow(listEl, candidate);
 		}
 
-		const actions = contentEl.createDiv({ cls: 'qps-export-actions' });
+		const footer = contentEl.createDiv({ cls: 'qps-import-footer' });
+		const legend = footer.createDiv({ cls: 'qps-import-legend' });
+		const onLegend = legend.createSpan({ cls: 'qps-import-legend-item' });
+		onLegend.createSpan({ cls: 'qps-import-source-dot qps-import-source-dot-on' });
+		onLegend.createSpan({ text: 'Enabled in source' });
+		const offLegend = legend.createSpan({ cls: 'qps-import-legend-item' });
+		offLegend.createSpan({ cls: 'qps-import-source-dot qps-import-source-dot-off' });
+		offLegend.createSpan({ text: 'Disabled in source' });
+
+		const actions = footer.createDiv({ cls: 'qps-export-actions' });
 		new ButtonComponent(actions).setButtonText('Cancel').onClick(() => {
 			if (!this.importing) this.close();
 		});
@@ -485,6 +499,17 @@ class ImportFromVaultModal extends Modal {
 
 		const badge = formatStatusBadge(candidate, 'Current is newer');
 		label.createSpan({ cls: `qps-export-badge ${badge.cls}`, text: badge.text });
+
+		const sourceCol = row.createDiv({ cls: 'qps-import-source-col' });
+		const sourceStateLabel = candidate.sourceEnabled
+			? 'Enabled in source'
+			: 'Disabled in source';
+		sourceCol.createSpan({
+			cls: candidate.sourceEnabled
+				? 'qps-import-source-dot qps-import-source-dot-on'
+				: 'qps-import-source-dot qps-import-source-dot-off',
+			attr: { 'aria-label': sourceStateLabel, title: sourceStateLabel }
+		});
 
 		const toggleWrapper = row.createDiv({ cls: 'qps-import-toggle' });
 		const toggle = new ToggleComponent(toggleWrapper)
@@ -563,10 +588,20 @@ class ImportFromVaultModal extends Modal {
 
 		const copied: ImportPluginCandidate[] = [];
 		const failed: string[] = [];
+		const previouslyEnabled = new Set<string>();
 		for (const candidate of chosen) {
 			const targetDir = path.join(this.config.targetPluginsDir, candidate.id);
+			const wasRunning = Boolean(this.app.plugins.getPlugin?.(candidate.id));
+			// Capture before disablePlugin() mutates in-memory enabledPlugins.
+			if (
+				wasRunning ||
+				this.app.plugins.enabledPlugins?.has(candidate.id) ||
+				plugin.settings.installed[candidate.id]?.enabled
+			) {
+				previouslyEnabled.add(candidate.id);
+			}
 			try {
-				if (this.app.plugins.getPlugin?.(candidate.id)) {
+				if (wasRunning) {
 					await this.app.plugins.disablePlugin(candidate.id);
 				}
 				copyPluginDirectoryAtomic(fs, path, candidate.sourceDir, targetDir, candidate.id, {
@@ -590,16 +625,15 @@ class ImportFromVaultModal extends Modal {
 			for (const candidate of copied) {
 				const shouldEnable = this.enabledStates.get(candidate.id) === true;
 				try {
+					plugin.cancelDelayedPluginEnable?.(candidate.id);
+					clearTemporarySwitchState(plugin, candidate.id);
 					if (shouldEnable) {
 						await this.app.plugins.enablePluginAndSave(candidate.id);
 						if (!this.app.plugins.getPlugin(candidate.id)) {
 							throw new Error('The plugin was not activated.');
 						}
 						enabledCount++;
-					} else if (
-						this.app.plugins.enabledPlugins?.has(candidate.id) ||
-						plugin.settings.installed[candidate.id]?.enabled
-					) {
+					} else if (previouslyEnabled.has(candidate.id)) {
 						await this.app.plugins.disablePluginAndSave(candidate.id);
 					}
 				} catch (error) {

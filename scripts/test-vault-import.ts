@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import ts from 'typescript';
 import { compare, valid } from 'semver';
+import { isPluginPlatformDependent } from '../src/platform_policy.ts';
 import { isValidPluginId } from '../src/plugin_id.ts';
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'qps-vault-import-'));
@@ -28,6 +29,9 @@ const unloading = false;
 let openedImportModal: any = null;
 const getOpenedImportModal = (): any => openedImportModal;
 let reOpenCalls = 0;
+const clearedTempSwitches: string[] = [];
+const disableAndSaveCalls: string[] = [];
+const cancelledDelays: string[] = [];
 const Platform = { isDesktop: true, isWin: process.platform === 'win32' };
 
 class MockImportModal {
@@ -60,6 +64,7 @@ new Function('exports', 'require', 'window', 'console', sharedExportCode)(
       };
     }
     if (id === 'semver') return { compare, valid };
+    if (id === './platform_policy.ts') return { isPluginPlatformDependent };
     if (id === './plugin_id.ts') return { isValidPluginId };
     if (id === './modal_utils.ts') {
       return {
@@ -130,6 +135,13 @@ new Function('exports', 'require', 'window', 'console', syncCode)(
       };
     }
     if (id === './plugin_id.ts') return { isValidPluginId };
+    if (id === './temporary_switch.ts') {
+      return {
+        clearTemporarySwitchState: (_owner: unknown, pluginId: string) => {
+          clearedTempSwitches.push(pluginId);
+        }
+      };
+    }
     if (id === './secondary_modals.ts') {
       return {
         confirm: async (_app: unknown, message: string) => {
@@ -213,14 +225,16 @@ const modal: any = {
       getPlugin: (id: string) => (runningInCurrent.has(id) ? {} : null),
       loadManifests: async () => { loadManifestsCalls++; },
       enablePluginAndSave: async (id: string) => { enabledInCurrent.add(id); runningInCurrent.add(id); },
-      disablePluginAndSave: async (id: string) => { enabledInCurrent.delete(id); runningInCurrent.delete(id); },
-      disablePlugin: async (id: string) => { runningInCurrent.delete(id); }
+      disablePluginAndSave: async (id: string) => { disableAndSaveCalls.push(id); enabledInCurrent.delete(id); runningInCurrent.delete(id); },
+      // Real Obsidian disablePlugin() also clears in-memory enabledPlugins without saving to disk.
+      disablePlugin: async (id: string) => { enabledInCurrent.delete(id); runningInCurrent.delete(id); }
     }
   },
   plugin: {
     isUnloading: () => unloading,
     trackModal: () => true,
     untrackModal: () => {},
+    cancelDelayedPluginEnable: (id: string) => { cancelledDelays.push(id); },
     ensureCatalog: async () => {
       ensureCatalogCalls++;
       if (catalogReady) {
@@ -291,11 +305,39 @@ try {
   openedImportModal.selectedIds.add('p');
   openedImportModal.copyPluginData = false;
   openedImportModal.enabledStates.set('p', false);
+  disableAndSaveCalls.length = 0;
+  clearedTempSwitches.length = 0;
+  cancelledDelays.length = 0;
   await openedImportModal.runImport();
   assert.equal(importConfirms.length, 1);
   assert.ok(importConfirms[0].includes('downgraded'));
   assert.equal(fs.readFileSync(path.join(curPlugins, 'p', 'data.json'), 'utf8'), '{"local":true}');
   assert.equal(enabledInCurrent.has('p'), false);
+  assert.deepEqual(disableAndSaveCalls, ['p']);
+  assert.deepEqual(clearedTempSwitches, ['p']);
+  assert.deepEqual(cancelledDelays, ['p']);
+
+  // readVaultEnabledPluginIds merges delayed & platform-bound enabled plugins from source QPS data.json.
+  const qpsCfg = path.join(root, 'qps-source-cfg');
+  fs.mkdirSync(path.join(qpsCfg, 'plugins', 'quick-plugin-switcher'), { recursive: true });
+  fs.writeFileSync(path.join(qpsCfg, 'community-plugins.json'), JSON.stringify(['normal-on']));
+  fs.writeFileSync(
+    path.join(qpsCfg, 'plugins', 'quick-plugin-switcher', 'data.json'),
+    JSON.stringify({
+      installed: {
+        'delayed-on': { enabled: true, delayed: true, time: 3 },
+        'delayed-off': { enabled: false, delayed: true, time: 3 },
+        'desktop-only-on': { enabled: true, delayed: false, time: 0, isDesktopOnly: true },
+        'target-desktop-on': { enabled: true, delayed: false, time: 0, target: 0 },
+        'normal-stale': { enabled: true, delayed: false, time: 0, target: 2 }
+      }
+    })
+  );
+  const detectedEnabled = sharedExportMod.readVaultEnabledPluginIds(fs, path, qpsCfg);
+  assert.deepEqual(
+    [...detectedEnabled].sort(),
+    ['delayed-on', 'desktop-only-on', 'normal-on', 'target-desktop-on']
+  );
 
   // Clean up installed test plugins for remaining identity/error checks.
   fs.rmSync(curPlugins, { recursive: true, force: true });
@@ -693,6 +735,7 @@ try {
         };
       }
       if (id === 'semver') return { compare, valid };
+      if (id === './platform_policy.ts') return { isPluginPlatformDependent };
       if (id === './plugin_id.ts') return { isValidPluginId };
       if (id === './modal_utils.ts') {
         return {

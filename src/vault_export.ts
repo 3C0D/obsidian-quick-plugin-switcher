@@ -18,6 +18,7 @@ import {
 	isUnofficialPlugin,
 	SELF_PLUGIN_ID
 } from './modal_utils.ts';
+import { isPluginPlatformDependent } from './platform_policy.ts';
 import { isValidPluginId } from './plugin_id.ts';
 import { confirm } from './secondary_modals.ts';
 import {
@@ -340,21 +341,65 @@ export function syncTargetCommunityPlugins(
 	}
 }
 
-/** Reads a vault config folder's community-plugins.json into a set of enabled IDs. */
+/**
+ * Reads enabled plugin IDs from a vault's community-plugins.json, plus any delayed
+ * or platform-bound plugins marked enabled in source QPS data.json (which QPS keeps
+ * out of community-plugins.json).
+ */
 export function readVaultEnabledPluginIds(
 	fs: ExportFs,
 	path: ExportPath,
 	configPath: string
 ): Set<string> {
+	const enabled = new Set<string>();
 	const filePath = path.join(configPath, 'community-plugins.json');
 	try {
-		if (!fs.existsSync(filePath)) return new Set();
-		const parsed: unknown = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
-		if (!Array.isArray(parsed)) return new Set();
-		return new Set(parsed.filter((entry): entry is string => typeof entry === 'string'));
+		if (fs.existsSync(filePath)) {
+			const parsed: unknown = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
+			if (Array.isArray(parsed)) {
+				for (const entry of parsed) {
+					if (typeof entry === 'string') enabled.add(entry);
+				}
+			}
+		}
 	} catch {
-		return new Set();
+		// Ignore malformed community-plugins.json and fall back to partial data.
 	}
+
+	const qpsDataPath = path.join(configPath, 'plugins', SELF_PLUGIN_ID, 'data.json');
+	try {
+		if (fs.existsSync(qpsDataPath)) {
+			const parsed: unknown = JSON.parse(fs.readFileSync(qpsDataPath, 'utf-8'));
+			const installed =
+				parsed && typeof parsed === 'object' && 'installed' in parsed
+					? parsed.installed
+					: null;
+			if (installed && typeof installed === 'object' && !Array.isArray(installed)) {
+				for (const [id, rawItem] of Object.entries(installed as Record<string, unknown>)) {
+					if (!rawItem || typeof rawItem !== 'object') continue;
+					const item = rawItem as {
+						enabled?: unknown;
+						delayed?: unknown;
+						time?: unknown;
+						isDesktopOnly?: unknown;
+						target?: unknown;
+					};
+					if (item.enabled !== true) continue;
+					const isDelayed =
+						item.delayed === true && typeof item.time === 'number' && item.time > 0;
+					const isPlatform = isPluginPlatformDependent({
+						isDesktopOnly: item.isDesktopOnly === true,
+						target: typeof item.target === 'number' ? item.target : undefined
+					});
+					if (isDelayed || isPlatform) enabled.add(id);
+				}
+			}
+		}
+	} catch {
+		// Ignore unreadable source QPS data.json.
+	}
+
+	return enabled;
 }
 
 function copyDirectoryContents(
