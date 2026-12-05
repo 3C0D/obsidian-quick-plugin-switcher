@@ -352,9 +352,10 @@ for (const value of ['abc', '12abc', '-1', 'Infinity', 'NaN', '', '0', '2.5']) {
   const modal = new UpdateDelay();
   modal.plugin = { settings: { installed: { p: item } } };
   modal.addDelay = async (id: string, input: { value: string }) => modal.updateDelay(id, input.value);
-  editorInput = { value, onblur: null, onkeydown: null };
+  editorInput = { value, inputMode: '', onblur: null, onkeydown: null, replaceWith() {} };
   const input = editorInput;
   editorExports.openDelayEditor(modal, {}, item);
+  assert.equal(input.inputMode, 'decimal');
   const valid = Number.isFinite(Number(value)) && Number(value) >= 0;
   const beforeMessages = delayMessages.length;
   const enter = input.onkeydown;
@@ -378,7 +379,42 @@ for (const value of ['abc', '12abc', '-1', 'Infinity', 'NaN', '', '0', '2.5']) {
   assert.equal(modal.isDblClick, false);
 }
 assert.equal(delayRefreshes.length, 8);
-console.log('PASS 8 individual-delay validation/correction scenarios, single submit and actual storage (including decimals).');
+{
+  const item = { id: 'p', time: 4, delayed: true, enabled: false };
+  const modal = new UpdateDelay();
+  modal.plugin = { settings: { installed: { p: item } } };
+  const originalNameInput = { tag: 'name-input' };
+  let restoredNode: unknown;
+  editorInput = {
+    value: 'abc',
+    inputMode: '',
+    onblur: null,
+    onkeydown: null,
+    replaceWith(node: unknown) {
+      restoredNode = node;
+    }
+  };
+  const input = editorInput;
+  editorExports.openDelayEditor(modal, originalNameInput, item);
+  const queuedBlur = input.onblur;
+  let prevented = false;
+  let stopped = false;
+  const beforeMessages = delayMessages.length;
+  input.onkeydown({
+    key: 'Escape',
+    preventDefault() { prevented = true; },
+    stopPropagation() { stopped = true; }
+  });
+  queuedBlur();
+  assert.equal(prevented, true);
+  assert.equal(stopped, true);
+  assert.strictEqual(restoredNode, originalNameInput);
+  assert.equal(modal.isDblClick, false);
+  assert.equal(pendingDelaySaves.length, 0);
+  assert.equal(delayMessages.length, beforeMessages);
+  assert.equal(item.time, 4);
+}
+console.log('PASS 8 individual-delay validation/correction scenarios, single submit, decimal inputMode and Escape cancel.');
 
 // Real interaction scheduler and touch handler with deterministic browser timers.
 const interactionCode = ts.transpileModule(source.statements.filter(node =>

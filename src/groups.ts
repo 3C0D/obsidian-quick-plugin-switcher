@@ -123,11 +123,22 @@ export const addDelayToGroup = (
 			new Notice('Could not save or refresh the group delay.', 4000);
 		}
 	};
+	const cancelEdit = (): void => {
+		if (saved) return;
+		saved = true;
+		input.onblur = null;
+		input.onkeydown = null;
+		input.replaceWith(span);
+	};
 	input.onblur = setDelay;
 	input.onkeydown = async (event): Promise<void> => {
 		if (event.key === 'Enter') {
 			event.preventDefault();
 			await setDelay();
+		} else if (event.key === 'Escape') {
+			event.preventDefault();
+			event.stopPropagation();
+			cancelEdit();
 		}
 	};
 };
@@ -727,11 +738,22 @@ export const editGroupName = (
 		}, 100);
 	};
 
+	const cancelEdit = (): void => {
+		if (finished) return;
+		finished = true;
+		input.onblur = null;
+		input.onkeydown = null;
+		input.replaceWith(span);
+	};
 	input.onblur = handleBlurOrEnter;
 	input.onkeydown = (event): void => {
 		if (event.key === 'Enter') {
 			event.preventDefault();
 			handleBlurOrEnter();
+		} else if (event.key === 'Escape') {
+			event.preventDefault();
+			event.stopPropagation();
+			cancelEdit();
 		}
 	};
 };

@@ -865,3 +865,73 @@ console.log('6 Delete group-removal visibility and menu-hint checks passed.');
   assert.equal(resolvedDelay?.disabled, false);
   console.log('4 desktop group-delay circle-target and menu-routing checks passed.');
 }
+
+// Escape must cancel inline group delay and group rename without saving or bubbling to close the modal.
+{
+  const f = delayFixture('99');
+  let restoredNode: unknown;
+  const queuedBlur = f.input.onblur;
+  f.input.replaceWith = (node: unknown) => {
+    restoredNode = node;
+    queuedBlur();
+  };
+  let prevented = false;
+  let stopped = false;
+  const beforeRefreshes = refreshes;
+  await f.input.onkeydown({
+    key: 'Escape',
+    preventDefault() { prevented = true; },
+    stopPropagation() { stopped = true; }
+  });
+  assert.equal(prevented, true);
+  assert.equal(stopped, true);
+  assert.strictEqual(restoredNode, f.span);
+  assert.equal(f.input.onblur, null);
+  assert.equal(f.input.onkeydown, null);
+  assert.equal(f.settings.groups[1].time, 4);
+  assert.equal(f.calls.length, 0);
+  assert.equal(refreshes, beforeRefreshes);
+
+  for (const kind of ['installed', 'community']) {
+    const timers: (() => Promise<void>)[] = [];
+    let reopened = 0;
+    let restored = false;
+    const span = { textContent: 'Original' };
+    const input: any = {
+      value: 'Original',
+      replaceWith(node: unknown) {
+        assert.strictEqual(node, span);
+        restored = true;
+      }
+    };
+    const rename: any = {};
+    new Function('exports', 'createInput', 'reOpenModal', 'setTimeout', renameCode)(
+      rename,
+      () => input,
+      async () => { reopened++; },
+      (callback: () => Promise<void>) => timers.push(callback)
+    );
+    const settings = {
+      groups: { 1: { name: 'Original' } },
+      groupsComm: { 1: { name: 'Original' } }
+    };
+    rename.editGroupName({ modalKind: kind, isDblClick: false, plugin: { settings } }, span, 1);
+    input.value = 'Draft name';
+    const blur = input.onblur;
+    let escPrevented = false;
+    let escStopped = false;
+    input.onkeydown({
+      key: 'Escape',
+      preventDefault() { escPrevented = true; },
+      stopPropagation() { escStopped = true; }
+    });
+    blur();
+    for (const run of timers) await run();
+    assert.equal(escPrevented, true);
+    assert.equal(escStopped, true);
+    assert.equal(restored, true);
+    assert.equal(reopened, 0);
+    assert.equal((kind === 'installed' ? settings.groups : settings.groupsComm)[1].name, 'Original');
+  }
+  console.log('3 inline Escape cancellation checks passed (group delay + group rename).');
+}

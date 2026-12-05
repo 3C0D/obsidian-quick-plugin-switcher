@@ -911,6 +911,7 @@ export const openDelayEditor = (
 	const currentValue = pluginItem.time.toString();
 	const input = createInput(pluginNameInput, currentValue);
 	if (!input) return;
+	input.inputMode = 'decimal';
 
 	modal.isDblClick = true;
 	setTooltip(
@@ -942,10 +943,22 @@ export const openDelayEditor = (
 		}, 100);
 	};
 
+	const cancelEdit = (): void => {
+		if (saved) return;
+		saved = true;
+		input.onblur = null;
+		input.onkeydown = null;
+		modal.isDblClick = false;
+		input.replaceWith(pluginNameInput);
+	};
 	input.onkeydown = (event) => {
 		if (event.key === 'Enter') {
 			event.preventDefault();
 			setDelay();
+		} else if (event.key === 'Escape') {
+			event.preventDefault();
+			event.stopPropagation();
+			cancelEdit();
 		}
 	};
 	input.onblur = setDelay;
