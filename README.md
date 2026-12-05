@@ -280,7 +280,7 @@ Open **`⋮` → Import / export plugins** in the Installed Plugins window to mi
 
 ### Community Groups
 
-Right-click any group in the Community Plugins bar to run catalog batch operations (install, install & enable, uninstall, or clear group memberships without uninstalling plugins):
+Right-click any group in the Community Plugins bar to rename it or run catalog batch operations (install & enable, install, uninstall, or clear group memberships without uninstalling plugins):
 
 ![Community plugins group context menu](img/commgroupcontext.png)
 
