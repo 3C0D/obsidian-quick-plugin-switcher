@@ -1,0 +1,728 @@
+import {
+	type App,
+	ButtonComponent,
+	FileSystemAdapter,
+	Modal,
+	Notice,
+	Platform,
+	type PluginManifest
+} from 'obsidian';
+import { compare, valid } from 'semver';
+import type QuickPluginSwitcher from './main.ts';
+import {
+	getPluginFolderPath,
+	isDevelopmentFolder,
+	SELF_PLUGIN_ID
+} from './modal_utils.ts';
+import { isValidPluginId } from './plugin_id.ts';
+import { confirm } from './secondary_modals.ts';
+import {
+	chooseKnownVault,
+	getKnownVaultEntries,
+	isKnownVaultOpen
+} from './vault_chooser.ts';
+
+export type ExportVersionStatus =
+	| 'missing'
+	| 'same'
+	| 'upgrade'
+	| 'downgrade'
+	| 'unknown';
+
+export interface ExportPluginCandidate {
+	id: string;
+	name: string;
+	sourceVersion: string;
+	targetVersion: string | null;
+	existsInTarget: boolean;
+	status: ExportVersionStatus;
+	sourceDir: string;
+	isSelf: boolean;
+	isDev: boolean;
+}
+
+export interface ExportFs {
+	existsSync(targetPath: string): boolean;
+	statSync(targetPath: string): { isDirectory(): boolean };
+	lstatSync(targetPath: string): {
+		isDirectory(): boolean;
+		isFile(): boolean;
+		isSymbolicLink(): boolean;
+	};
+	readdirSync(targetPath: string): string[];
+	readFileSync(targetPath: string, encoding: 'utf-8'): string;
+	mkdirSync(targetPath: string, options?: { recursive?: boolean }): void;
+	copyFileSync(src: string, dest: string): void;
+	renameSync(oldPath: string, newPath: string): void;
+	rmSync(targetPath: string, options?: { recursive?: boolean; force?: boolean }): void;
+}
+
+export interface ExportPath {
+	join(...paths: string[]): string;
+	basename(targetPath: string): string;
+}
+
+const QPS_CATALOG_CACHE_FILE = 'community-catalog.json';
+const QPS_REPAIR_BACKUP_PREFIX = 'data-before-repair-';
+
+/** Excludes VCS internals and QPS-only cache/backup files from exported plugin folders. */
+export function shouldSkipExportEntry(
+	pluginId: string,
+	entryName: string,
+	isRoot: boolean
+): boolean {
+	if (entryName === '.git') return true;
+	if (isRoot && pluginId === SELF_PLUGIN_ID) {
+		if (entryName === QPS_CATALOG_CACHE_FILE) return true;
+		if (entryName.startsWith(QPS_REPAIR_BACKUP_PREFIX) && entryName.endsWith('.json')) {
+			return true;
+		}
+	}
+	return false;
+}
+
+/** Compares source plugin version against an optional version installed in the target vault. */
+export function compareExportVersions(
+	sourceVersion: string,
+	targetVersion: string | null
+): ExportVersionStatus {
+	if (targetVersion === null) return 'missing';
+	const sourceValid = valid(sourceVersion);
+	const targetValid = valid(targetVersion);
+	if (sourceValid && targetValid) {
+		const diff = compare(sourceValid, targetValid);
+		if (diff === 0) return 'same';
+		return diff > 0 ? 'upgrade' : 'downgrade';
+	}
+	return sourceVersion.trim() === targetVersion.trim() ? 'same' : 'unknown';
+}
+
+function readTargetManifestVersion(
+	fs: ExportFs,
+	path: ExportPath,
+	targetPluginDir: string
+): string | null {
+	const manifestPath = path.join(targetPluginDir, 'manifest.json');
+	if (!fs.existsSync(manifestPath)) return null;
+	try {
+		const parsed: unknown = JSON.parse(fs.readFileSync(manifestPath, 'utf-8'));
+		if (
+			parsed &&
+			typeof parsed === 'object' &&
+			'version' in parsed &&
+			typeof parsed.version === 'string' &&
+			parsed.version.trim().length > 0
+		) {
+			return parsed.version.trim();
+		}
+	} catch {
+		return null;
+	}
+	return null;
+}
+
+/** Builds the sorted list of exportable plugins, with QPS pinned first. */
+export function inspectExportCandidates(
+	fs: ExportFs,
+	path: ExportPath,
+	manifests: Record<string, PluginManifest>,
+	resolveSourceDir: (pluginId: string) => string | null,
+	targetPluginsDir: string,
+	checkDevFolder: (dir: string) => boolean = isDevelopmentFolder
+): ExportPluginCandidate[] {
+	const candidates: ExportPluginCandidate[] = [];
+	for (const [id, manifest] of Object.entries(manifests)) {
+		if (!isValidPluginId(id)) continue;
+		const sourceDir = resolveSourceDir(id);
+		if (!sourceDir) continue;
+		try {
+			if (!fs.existsSync(sourceDir) || !fs.statSync(sourceDir).isDirectory()) continue;
+		} catch {
+			continue;
+		}
+		const targetDir = path.join(targetPluginsDir, id);
+		let existsInTarget = false;
+		try {
+			existsInTarget = fs.existsSync(targetDir);
+		} catch {
+			existsInTarget = false;
+		}
+		const targetVersion = existsInTarget
+			? readTargetManifestVersion(fs, path, targetDir)
+			: null;
+		const sourceVersion = (manifest.version ?? '').trim() || '0.0.0';
+		const status: ExportVersionStatus = existsInTarget
+			? targetVersion === null
+				? 'unknown'
+				: compareExportVersions(sourceVersion, targetVersion)
+			: 'missing';
+		candidates.push({
+			id,
+			name: manifest.name || id,
+			sourceVersion,
+			targetVersion,
+			existsInTarget,
+			status,
+			sourceDir,
+			isSelf: id === SELF_PLUGIN_ID,
+			isDev: checkDevFolder(sourceDir)
+		});
+	}
+
+	return candidates.sort((left, right) => {
+		if (left.isSelf !== right.isSelf) return left.isSelf ? -1 : 1;
+		return left.name.localeCompare(right.name, undefined, { sensitivity: 'base' });
+	});
+}
+
+function copyDirectoryContents(
+	fs: ExportFs,
+	path: ExportPath,
+	sourceDir: string,
+	destDir: string,
+	pluginId: string,
+	isRoot: boolean
+): void {
+	fs.mkdirSync(destDir, { recursive: true });
+	for (const entryName of fs.readdirSync(sourceDir)) {
+		if (shouldSkipExportEntry(pluginId, entryName, isRoot)) continue;
+		const srcPath = path.join(sourceDir, entryName);
+		const destPath = path.join(destDir, entryName);
+		const stat = fs.lstatSync(srcPath);
+		// Skip symlinks to avoid leaking external files or looping indefinitely.
+		if (stat.isSymbolicLink()) continue;
+		if (stat.isDirectory()) {
+			copyDirectoryContents(fs, path, srcPath, destPath, pluginId, false);
+		} else if (stat.isFile()) {
+			fs.copyFileSync(srcPath, destPath);
+		}
+	}
+}
+
+/**
+ * Copies a plugin directory through a sibling temporary folder and backup rename
+ * so an I/O failure never leaves a half-written plugin in the target vault.
+ */
+export function copyPluginDirectoryAtomic(
+	fs: ExportFs,
+	path: ExportPath,
+	sourceDir: string,
+	targetDir: string,
+	pluginId: string
+): void {
+	const nonce = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+	const tempDir = `${targetDir}.qps-export-tmp-${nonce}`;
+	const backupDir = `${targetDir}.qps-export-bak-${nonce}`;
+	let movedExistingToBackup = false;
+
+	try {
+		copyDirectoryContents(fs, path, sourceDir, tempDir, pluginId, true);
+		if (fs.existsSync(targetDir)) {
+			fs.renameSync(targetDir, backupDir);
+			movedExistingToBackup = true;
+		}
+		fs.renameSync(tempDir, targetDir);
+		if (movedExistingToBackup) {
+			try {
+				fs.rmSync(backupDir, { recursive: true, force: true });
+			} catch (cleanupError) {
+				console.warn(
+					`Quick Plugin Switcher exported ${pluginId}, but could not remove backup folder:`,
+					cleanupError
+				);
+			}
+		}
+	} catch (error) {
+		try {
+			if (fs.existsSync(tempDir)) {
+				fs.rmSync(tempDir, { recursive: true, force: true });
+			}
+		} catch {
+			// Best-effort temp cleanup.
+		}
+		if (movedExistingToBackup && !fs.existsSync(targetDir) && fs.existsSync(backupDir)) {
+			try {
+				fs.renameSync(backupDir, targetDir);
+			} catch (restoreError) {
+				console.error(
+					`Quick Plugin Switcher could not restore previous folder for ${pluginId}:`,
+					restoreError
+				);
+			}
+		}
+		throw error;
+	}
+}
+
+function formatStatusBadge(candidate: ExportPluginCandidate): {
+	text: string;
+	cls: string;
+} {
+	if (!candidate.existsInTarget) {
+		return { text: 'New', cls: 'qps-export-badge-new' };
+	}
+	switch (candidate.status) {
+		case 'upgrade':
+			return {
+				text: `Installed · Update ${candidate.targetVersion} → ${candidate.sourceVersion}`,
+				cls: 'qps-export-badge-upgrade'
+			};
+		case 'downgrade':
+			return {
+				text: `⚠ Target is newer (${candidate.targetVersion} > ${candidate.sourceVersion})`,
+				cls: 'qps-export-badge-downgrade'
+			};
+		case 'same':
+			return {
+				text: `Installed (${candidate.targetVersion ?? candidate.sourceVersion})`,
+				cls: 'qps-export-badge-same'
+			};
+		default:
+			return {
+				text: candidate.targetVersion
+					? `Installed (${candidate.targetVersion})`
+					: 'Installed',
+				cls: 'qps-export-badge-same'
+			};
+	}
+}
+
+function buildQpsExistsMessage(
+	candidate: ExportPluginCandidate,
+	vaultLabel: string
+): string {
+	if (candidate.status === 'downgrade' && candidate.targetVersion) {
+		return (
+			`Quick Plugin Switcher is already installed in "${vaultLabel}" with a newer version ` +
+			`(${candidate.targetVersion} > ${candidate.sourceVersion}). ` +
+			`Exporting will downgrade it and overwrite its settings/data. Continue?`
+		);
+	}
+	if (candidate.status === 'upgrade' && candidate.targetVersion) {
+		return (
+			`Quick Plugin Switcher is already installed in "${vaultLabel}" ` +
+			`(${candidate.targetVersion} → ${candidate.sourceVersion}). ` +
+			`Exporting will overwrite its folder and settings/data. Continue?`
+		);
+	}
+	const versionLabel = candidate.targetVersion ? ` (${candidate.targetVersion})` : '';
+	return (
+		`Quick Plugin Switcher${versionLabel} is already installed in "${vaultLabel}". ` +
+		`Exporting will overwrite its folder and settings/data. Continue?`
+	);
+}
+
+function buildOverwriteConfirmMessage(
+	existingSelected: ExportPluginCandidate[],
+	vaultLabel: string
+): string {
+	const downgrades = existingSelected.filter((item) => item.status === 'downgrade');
+	const includesQps = existingSelected.some((item) => item.isSelf);
+	const namesPreview = existingSelected
+		.slice(0, 6)
+		.map((item) => {
+			if (item.status === 'downgrade' && item.targetVersion) {
+				return `⚠ ${item.name} (${item.sourceVersion} < ${item.targetVersion})`;
+			}
+			return item.name;
+		})
+		.join(', ');
+	const remainder =
+		existingSelected.length > 6 ? ` (+${existingSelected.length - 6} more)` : '';
+	const parts: string[] = [
+		`${existingSelected.length} selected plugin${existingSelected.length === 1 ? '' : 's'} already exist${existingSelected.length === 1 ? 's' : ''} in "${vaultLabel}": ${namesPreview}${remainder}.`
+	];
+	if (includesQps) {
+		parts.push('Quick Plugin Switcher will be overwritten.');
+	}
+	if (downgrades.length > 0) {
+		parts.push(
+			`Warning: ${downgrades.length} plugin${downgrades.length === 1 ? ' has' : 's have'} a newer version in the target vault and would be downgraded.`
+		);
+	}
+	parts.push(
+		'Overwriting replaces the entire plugin folder, including settings/data. Continue?'
+	);
+	return parts.join(' ');
+}
+
+interface ExportModalConfig {
+	plugin: QuickPluginSwitcher;
+	targetVaultPath: string;
+	targetVaultLabel: string;
+	targetConfigName: string;
+	targetPluginsDir: string;
+	targetIsOpen: boolean;
+	candidates: ExportPluginCandidate[];
+	onlyQps: boolean;
+	qpsOverwritePreConfirmed: boolean;
+}
+
+class ExportToVaultModal extends Modal {
+	private selectedIds = new Set<string>();
+	private checkboxes = new Map<string, HTMLInputElement>();
+	private selectAllCheckbox: HTMLInputElement | null = null;
+	private countEl: HTMLElement | null = null;
+	private exportButton: ButtonComponent | null = null;
+	private exporting = false;
+
+	constructor(
+		app: App,
+		private readonly config: ExportModalConfig
+	) {
+		super(app);
+		for (const candidate of config.candidates) {
+			if (config.onlyQps) {
+				if (candidate.isSelf) this.selectedIds.add(candidate.id);
+			} else if (!candidate.existsInTarget) {
+				this.selectedIds.add(candidate.id);
+			}
+		}
+	}
+
+	onOpen(): void {
+		if (!this.config.plugin.trackModal(this)) return;
+		const { contentEl, modalEl } = this;
+		modalEl.addClass('qps-export-modal');
+		contentEl.empty();
+
+		contentEl.createEl('h3', {
+			text: this.config.onlyQps
+				? 'Export Quick Plugin Switcher to another vault'
+				: 'Export plugins to another vault'
+		});
+		contentEl.createDiv({
+			cls: 'setting-item-description qps-export-target',
+			text: `Target: ${this.config.targetVaultLabel} (${this.config.targetConfigName}/plugins)`
+		});
+
+		const banner = contentEl.createDiv({
+			cls: this.config.targetIsOpen
+				? 'qps-export-banner qps-export-banner-warning'
+				: 'qps-export-banner'
+		});
+		banner.setText(
+			this.config.targetIsOpen
+				? '⚠ This vault appears to be open in Obsidian. Close it before exporting, or restart it afterwards and check that Restricted mode is turned off.'
+				: 'After exporting, open the target vault, check that Restricted mode is turned off (restart if needed), and enable the exported plugins.'
+		);
+
+		contentEl.createDiv({
+			cls: 'setting-item-description qps-export-note',
+			text: 'Copies each full plugin folder, including its settings/data (excluding .git and QPS catalog cache). Already installed plugins are unchecked by default. Obsidian manages community-plugins.json automatically.'
+		});
+
+		const toolbar = contentEl.createDiv({ cls: 'qps-export-toolbar' });
+		const selectAllLabel = toolbar.createEl('label', { cls: 'qps-export-select-all' });
+		const selectAll = selectAllLabel.createEl('input', { type: 'checkbox' });
+		selectAllLabel.createSpan({ text: 'Select all' });
+		selectAll.addEventListener('change', () => {
+			this.selectedIds.clear();
+			if (selectAll.checked) {
+				for (const candidate of this.config.candidates) {
+					this.selectedIds.add(candidate.id);
+				}
+			}
+			for (const [id, input] of this.checkboxes) {
+				input.checked = this.selectedIds.has(id);
+			}
+			this.updateSummary();
+		});
+		this.selectAllCheckbox = selectAll;
+
+		this.countEl = toolbar.createSpan({ cls: 'qps-export-count' });
+
+		const listEl = contentEl.createDiv({ cls: 'qps-export-list' });
+		this.checkboxes.clear();
+		const qpsCandidate = this.config.candidates.find((item) => item.isSelf);
+		const otherCandidates = this.config.candidates.filter((item) => !item.isSelf);
+
+		if (qpsCandidate) {
+			this.renderRow(listEl, qpsCandidate);
+			if (otherCandidates.length > 0) {
+				listEl.createEl('hr', { cls: 'qps-export-separator' });
+			}
+		}
+		for (const candidate of otherCandidates) {
+			this.renderRow(listEl, candidate);
+		}
+
+		const actions = contentEl.createDiv({ cls: 'qps-export-actions' });
+		new ButtonComponent(actions).setButtonText('Cancel').onClick(() => {
+			if (!this.exporting) this.close();
+		});
+		this.exportButton = new ButtonComponent(actions)
+			.setCta()
+			.onClick(() => {
+				void this.runExport();
+			});
+
+		this.updateSummary();
+	}
+
+	private renderRow(container: HTMLElement, candidate: ExportPluginCandidate): void {
+		const row = container.createEl('label', {
+			cls: candidate.isSelf ? 'qps-export-row qps-export-row-self' : 'qps-export-row'
+		});
+		const input = row.createEl('input', { type: 'checkbox' });
+		input.checked = this.selectedIds.has(candidate.id);
+		input.addEventListener('change', () => {
+			if (input.checked) this.selectedIds.add(candidate.id);
+			else this.selectedIds.delete(candidate.id);
+			this.updateSummary();
+		});
+		this.checkboxes.set(candidate.id, input);
+
+		const main = row.createDiv({ cls: 'qps-export-row-main' });
+		const titleLine = main.createDiv({ cls: 'qps-export-row-title' });
+		titleLine.createSpan({ text: candidate.name });
+		titleLine.createSpan({
+			cls: 'qps-export-version',
+			text: `v${candidate.sourceVersion}`
+		});
+		if (candidate.isDev) {
+			titleLine.createSpan({ cls: 'qps-export-dev', text: 'dev' });
+		}
+
+		const badge = formatStatusBadge(candidate);
+		row.createSpan({ cls: `qps-export-badge ${badge.cls}`, text: badge.text });
+	}
+
+	private updateSummary(): void {
+		const total = this.config.candidates.length;
+		const selected = this.selectedIds.size;
+		const existingCount = this.config.candidates.filter((item) => item.existsInTarget).length;
+		if (this.selectAllCheckbox) {
+			this.selectAllCheckbox.checked = total > 0 && selected === total;
+			this.selectAllCheckbox.indeterminate = selected > 0 && selected < total;
+		}
+		if (this.countEl) {
+			const installedHint = existingCount > 0 ? ` · ${existingCount} already installed` : '';
+			this.countEl.setText(`${selected} / ${total} selected${installedHint}`);
+		}
+		if (this.exportButton) {
+			this.exportButton
+				.setButtonText(selected > 0 ? `Export (${selected})` : 'Export')
+				.setDisabled(this.exporting || selected === 0);
+		}
+	}
+
+	private async runExport(): Promise<void> {
+		if (this.exporting || this.selectedIds.size === 0) return;
+		const chosen = this.config.candidates.filter((item) => this.selectedIds.has(item.id));
+		const existingSelected = chosen.filter((item) => item.existsInTarget);
+		const onlyPreConfirmedQps =
+			this.config.qpsOverwritePreConfirmed &&
+			existingSelected.length === 1 &&
+			existingSelected[0].isSelf;
+
+		if (existingSelected.length > 0 && !onlyPreConfirmedQps) {
+			const confirmed = await confirm(
+				this.app,
+				buildOverwriteConfirmMessage(existingSelected, this.config.targetVaultLabel),
+				440,
+				undefined,
+				{ destructive: true, plugin: this.config.plugin }
+			);
+			if (!confirmed || this.config.plugin.isUnloading()) return;
+		}
+
+		this.exporting = true;
+		this.updateSummary();
+		const fs = window.require('fs') as ExportFs;
+		const path = window.require('path') as ExportPath;
+
+		const exported: string[] = [];
+		const failed: string[] = [];
+		try {
+			fs.mkdirSync(this.config.targetPluginsDir, { recursive: true });
+		} catch (error) {
+			const message = error instanceof Error ? error.message : String(error);
+			console.error('Could not create target plugins directory:', error);
+			new Notice(`Could not prepare target plugins folder: ${message}`, 5000);
+			this.exporting = false;
+			this.updateSummary();
+			return;
+		}
+
+		for (const candidate of chosen) {
+			const targetDir = path.join(this.config.targetPluginsDir, candidate.id);
+			try {
+				copyPluginDirectoryAtomic(fs, path, candidate.sourceDir, targetDir, candidate.id);
+				exported.push(candidate.name);
+			} catch (error) {
+				console.error(`Failed to export plugin ${candidate.id}:`, error);
+				failed.push(candidate.name);
+			}
+		}
+
+		this.exporting = false;
+		if (exported.length > 0) {
+			const suffix = failed.length > 0 ? ` Failed: ${failed.join(', ')}.` : '';
+			const actionHint = this.config.targetIsOpen
+				? 'Restart the target vault and ensure Restricted mode is turned off.'
+				: 'Open the target vault, ensure Restricted mode is turned off (restart if needed), and enable the plugins.';
+			new Notice(
+				`Exported ${exported.length} plugin${exported.length === 1 ? '' : 's'} to "${this.config.targetVaultLabel}". ${actionHint}${suffix}`,
+				7000
+			);
+			this.close();
+		} else {
+			new Notice(
+				`Could not export selected plugins: ${failed.join(', ')}. See console for details.`,
+				6000
+			);
+			this.updateSummary();
+		}
+	}
+
+	onClose(): void {
+		this.config.plugin.untrackModal(this);
+		this.checkboxes.clear();
+		this.contentEl.empty();
+	}
+}
+
+/** Desktop only. Copies selected installed plugin folders into another vault. */
+export async function exportPluginsToOtherVault(
+	app: App,
+	plugin: QuickPluginSwitcher,
+	options: { onlyQps?: boolean } = {}
+): Promise<void> {
+	if (!Platform.isDesktop) {
+		new Notice('Export to another vault only available in desktop version', 3000);
+		return;
+	}
+
+	const entries = getKnownVaultEntries(app);
+	const openPaths = new Set(entries.filter((entry) => entry.isOpen).map((entry) => entry.path));
+	const knownPaths = entries.map((entry) => entry.path);
+	const selected = knownPaths.length
+		? await chooseKnownVault(app, knownPaths, {
+				placeholder: 'Choose a target vault or browse another folder',
+				openPaths
+			})
+		: null;
+	if (selected === undefined || plugin.isUnloading()) return;
+
+	const electronDialog = (window as unknown as WindowWithElectron).electron!.remote.dialog;
+	const dirPaths =
+		selected !== null
+			? [selected]
+			: electronDialog.showOpenDialogSync({
+					title: 'Select the target vault directory',
+					properties: ['openDirectory', 'showHiddenFiles']
+				});
+	if (!dirPaths?.length) return;
+
+	const targetVaultPath = dirPaths[0];
+	const fs = window.require('fs');
+	const path = window.require('path');
+
+	let currentVaultPath: string;
+	try {
+		const canonicalPath = (value: string): string => {
+			const resolved = fs.realpathSync(value);
+			return Platform.isWin ? resolved.toLowerCase() : resolved;
+		};
+		const adapter = app.vault.adapter;
+		if (!(adapter instanceof FileSystemAdapter)) {
+			throw new Error('Current vault filesystem path unavailable');
+		}
+		currentVaultPath = adapter.getBasePath();
+		if (canonicalPath(targetVaultPath) === canonicalPath(currentVaultPath)) {
+			new Notice('You have selected the current vault!', 2500);
+			return;
+		}
+	} catch (error) {
+		console.warn('Could not identify target vault:', error);
+		new Notice('Could not verify the selected vault folder.', 3000);
+		return;
+	}
+
+	const defaultConfig = path.join(targetVaultPath, '.obsidian');
+	const suggestedConfig = path.join(targetVaultPath, app.vault.configDir);
+	const configPaths = electronDialog.showOpenDialogSync({
+		title: 'Select the target vault configuration folder (usually .obsidian)',
+		defaultPath: fs.existsSync(defaultConfig)
+			? defaultConfig
+			: fs.existsSync(suggestedConfig)
+				? suggestedConfig
+				: targetVaultPath,
+		properties: ['openDirectory', 'showHiddenFiles']
+	});
+	if (!configPaths?.length) return;
+
+	const targetConfigPath = configPaths[0];
+	try {
+		const targetRoot = fs.realpathSync(targetVaultPath);
+		const targetConfigReal = fs.realpathSync(targetConfigPath);
+		const relative = path.relative(targetRoot, targetConfigReal);
+		if (
+			!relative ||
+			relative === '..' ||
+			relative.startsWith(`..${path.sep}`) ||
+			path.isAbsolute(relative)
+		) {
+			new Notice('Select a configuration folder inside the target vault.', 3000);
+			return;
+		}
+	} catch (error) {
+		console.warn('Could not validate target configuration folder:', error);
+		new Notice('Could not verify the target configuration folder.', 3000);
+		return;
+	}
+
+	const targetPluginsDir = path.join(targetConfigPath, 'plugins');
+	const targetVaultLabel = path.basename(targetVaultPath) || targetVaultPath;
+	const targetConfigName = path.basename(targetConfigPath) || '.obsidian';
+	const targetIsOpen = isKnownVaultOpen(app, targetVaultPath);
+
+	const candidates = inspectExportCandidates(
+		fs,
+		path,
+		app.plugins.manifests,
+		(pluginId) => {
+			const rel = getPluginFolderPath(app, pluginId);
+			return rel ? path.join(currentVaultPath, rel) : null;
+		},
+		targetPluginsDir
+	);
+
+	if (candidates.length === 0) {
+		new Notice('No installed plugins found to export.', 2500);
+		return;
+	}
+
+	const onlyQps = Boolean(options.onlyQps);
+	const qpsCandidate = candidates.find((item) => item.isSelf);
+	if (onlyQps && !qpsCandidate) {
+		new Notice('Quick Plugin Switcher folder could not be located.', 3500);
+		return;
+	}
+
+	let qpsOverwritePreConfirmed = false;
+	if (onlyQps && qpsCandidate?.existsInTarget) {
+		const proceed = await confirm(
+			app,
+			buildQpsExistsMessage(qpsCandidate, targetVaultLabel),
+			440,
+			undefined,
+			{ destructive: true, plugin }
+		);
+		if (!proceed || plugin.isUnloading()) return;
+		qpsOverwritePreConfirmed = true;
+	}
+
+	new ExportToVaultModal(app, {
+		plugin,
+		targetVaultPath,
+		targetVaultLabel,
+		targetConfigName,
+		targetPluginsDir,
+		targetIsOpen,
+		candidates,
+		onlyQps,
+		qpsOverwritePreConfirmed
+	}).open();
+}

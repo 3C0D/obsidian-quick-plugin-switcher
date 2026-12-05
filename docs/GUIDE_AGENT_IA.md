@@ -46,7 +46,8 @@
 - `src/community-plugins_modal.ts` : modal communautaire (`CPModal`), tri et rendu des cartes.
 - `src/github_api.ts` : requêtes réseau GitHub (manifests, releases, README, découverte de dépôts, gestion du rate-limit).
 - `src/community_notes.ts` : gestion du fichier partagé de notes communautaires (`updateNotes`, `handleNote`).
-- `src/community_sync.ts` : import/export JSON et installation depuis un autre coffre.
+- `src/community_sync.ts` : import/export JSON et installation depuis un autre coffre (desktop uniquement).
+- `src/vault_export.ts` : export de dossiers complets de plugins (ou de QPS seul) vers un autre coffre avec fenêtre de sélection, détection d’état `obsidian.json` (`open: true`), comparaison `semver` et copie atomique (desktop uniquement, ne touche pas `community-plugins.json`).
 - `src/modal_components.ts` : recherche, barre d’outils, boutons et gestes souris/clavier/tactile.
 - `src/context_menus.ts` : menus contextuels des deux fenêtres et actions de groupes associées.
 - `src/plugin_updates.ts` : recherche, annulation et application des mises à jour officielles et non officielles.

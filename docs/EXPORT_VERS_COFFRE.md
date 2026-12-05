@@ -1,0 +1,32 @@
+# Export de plugins vers un autre coffre (Desktop uniquement)
+
+Fiche de référence pour la fonctionnalité **Export plugins to another Vault** / **Export only QPS to another Vault** (`src/vault_export.ts`), accessible depuis **`⋮` → Save & install plugins** *(masquée sur mobile)*.
+
+## Principes retenus
+
+- **Copie complète du dossier de chaque plugin coché** (y compris `data.json`, sous-dossiers, assets de plugins ZIP, fichiers HTML/CSS/JS/JSON internes), **sans** case « Data » séparée.
+- **Seules exclusions automatiques :**
+  - `.git` (partout dans le dossier du plugin) ;
+  - `community-catalog.json` et `data-before-repair-*.json` à la racine de QPS (cache recréé automatiquement et sauvegardes temporaires) ;
+  - liens symboliques ignorés par sécurité.
+- **Aucune modification de `community-plugins.json`** dans le coffre cible (géré automatiquement par Obsidian).
+- **Copie sûre (`copyPluginDirectoryAtomic`) :** copie dans un dossier temporaire voisin, sauvegarde de l’ancien dossier si présent, renommage atomique et restauration en cas d’erreur disque.
+
+## Parcours utilisateur
+
+1. Choix du coffre cible via `obsidian.json` (`chooseKnownVault`, avec repère `(open)` si `"open": true`) ou navigateur de dossier, puis choix du dossier de configuration (`.obsidian` par défaut, obligatoirement à l’intérieur du coffre cible ; coffre courant refusé via `realpathSync`).
+2. Si le mode **Export only QPS** est lancé et que **QPS existe déjà** dans le coffre cible, une confirmation destructive signale sa version (et un éventuel downgrade) et demande si l’on veut continuer.
+3. Ouverture de **`ExportToVaultModal`** (suivie par `trackModal` / `untrackModal`) :
+   - bandeau d’avertissement adapté selon `"open": true` dans `obsidian.json` (fermer le coffre avant ou le redémarrer après + vérifier le mode restreint) ;
+   - case maîtresse **Select all** + compteur de sélection ;
+   - **QPS épinglé tout en haut**, suivi d’un séparateur, puis les autres plugins triés par nom ;
+   - pré-cochage : **Export plugins** coche uniquement les plugins *absents* du coffre cible (les existants sont décochés) ; **Export only QPS** coche uniquement QPS (les autres restent cochables) ;
+   - badges de version (`semver`) : `New`, `Installed (vX)`, `Installed · Update vA → vB`, `⚠ Target is newer (vB > vA)`.
+4. Au clic sur **Export**, si au moins un plugin coché existe déjà dans la cible *(hors QPS seul déjà confirmé à l’ouverture)*, confirmation destructive listant les écrasements, la présence éventuelle de QPS et les éventuels downgrades.
+5. Notice finale rappelant d’ouvrir/redémarrer le coffre cible, de vérifier que le **mode restreint** est désactivé et d’activer les plugins.
+
+## Points à valider en conditions réelles (Obsidian)
+
+- Comportement exact après désactivation du mode restreint dans un coffre neuf (chargement immédiat ou redémarrage requis).
+- Cohérence du drapeau `"open": true` de `obsidian.json` sur Windows/macOS/Linux (utilisé uniquement comme avertissement souple, jamais en blocage strict).
+- Export d’un plugin ZIP complexe (ex. `obsidian-code-files-modif` avec sous-dossiers `formatters`, `monaco-themes`, `vs`).

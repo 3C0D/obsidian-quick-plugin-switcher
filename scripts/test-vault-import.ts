@@ -433,9 +433,276 @@ try {
   chooser.onChooseSuggestion({ path: null });
   chooser.onClose();
   assert.equal(await pending, null);
+
+  // Open flag detection & "(open)" label in chooser.
+  fs.writeFileSync(
+    registry,
+    JSON.stringify({
+      vaults: {
+        a: { path: first, open: true },
+        b: { path: second }
+      }
+    })
+  );
+  assert.deepEqual(module.getKnownVaultEntries(app), [
+    { path: first, isOpen: true },
+    { path: second, isOpen: false }
+  ]);
+  assert.equal(module.isKnownVaultOpen(app, first), true);
+  assert.equal(module.isKnownVaultOpen(app, alias), true);
+  assert.equal(module.isKnownVaultOpen(app, second), false);
+  pending = module.chooseKnownVault(app, [first, second], {
+    placeholder: 'Pick target',
+    openPaths: new Set([first])
+  });
+  const suggestions = chooser.getSuggestions('Notes');
+  assert.equal(suggestions[1].label, 'Notes (open)');
+  assert.equal(suggestions[2].label, 'Notes');
+  chooser.onClose();
+  assert.equal(await pending, undefined);
   console.log(
-    'PASS registry validation, stale entries, deduplication, current-vault exclusion, same names, mobile guard and chooser selection/cancellation/browse.'
+    'PASS registry validation, open-state detection, stale entries, deduplication, current-vault exclusion, same names, mobile guard and chooser selection/cancellation/browse.'
   );
 } finally {
   fs.rmSync(registryRoot, { recursive: true, force: true });
+}
+
+// Vault export helpers, atomic directory copy, QPS exclusion rules, version comparison, and QPS-exists prompt.
+const exportRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'qps-vault-export-'));
+try {
+  const { compare, valid } = await import('semver');
+  const exportNotices: string[] = [];
+  const exportConfirms: string[] = [];
+  let confirmAnswer = true;
+  let openedExportModal: any = null;
+  let exportDialogAnswers: (string[] | undefined)[] = [];
+  let targetVaultOpen = false;
+  const exportPlatform = { isDesktop: true, isWin: process.platform === 'win32' };
+  const exportMod: any = {};
+  const exportCode = ts.transpileModule(fs.readFileSync('src/vault_export.ts', 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
+  }).outputText;
+
+  class MockModal {
+    contentEl = { empty() {} };
+    modalEl = { addClass() {} };
+    constructor(public app: unknown) {}
+    open() { openedExportModal = this; }
+    close() {}
+  }
+
+  new Function('exports', 'require', 'window', 'console', exportCode)(
+    exportMod,
+    (id: string) => {
+      if (id === 'obsidian') {
+        return {
+          ButtonComponent: class {},
+          FileSystemAdapter,
+          Modal: MockModal,
+          Notice: class { constructor(message: string) { exportNotices.push(message); } },
+          Platform: exportPlatform
+        };
+      }
+      if (id === 'semver') return { compare, valid };
+      if (id === './plugin_id.ts') return { isValidPluginId };
+      if (id === './modal_utils.ts') {
+        return {
+          SELF_PLUGIN_ID: 'quick-plugin-switcher',
+          isDevelopmentFolder: (dir: string) => fs.existsSync(path.join(dir, '.git')),
+          getPluginFolderPath: (_app: unknown, pluginId: string) => `.obsidian/plugins/${pluginId}`
+        };
+      }
+      if (id === './secondary_modals.ts') {
+        return {
+          confirm: async (_app: unknown, message: string) => {
+            exportConfirms.push(message);
+            return confirmAnswer;
+          }
+        };
+      }
+      if (id === './vault_chooser.ts') {
+        return {
+          getKnownVaultEntries: () => [],
+          chooseKnownVault: async () => null,
+          isKnownVaultOpen: () => targetVaultOpen
+        };
+      }
+      throw new Error(`Unexpected require in vault_export test: ${id}`);
+    },
+    {
+      require: (id: string) => (id === 'fs' ? fs : path),
+      electron: {
+        remote: {
+          dialog: {
+            showOpenDialogSync: () => exportDialogAnswers.shift()
+          }
+        }
+      }
+    },
+    { warn: () => {}, error: () => {} }
+  );
+
+  // Entry skip rules
+  assert.equal(exportMod.shouldSkipExportEntry('any', '.git', true), true);
+  assert.equal(exportMod.shouldSkipExportEntry('any', '.git', false), true);
+  assert.equal(exportMod.shouldSkipExportEntry('quick-plugin-switcher', 'community-catalog.json', true), true);
+  assert.equal(exportMod.shouldSkipExportEntry('quick-plugin-switcher', 'data-before-repair-123.json', true), true);
+  assert.equal(exportMod.shouldSkipExportEntry('quick-plugin-switcher', 'data.json', true), false);
+  assert.equal(exportMod.shouldSkipExportEntry('other-plugin', 'community-catalog.json', true), false);
+  assert.equal(exportMod.shouldSkipExportEntry('other-plugin', 'theme.json', true), false);
+
+  // Version comparisons
+  assert.equal(exportMod.compareExportVersions('1.2.0', null), 'missing');
+  assert.equal(exportMod.compareExportVersions('1.2.0', '1.2.0'), 'same');
+  assert.equal(exportMod.compareExportVersions('1.3.0', '1.2.0'), 'upgrade');
+  assert.equal(exportMod.compareExportVersions('1.1.0', '1.2.0'), 'downgrade');
+  assert.equal(exportMod.compareExportVersions('custom-a', 'custom-b'), 'unknown');
+  assert.equal(exportMod.compareExportVersions('custom-a', 'custom-a'), 'same');
+
+  // Candidate inspection pins QPS first and computes statuses
+  const srcVault = path.join(exportRoot, 'src-vault');
+  const dstVault = path.join(exportRoot, 'dst-vault');
+  const srcPlugins = path.join(srcVault, '.obsidian', 'plugins');
+  const dstPlugins = path.join(dstVault, '.obsidian', 'plugins');
+  fs.mkdirSync(dstPlugins, { recursive: true });
+  const communityPluginsFile = path.join(dstVault, '.obsidian', 'community-plugins.json');
+  fs.writeFileSync(communityPluginsFile, '["existing-same"]');
+
+  const writePlugin = (base: string, id: string, version: string, extra?: Record<string, string>) => {
+    const dir = path.join(base, id);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'manifest.json'), JSON.stringify({ id, name: id, version }));
+    fs.writeFileSync(path.join(dir, 'main.js'), `// ${id}@${version}`);
+    for (const [rel, content] of Object.entries(extra ?? {})) {
+      const full = path.join(dir, rel);
+      fs.mkdirSync(path.dirname(full), { recursive: true });
+      fs.writeFileSync(full, content);
+    }
+  };
+  writePlugin(srcPlugins, 'zeta-zip', '2.0.0', {
+    'data.json': '{"ok":true}',
+    'formatters/fmt.js': 'export default 1;',
+    'monaco-themes/dark.json': '{"dark":true}',
+    '.git/HEAD': 'ref: refs/heads/main'
+  });
+  writePlugin(srcPlugins, 'alpha-newer-in-target', '1.0.0');
+  writePlugin(srcPlugins, 'beta-upgrade', '1.5.0');
+  writePlugin(srcPlugins, 'quick-plugin-switcher', '9.5.0', {
+    'data.json': '{"saved":true}',
+    'community-catalog.json': '{"cached":true}',
+    'data-before-repair-999.json': '{"old":true}'
+  });
+  writePlugin(dstPlugins, 'alpha-newer-in-target', '2.1.0');
+  writePlugin(dstPlugins, 'beta-upgrade', '1.2.0');
+  writePlugin(dstPlugins, 'quick-plugin-switcher', '9.4.0', { 'data.json': '{"oldQps":true}' });
+
+  const manifests: Record<string, any> = {
+    'zeta-zip': { id: 'zeta-zip', name: 'Zeta ZIP', version: '2.0.0' },
+    'alpha-newer-in-target': { id: 'alpha-newer-in-target', name: 'Alpha', version: '1.0.0' },
+    'beta-upgrade': { id: 'beta-upgrade', name: 'Beta', version: '1.5.0' },
+    'quick-plugin-switcher': { id: 'quick-plugin-switcher', name: 'Quick Plugin Switcher', version: '9.5.0' }
+  };
+  const candidates = exportMod.inspectExportCandidates(
+    fs,
+    path,
+    manifests,
+    (id: string) => path.join(srcPlugins, id),
+    dstPlugins
+  );
+  assert.deepEqual(
+    candidates.map((c: any) => [c.id, c.status, c.isDev]),
+    [
+      ['quick-plugin-switcher', 'upgrade', false],
+      ['alpha-newer-in-target', 'downgrade', false],
+      ['beta-upgrade', 'upgrade', false],
+      ['zeta-zip', 'missing', true]
+    ]
+  );
+
+  // Atomic copy keeps subfolders + extra JSON files + data.json, skips .git & QPS cache/backups & symlinks.
+  const externalSecret = path.join(exportRoot, 'secret.txt');
+  fs.writeFileSync(externalSecret, 'do-not-copy');
+  fs.symlinkSync(externalSecret, path.join(srcPlugins, 'zeta-zip', 'linked.txt'));
+
+  exportMod.copyPluginDirectoryAtomic(fs, path, path.join(srcPlugins, 'zeta-zip'), path.join(dstPlugins, 'zeta-zip'), 'zeta-zip');
+  assert.equal(fs.existsSync(path.join(dstPlugins, 'zeta-zip', 'formatters', 'fmt.js')), true);
+  assert.equal(fs.existsSync(path.join(dstPlugins, 'zeta-zip', 'monaco-themes', 'dark.json')), true);
+  assert.equal(fs.existsSync(path.join(dstPlugins, 'zeta-zip', 'data.json')), true);
+  assert.equal(fs.existsSync(path.join(dstPlugins, 'zeta-zip', '.git')), false);
+  assert.equal(fs.existsSync(path.join(dstPlugins, 'zeta-zip', 'linked.txt')), false);
+
+  exportMod.copyPluginDirectoryAtomic(fs, path, path.join(srcPlugins, 'quick-plugin-switcher'), path.join(dstPlugins, 'quick-plugin-switcher'), 'quick-plugin-switcher');
+  assert.equal(fs.readFileSync(path.join(dstPlugins, 'quick-plugin-switcher', 'data.json'), 'utf8'), '{"saved":true}');
+  assert.equal(fs.existsSync(path.join(dstPlugins, 'quick-plugin-switcher', 'community-catalog.json')), false);
+  assert.equal(fs.existsSync(path.join(dstPlugins, 'quick-plugin-switcher', 'data-before-repair-999.json')), false);
+
+  // Atomic rollback restores previous target folder if final rename fails.
+  const originalContent = fs.readFileSync(path.join(dstPlugins, 'beta-upgrade', 'main.js'), 'utf8');
+  let renameCount = 0;
+  const failingFs = {
+    ...fs,
+    renameSync(oldPath: string, newPath: string) {
+      renameCount++;
+      if (renameCount === 2) throw new Error('simulated rename error');
+      return fs.renameSync(oldPath, newPath);
+    }
+  };
+  assert.throws(() =>
+    exportMod.copyPluginDirectoryAtomic(failingFs, path, path.join(srcPlugins, 'beta-upgrade'), path.join(dstPlugins, 'beta-upgrade'), 'beta-upgrade')
+  );
+  assert.equal(fs.readFileSync(path.join(dstPlugins, 'beta-upgrade', 'main.js'), 'utf8'), originalContent);
+  assert.equal(fs.readFileSync(communityPluginsFile, 'utf8'), '["existing-same"]');
+
+  // exportPluginsToOtherVault: QPS-only mode asks confirmation immediately when QPS already exists.
+  const exportApp: any = {
+    vault: { adapter: new FileSystemAdapter(srcVault), configDir: '.obsidian' },
+    plugins: { manifests }
+  };
+  const exportPlugin: any = { isUnloading: () => false, trackModal: () => true, untrackModal: () => {} };
+
+  exportConfirms.length = 0;
+  openedExportModal = null;
+  confirmAnswer = false;
+  exportDialogAnswers = [[dstVault], [path.join(dstVault, '.obsidian')]];
+  await exportMod.exportPluginsToOtherVault(exportApp, exportPlugin, { onlyQps: true });
+  assert.equal(exportConfirms.length, 1);
+  assert.ok(exportConfirms[0].includes('Quick Plugin Switcher'));
+  assert.equal(openedExportModal, null, 'cancelling QPS overwrite confirmation must not open export modal');
+
+  exportConfirms.length = 0;
+  openedExportModal = null;
+  confirmAnswer = true;
+  targetVaultOpen = true;
+  exportDialogAnswers = [[dstVault], [path.join(dstVault, '.obsidian')]];
+  await exportMod.exportPluginsToOtherVault(exportApp, exportPlugin, { onlyQps: true });
+  assert.equal(exportConfirms.length, 1);
+  assert.ok(openedExportModal !== null);
+  assert.deepEqual([...openedExportModal.selectedIds], ['quick-plugin-switcher']);
+  assert.equal(openedExportModal.config.qpsOverwritePreConfirmed, true);
+  assert.equal(openedExportModal.config.targetIsOpen, true);
+
+  // Full export mode leaves already-installed plugins unchecked by default.
+  fs.rmSync(path.join(dstPlugins, 'zeta-zip'), { recursive: true, force: true });
+  exportConfirms.length = 0;
+  openedExportModal = null;
+  exportDialogAnswers = [[dstVault], [path.join(dstVault, '.obsidian')]];
+  await exportMod.exportPluginsToOtherVault(exportApp, exportPlugin);
+  assert.equal(exportConfirms.length, 0);
+  assert.deepEqual([...openedExportModal.selectedIds], ['zeta-zip']);
+
+  // Mobile and current-vault guards.
+  exportNotices.length = 0;
+  openedExportModal = null;
+  exportDialogAnswers = [[srcVault]];
+  await exportMod.exportPluginsToOtherVault(exportApp, exportPlugin);
+  assert.equal(openedExportModal, null);
+  assert.ok(exportNotices.some((msg) => msg.includes('current vault')));
+
+  exportPlatform.isDesktop = false;
+  exportNotices.length = 0;
+  await exportMod.exportPluginsToOtherVault(exportApp, exportPlugin);
+  assert.ok(exportNotices.some((msg) => msg.includes('only available in desktop')));
+  console.log('PASS vault export rules, version comparison, atomic copy/rollback, QPS overwrite prompt, defaults and guards.');
+} finally {
+  fs.rmSync(exportRoot, { recursive: true, force: true });
 }

@@ -42,6 +42,7 @@ import {
 	installFromList,
 	installPluginFromOtherVault
 } from './community_sync.ts';
+import { exportPluginsToOtherVault } from './vault_export.ts';
 import {
 	discoverUnofficialPluginRepository,
 	formatGitHubRateLimitRetry,
@@ -248,6 +249,22 @@ export const populatePluginListMenu = (
 			.setIcon('book-copy')
 			.onClick(async () => {
 				await installPluginFromOtherVault(modal, true);
+			})
+	);
+	menu.addItem((item) =>
+		item
+			.setTitle('Export plugins to another Vault')
+			.setIcon('upload')
+			.onClick(async () => {
+				await exportPluginsToOtherVault(modal.app, modal.plugin);
+			})
+	);
+	menu.addItem((item) =>
+		item
+			.setTitle('Export only QPS to another Vault')
+			.setIcon('upload')
+			.onClick(async () => {
+				await exportPluginsToOtherVault(modal.app, modal.plugin, { onlyQps: true });
 			})
 	);
 	menu.addSeparator();

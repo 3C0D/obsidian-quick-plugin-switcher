@@ -94,8 +94,9 @@ Les groupes communautaires proposent l’affectation et le retrait de groupes, l
 
 ### Import, export et migration
 
-Le sous-menu **Save & install plugins** (dans le menu `⋮` de la fenêtre principale) propose : installer les plugins d’un autre coffre, avec ou sans activation ; sauvegarder la liste installée ; installer depuis une liste JSON, avec ou sans activation.
+Le sous-menu **Save & install plugins** (dans le menu `⋮` de la fenêtre principale, desktop uniquement) propose : installer les plugins d’un autre coffre (avec ou sans activation) ; exporter des plugins ou uniquement QPS vers un autre coffre ; sauvegarder la liste installée en JSON ; installer depuis une liste JSON (avec ou sans activation).
 
+- L’export vers un autre coffre (`src/vault_export.ts`, voir `docs/EXPORT_VERS_COFFRE.md`) copie le dossier complet de chaque plugin coché (données incluses, hors `.git` et cache/sauvegardes QPS) via dossier temporaire atomique, sans modifier `community-plugins.json`. QPS est épinglé en haut de la liste, les plugins déjà présents sont décochés par défaut avec comparaison de version (`semver`), et tout écrasement demande confirmation (y compris à l’ouverture si QPS existe déjà en mode *Export only QPS*).
 - L’import d’une liste JSON attend un **tableau d’identifiants** et n’installe que ceux présents dans le catalogue communautaire courant.
 - L’export sérialise lui aussi un **tableau d’identifiants de plugins installés** (`app.plugins.manifests`) : ce fichier est au format accepté par l’import. Les plugins non présents dans le catalogue courant restent ignorés lors de l’installation depuis cette liste.
 - L’import depuis un autre coffre lit les manifests de `.obsidian/plugins`, ignore les dossiers de développement et réinstalle les identifiants qui existent dans le catalogue communautaire. Il ne copie pas les dossiers de plugin.

@@ -675,3 +675,141 @@
 .qps-author-filter input[type="checkbox"] {
   margin: 0;
 }
+
+.qps-export-modal {
+  width: min(600px, 92vw);
+}
+
+.qps-export-target {
+  margin-bottom: 8px;
+}
+
+.qps-export-banner {
+  margin: 8px 0;
+  padding: 8px 10px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-s);
+  background-color: var(--background-secondary);
+  font-size: var(--font-ui-small);
+  line-height: 1.4;
+}
+
+.qps-export-banner-warning {
+  border-color: var(--text-warning);
+  color: var(--text-warning);
+}
+
+.qps-export-note {
+  margin-bottom: 10px;
+}
+
+.qps-export-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 1px solid var(--background-modifier-border);
+  border-bottom: none;
+  border-radius: var(--radius-s) var(--radius-s) 0 0;
+  background-color: var(--background-secondary);
+  font-size: var(--font-ui-small);
+}
+
+.qps-export-select-all {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: var(--font-medium);
+  cursor: pointer;
+}
+
+.qps-export-count {
+  color: var(--text-muted);
+}
+
+.qps-export-list {
+  max-height: 360px;
+  overflow-y: auto;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 0 0 var(--radius-s) var(--radius-s);
+  padding: 4px;
+}
+
+.qps-export-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: var(--radius-s);
+  cursor: pointer;
+}
+
+.qps-export-row:hover {
+  background-color: var(--background-modifier-hover);
+}
+
+.qps-export-row-self {
+  font-weight: var(--font-medium);
+}
+
+.qps-export-row-main {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.qps-export-row-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.qps-export-version {
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+}
+
+.qps-export-dev {
+  padding: 0 5px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-s);
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+}
+
+.qps-export-badge {
+  flex: 0 0 auto;
+  font-size: var(--font-ui-smaller);
+  white-space: nowrap;
+}
+
+.qps-export-badge-new {
+  color: var(--text-muted);
+}
+
+.qps-export-badge-same {
+  color: var(--text-muted);
+}
+
+.qps-export-badge-upgrade {
+  color: var(--text-success);
+}
+
+.qps-export-badge-downgrade {
+  color: var(--text-error);
+  font-weight: var(--font-medium);
+}
+
+.qps-export-separator {
+  margin: 4px 8px;
+  border: none;
+  border-top: 1px solid var(--background-modifier-border);
+}
+
+.qps-export-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 12px;
+}

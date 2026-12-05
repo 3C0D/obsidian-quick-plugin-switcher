@@ -263,6 +263,7 @@ Open **`⋮` → Save & install plugins** in the Installed Plugins window to mig
 ![Save and install plugins submenu for vault imports and JSON lists](img/save_install_menu.png)
 
 - **Install (or Install & enable) plugins based on another Vault**: choose a known vault or browse for one, then select its configuration folder to import matching community plugins.
+- **Export plugins (or Export only QPS) to another Vault**: copy full selected plugin folders (including settings/data, excluding `.git` and QPS cache files) into another vault without touching its `community-plugins.json`. Existing plugins in the target vault are unchecked by default, version differences/downgrades are flagged, and overwriting requires confirmation.
 - **Save installed plugins to JSON list**: exports a JSON array of installed plugin IDs via the OS save dialog.
 - **Install (or Install & enable) plugins from a JSON list**: installs catalog plugins from an exported JSON ID list.
 
