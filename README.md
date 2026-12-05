@@ -20,7 +20,7 @@ Open QPS at any time from the **ribbon icon** or via the command **`Quick Plugin
   - [Keyboard Shortcuts (Installed Plugins)](#keyboard-shortcuts-installed-plugins)
 - [Second Window — Community Plugins](#second-window--community-plugins)
   - [Filters & Sorting](#filters--sorting)
-  - [Vault & JSON Sync](#vault--json-sync)
+  - [Vault & JSON Sync (Desktop only)](#vault--json-sync-desktop-only)
   - [Community Groups](#community-groups)
   - [Plugin Cards, Notes & Built-in README](#plugin-cards-notes--built-in-readme)
   - [Keyboard Shortcuts (Community Plugins)](#keyboard-shortcuts-community-plugins)
@@ -68,17 +68,17 @@ QPS is built around two windows that share your current vault settings:
 
 - **Search plugins**: filters immediately by plugin name. Check **Author** to include author names in the search.
 - **Plugin tools (`⋮`)**: install an unofficial plugin from GitHub, save or install plugin lists, toggle plugins in bulk, manage Command Palette switch commands, or open Obsidian's **Startup time** breakdown.
-- **Toggle plugins** (inside `⋮`): disable all enabled plugins (except QPS itself) while remembering them for one-click restore, or disable enabled plugins in a specific group and restore them later.
+- **Toggle all plugins** (inside `⋮`): disable all enabled plugins (except QPS itself) while remembering them for one-click restore, or disable enabled plugins in a specific group and restore them later.
 - **Community Plugins button** (cloud icon): switch to the Community Plugins catalog window.
 - **Updates button** (rocket icon): check, cancel, or apply official and unofficial plugin updates.
 
 ### More Actions: Command Palette Switches & GitHub Install
 
-Clicking **`⋮`** (**Plugin tools**) in the top-right toolbar opens additional plugin management tools, including **Toggle plugins** and **Save & install plugins**:
+Clicking **`⋮`** (**Plugin tools**) in the top-right toolbar opens additional plugin management tools, including **Toggle all plugins** and **Import / export plugins**:
 
 ![Plugin tools menu](img/more_actions_menu.png)
 
-![Toggle plugins submenu with global and per-group actions](img/toggle_plugins_menu.png)
+![Toggle all plugins submenu with global and per-group actions](img/toggle_plugins_menu.png)
 
 #### Command Palette Switch Commands
 
@@ -193,7 +193,7 @@ Right-click any plugin card on desktop (or tap its action button on mobile) to a
 
 ![Installed plugin right-click context menu](img/contextmenu.png)
 
-- **Plugin features**: open quick info, official community page, GitHub repo, plugin settings, or Obsidian hotkeys.
+- **Plugin features**: open **Quick info** *(or hover a plugin name and press **`Ctrl` / `Cmd`**)*, official community page, GitHub repo, plugin settings, or Obsidian hotkeys.
 
 ![Quick plugin info with version, author and description](img/quick_info.png)
 
@@ -201,7 +201,7 @@ Right-click any plugin card on desktop (or tap its action button on mobile) to a
 - **All devices / Desktop only / Mobile only**: store a platform target in QPS settings without modifying the plugin's manifest. Useful when syncing a vault across desktop and mobile devices—at startup, QPS disables plugins that don't match the current device for the session and enables matching ones (immediately or after their delay).
 - **[Temporary Switch](#temporary-switch-session-only)**: enable or disable for this session without changing the saved startup preference.
 - **Set / Edit delay (dbl-click)**, **Remove delay** (when configured), **Update plugin**, **Cancel pending update** (when marked for update), **Set / Edit GitHub repository** (for unofficial plugins), **Add switch command to Command Palette**.
-- **Add to group (`1`–`6`)** / **Remove from group (`0`)**.
+- **Add to group (`1`–`6`)** / **Remove from group (`Del`)**.
 - **Uninstall plugin** (QPS protects itself from individual disable/uninstall actions).
 
 ### Floating Groups Bar
@@ -256,15 +256,24 @@ Click the **cloud button** in the main window to open the Community Plugins brow
 - **Sort**: click the sort button for downloads, alphabetical, recently updated, or recently released—plus **`Inv`** to invert the sort direction.
 - **Search**: matches plugin **name**, **author**, and **description** with highlighted matches.
 
-### Vault & JSON Sync
+### Vault & JSON Sync (Desktop only)
 
-Open **`⋮` → Save & install plugins** in the Installed Plugins window to migrate or replicate plugin setups across vaults (desktop for imports):
+Open **`⋮` → Import / export plugins** in the Installed Plugins window to migrate or replicate plugin setups across vaults:
 
-![Save and install plugins submenu for vault imports and JSON lists](img/save_install_menu.png)
+![Import / export plugins submenu](img/import_export_menu.png)
 
-- **Install (or Install & enable) plugins based on another Vault**: choose a known vault or browse for one, then select its configuration folder to import matching community plugins.
-- **Save installed plugins to JSON list**: exports a JSON array of installed plugin IDs.
+- **Import plugins from another Vault**: choose a known vault or browse for one (`.obsidian` auto-detected), pick official or unofficial plugins (works offline), toggle **Copy plugin data**, and sync or override each plugin's **Enable** switch. Green **`●`** / hollow **`○`** dots in the **Source** column show each plugin's state in the source vault (including QPS-delayed and platform-bound plugins). After import, a notice points to the rocket button to check for updates.
+
+![Import plugins from another vault modal with Official/Unofficial badges, Source status dots and per-plugin Enable switches](img/import_vault_modal.png)
+
+- **Export plugins (or Export only QPS) to another Vault**: copy full selected plugin folders (including ZIP subfolders/assets, excluding `.git` and QPS cache files) into another vault. Shows **Official / Unofficial** tags, version comparison badges (`New`, `Installed`, `Update`, downgrade warning), open-vault warning banner, and **Copy plugin data** / **Sync enabled state** toggles (both on by default; turning off *Copy plugin data* keeps any existing target `data.json`).
+
+![Export plugins to another vault modal with open-vault warning, Copy plugin data and Sync enabled state toggles](img/export_vault_modal.png)
+
+- **Save installed plugins to JSON list**: exports a JSON array of installed plugin IDs via the OS save dialog.
 - **Install (or Install & enable) plugins from a JSON list**: installs catalog plugins from an exported JSON ID list.
+
+*Note: This submenu is desktop-only and hidden on mobile, since OS file/folder pickers are unavailable on iOS and Android. For vaults synced between desktop and mobile, use the per-plugin **All devices / Desktop only / Mobile only** platform targets instead.*
 
 ### Community Groups
 
@@ -329,7 +338,7 @@ QPS provides desktop and touch interfaces. Mobile improvements have been tested 
 
 - On mobile, the keyboard shortcut helper strip is hidden and touch menus / **`⋮` action buttons** / double-taps replace right-clicks and hotkeys.
 - Native desktop-only plugins (`ᴰ`) are hidden on mobile; their desktop settings are retained. Cross-platform plugins targeted to **Desktop only** remain visible on mobile with their toggle disabled.
-- OS file-system actions (open plugin folder, Vault/JSON import dialogs) and Command Palette switch-command creation are desktop-only.
+- OS file-system actions (open plugin folder, **Import / export plugins** vault/JSON submenu) and Command Palette switch-command creation are desktop-only and hidden on mobile.
 
 ---
 

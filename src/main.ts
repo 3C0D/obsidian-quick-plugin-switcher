@@ -1,7 +1,7 @@
 import { normalizeSettingsData, sameSettingValue } from './settings_normalization.ts';
 import { normalizeRepositoryHistory } from './repository_history.ts';
 import { isPluginPlatformMismatch, isPluginPlatformDependent } from './platform_policy.ts';
-import { Platform, Plugin, type Modal, normalizePath } from 'obsidian';
+import { Notice, Platform, Plugin, type Modal, normalizePath } from 'obsidian';
 import { around } from 'monkey-around';
 import { QPSModal } from './main_modal.ts';
 import { isEnabled } from './utils.ts';

@@ -11,8 +11,7 @@ import type QuickPluginSwitcher from './main.ts';
 import {
 	calculateTimeElapsed,
 	formatNumber,
-	getSelectedContent,
-	removeItem
+	getSelectedContent
 } from './utils.ts';
 import {
 	pressDelay,
@@ -52,6 +51,7 @@ import {
 	addMobileGroupOptions,
 	getIndexFromSelectedGroup,
 	rmvAllGroupsFromPlugin,
+	rmvGroupFromPlugin,
 	tryAddGroupHotkey,
 	showRemoveGroupsMenu
 } from './groups.ts';
@@ -475,7 +475,7 @@ export class CPModal extends Modal {
 				groupInfo.hidden = false;
 			}
 		}
-		if (filtersComm === CommFilters.all) {
+		if (filtersComm !== CommFilters.byGroup && filtersComm !== CommFilters.hidden) {
 			listItems = listItems.filter(
 				(id) => commPlugins[id].groupCommInfo?.hidden !== true
 			);
@@ -841,8 +841,7 @@ const handleHotkeysCPM = async (
 		new ReadMeModal(plugin.app, modal, pluginItem).open();
 	} else if (keyPressed === 'Delete') {
 		if (groupIndices.length === 1) {
-			pluginItem.groupCommInfo.groupIndices = [];
-			await reOpenModal(modal);
+			await rmvGroupFromPlugin(modal, pluginItem, groupIndices[0]);
 		} else if (groupIndices.length > 1) {
 			showRemoveGroupsMenu(
 				modal,
@@ -851,11 +850,7 @@ const handleHotkeysCPM = async (
 					await rmvAllGroupsFromPlugin(modal, pluginItem);
 				},
 				async (groupIndex) => {
-					pluginItem.groupCommInfo.groupIndices = removeItem(
-						pluginItem.groupCommInfo.groupIndices,
-						groupIndex
-					);
-					await reOpenModal(modal);
+					await rmvGroupFromPlugin(modal, pluginItem, groupIndex);
 				}
 			);
 		}

@@ -102,6 +102,7 @@ let installationCalls: string[] = [];
 const group = evaluate(functions('src/groups.ts', ['installAllPluginsInGroup']), {
   Notice,
   isInstalled: (_app: unknown, id: string) => id === 'existing',
+  SELF_PLUGIN_ID: 'quick-plugin-switcher',
   getManifestResult: async (_modal: unknown, id: string) => {
     if (id === 'a' && failManifest) throw new Error('manifest transport failed');
     return { kind: 'success', data: { id } };
@@ -161,9 +162,10 @@ for (const scenario of [
   };
   await group.installAllPluginsInGroup(
     modal,
-    ['existing', 'a', 'b'],
+    ['existing', 'quick-plugin-switcher', 'a', 'b'],
     scenario !== 'install-only'
   );
+  assert.equal(installationCalls.includes('quick-plugin-switcher'), false);
   assert.ok(installationCalls.includes('b'));
   assert.equal(refreshes, 1);
   assert.equal(notices.length, 1);
@@ -180,6 +182,114 @@ for (const scenario of [
   } else assert.equal(notices[0], 'Installed 2 plugin(s); enabled 2.');
   passed++;
 }
+
+// Official batch updates run strictly sequentially, keep QPS last, read fresh items,
+// isolate unexpected rejections, skip cancelled items, and stop when unloading.
+{
+  const orderUpdatesWithSelfLast = <T extends { id: string }>(items: T[]): T[] => [
+    ...items.filter((item) => item.id !== 'quick-plugin-switcher'),
+    ...items.filter((item) => item.id === 'quick-plugin-switcher')
+  ];
+  const errors: unknown[][] = [];
+  const updateEvents: string[] = [];
+  let inFlight = 0;
+  let maxConcurrent = 0;
+  let unloading = false;
+  let installed: Record<string, { id: string; toUpdate: boolean; rev: number }> = {};
+
+  const officialUpdates = evaluate(
+    `${functions('src/plugin_updates.ts', ['applyOfficialPluginUpdates'])}\nexport { applyOfficialPluginUpdates };`,
+    {
+      orderUpdatesWithSelfLast,
+      getPendingPluginUpdates: () => Object.values(installed).filter((i) => i.toUpdate),
+      updatePlugin: async (
+        _modal: unknown,
+        item: { id: string; toUpdate: boolean; rev: number }
+      ) => {
+        inFlight++;
+        maxConcurrent = Math.max(maxConcurrent, inFlight);
+        updateEvents.push(`start:${item.id}@${item.rev}`);
+        await Promise.resolve();
+        if (item.id === 'a') {
+          // Simulate installedUpdate() replacing item objects and user cancelling 'cancelled'.
+          installed.b = { id: 'b', toUpdate: true, rev: 2 };
+          installed.cancelled.toUpdate = false;
+        }
+        if (item.id === 'b') {
+          inFlight--;
+          updateEvents.push(`throw:${item.id}`);
+          throw new Error('simulated official update failure');
+        }
+        item.toUpdate = false;
+        inFlight--;
+        updateEvents.push(`end:${item.id}`);
+      },
+      console: { error: (...args: unknown[]) => errors.push(args) }
+    }
+  );
+
+  installed = {
+    'quick-plugin-switcher': { id: 'quick-plugin-switcher', toUpdate: true, rev: 1 },
+    a: { id: 'a', toUpdate: true, rev: 1 },
+    cancelled: { id: 'cancelled', toUpdate: true, rev: 1 },
+    b: { id: 'b', toUpdate: true, rev: 1 },
+    c: { id: 'c', toUpdate: true, rev: 1 }
+  };
+  const modal = {
+    plugin: {
+      isUnloading: () => unloading,
+      settings: { installed, commPlugins: {} }
+    }
+  };
+
+  await officialUpdates.applyOfficialPluginUpdates(modal);
+  assert.equal(maxConcurrent, 1);
+  assert.deepEqual(updateEvents, [
+    'start:a@1',
+    'end:a',
+    'start:b@2',
+    'throw:b',
+    'start:c@1',
+    'end:c',
+    'start:quick-plugin-switcher@1',
+    'end:quick-plugin-switcher'
+  ]);
+  assert.equal(errors.length, 1);
+  passed++;
+
+  // Stops immediately when plugin starts unloading mid-batch.
+  updateEvents.length = 0;
+  errors.length = 0;
+  maxConcurrent = 0;
+  unloading = false;
+  installed = {
+    first: { id: 'first', toUpdate: true, rev: 1 },
+    second: { id: 'second', toUpdate: true, rev: 1 }
+  };
+  const unloadingModal = {
+    plugin: {
+      isUnloading: () => unloading,
+      settings: { installed, commPlugins: {} }
+    }
+  };
+  const stopUpdates = evaluate(
+    `${functions('src/plugin_updates.ts', ['applyOfficialPluginUpdates'])}\nexport { applyOfficialPluginUpdates };`,
+    {
+      orderUpdatesWithSelfLast,
+      getPendingPluginUpdates: () => Object.values(installed).filter((i) => i.toUpdate),
+      updatePlugin: async (_modal: unknown, item: { id: string }) => {
+        updateEvents.push(item.id);
+        unloading = true;
+      },
+      console: { error: (...args: unknown[]) => errors.push(args) }
+    }
+  );
+  await stopUpdates.applyOfficialPluginUpdates(unloadingModal);
+  assert.deepEqual(updateEvents, ['first']);
+  assert.equal(errors.length, 0);
+  passed++;
+}
+
 console.log(
   `${passed} plugin action error-isolation and truthful-notice scenarios passed.`
 );

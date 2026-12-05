@@ -11,6 +11,7 @@ import {
 	Menu,
 	Notice,
 	Platform,
+	Scope,
 	Setting,
 	TextComponent,
 	debounce,
@@ -41,6 +42,7 @@ import {
 	installFromList,
 	installPluginFromOtherVault
 } from './community_sync.ts';
+import { exportPluginsToOtherVault } from './vault_export.ts';
 import {
 	discoverUnofficialPluginRepository,
 	formatGitHubRateLimitRetry,
@@ -235,18 +237,26 @@ export const populatePluginListMenu = (
 ): void => {
 	menu.addItem((item) =>
 		item
-			.setTitle('Install plugins based on another Vault')
-			.setIcon('book-copy')
+			.setTitle('Import plugins from another Vault')
+			.setIcon('download')
 			.onClick(async () => {
 				await installPluginFromOtherVault(modal);
 			})
 	);
 	menu.addItem((item) =>
 		item
-			.setTitle('Install & enable plugins based on another Vault')
-			.setIcon('book-copy')
+			.setTitle('Export plugins to another Vault')
+			.setIcon('upload')
 			.onClick(async () => {
-				await installPluginFromOtherVault(modal, true);
+				await exportPluginsToOtherVault(modal.app, modal.plugin);
+			})
+	);
+	menu.addItem((item) =>
+		item
+			.setTitle('Export only QPS to another Vault')
+			.setIcon('upload')
+			.onClick(async () => {
+				await exportPluginsToOtherVault(modal.app, modal.plugin, { onlyQps: true });
 			})
 	);
 	menu.addSeparator();
@@ -580,13 +590,13 @@ export const itemTextComponent = (
 	return input;
 };
 
-export const getHkeyCondition = async function (
+export const getHkeyCondition = function (
 	modal: QPSModal | CPModal,
 	item: PluginInstalled | PluginCommInfo
-): Promise<boolean> {
+): boolean {
 	const pluginCommands = modal.app.commands.commands;
-	// command keys are "plugin-id:command-name", so we only need the plugin id as prefix
-	return hasKeyStartingWith(pluginCommands, item.id);
+	// Command keys are "plugin-id:command-name"; include ":" to avoid prefix collisions.
+	return hasKeyStartingWith(pluginCommands, `${item.id}:`);
 };
 
 export const openGitHubRepo = async (
@@ -673,13 +683,15 @@ export const pluginActionsButton = (modal: QPSModal, el: HTMLSpanElement): void 
 						).open()
 					)
 			);
+			if (Platform.isDesktop) {
+				menu.addItem((item) => {
+					item.setTitle('Import / export plugins').setIcon('files');
+					const submenu = item.setSubmenu();
+					populatePluginListMenu(modal, submenu);
+				});
+			}
 			menu.addItem((item) => {
-				item.setTitle('Save & install plugins').setIcon('files');
-				const submenu = item.setSubmenu();
-				populatePluginListMenu(modal, submenu);
-			});
-			menu.addItem((item) => {
-				item.setTitle('Toggle plugins').setIcon('toggle-right');
+				item.setTitle('Toggle all plugins').setIcon('toggle-right');
 				const submenu = item.setSubmenu();
 				populatePowerMenu(modal, submenu);
 			});
@@ -789,8 +801,48 @@ export async function handleClick(
 	}
 }
 
+const activeInlineEscapes = new WeakMap<object, Set<() => void>>();
+
+/**
+ * Pushes a child Obsidian Scope above modal.scope so Escape cancels an active
+ * inline input before Obsidian's Modal keymap handler closes the window.
+ * Returns an idempotent callback that pops the scope.
+ */
+export function pushInlineEscapeScope(
+	modal: QPSModal | CPModal,
+	onEscape: () => void
+): () => void {
+	const keymap = modal.app?.keymap;
+	if (!keymap?.pushScope || !keymap?.popScope) return () => {};
+	const editScope = new Scope(modal.scope);
+	let released = false;
+	const release = (): void => {
+		if (released) return;
+		released = true;
+		activeInlineEscapes.get(modal)?.delete(release);
+		keymap.popScope(editScope);
+	};
+	editScope.register([], 'Escape', () => {
+		onEscape();
+		return false;
+	});
+	let releases = activeInlineEscapes.get(modal);
+	if (!releases) {
+		releases = new Set();
+		activeInlineEscapes.set(modal, releases);
+	}
+	releases.add(release);
+	keymap.pushScope(editScope);
+	return release;
+}
+
 /** Pending interactions belong to the window that created them. */
 export function clearModalInteractions(modal: QPSModal | CPModal): void {
+	const releases = activeInlineEscapes.get(modal);
+	if (releases) {
+		for (const release of [...releases]) release();
+		activeInlineEscapes.delete(modal);
+	}
 	for (const timer of modal.interactionTimers) clearTimeout(timer);
 	modal.interactionTimers.clear();
 	modal.touchState = undefined;
@@ -911,6 +963,7 @@ export const openDelayEditor = (
 	const currentValue = pluginItem.time.toString();
 	const input = createInput(pluginNameInput, currentValue);
 	if (!input) return;
+	input.inputMode = 'decimal';
 
 	modal.isDblClick = true;
 	setTooltip(
@@ -920,6 +973,7 @@ export const openDelayEditor = (
 	);
 
 	let saved = false;
+	let releaseEscape = (): void => {};
 	const setDelay = (): void => {
 		if (saved) return;
 		const value = Number(input.value.trim());
@@ -928,6 +982,7 @@ export const openDelayEditor = (
 			return;
 		}
 		saved = true;
+		releaseEscape();
 		input.onblur = null;
 		input.onkeydown = null;
 		scheduleModalInteraction(modal, async () => {
@@ -942,10 +997,24 @@ export const openDelayEditor = (
 		}, 100);
 	};
 
+	const cancelEdit = (): void => {
+		if (saved) return;
+		saved = true;
+		releaseEscape();
+		input.onblur = null;
+		input.onkeydown = null;
+		modal.isDblClick = false;
+		input.replaceWith(pluginNameInput);
+	};
+	releaseEscape = pushInlineEscapeScope(modal, cancelEdit);
 	input.onkeydown = (event) => {
 		if (event.key === 'Enter') {
 			event.preventDefault();
 			setDelay();
+		} else if (event.key === 'Escape') {
+			event.preventDefault();
+			event.stopPropagation();
+			cancelEdit();
 		}
 	};
 	input.onblur = setDelay;

@@ -1186,7 +1186,7 @@ export class ReadMeModal extends Modal {
 				}
 
 				// Show Hotkeys only if the plugin has registered commands.
-				const condition = await getHkeyCondition(this.modal, pluginItem);
+				const condition = getHkeyCondition(this.modal, pluginItem);
 				if (this.modal.plugin.isUnloading() || !isCurrent()) return;
 				if (condition) {
 					new ButtonComponent(divButtons)
