@@ -6,6 +6,8 @@ import { Groups, GroupsComm, Filters, CommFilters } from '../src/types/variables
 const Platform = { isDesktop: true, isMobile: false };
 let refreshes = 0;
 let delayInput: any;
+let lastGroupEscape: (() => void) | null = null;
+let activeGroupEscapes = 0;
 const delayNotices: string[] = [];
 let dropdown: any;
 class DropdownComponent {
@@ -43,6 +45,19 @@ new Function('exports', 'require', code)(exports, (id: string) => {
       removeItem: (items: number[], value: number) => {
         const index = items.indexOf(value);
         if (index >= 0) items.splice(index, 1);
+      }
+    };
+  if (id === './modal_components.ts')
+    return {
+      pushInlineEscapeScope: (_modal: unknown, onEscape: () => void) => {
+        lastGroupEscape = onEscape;
+        activeGroupEscapes++;
+        let released = false;
+        return () => {
+          if (released) return;
+          released = true;
+          activeGroupEscapes--;
+        };
       }
     };
   if (id === './modal_utils.ts')
@@ -258,13 +273,14 @@ for (const kind of ['installed', 'community'])
       }
     };
     const rename: any = {};
-    new Function('exports', 'createInput', 'reOpenModal', 'setTimeout', renameCode)(
+    new Function('exports', 'createInput', 'reOpenModal', 'setTimeout', 'pushInlineEscapeScope', renameCode)(
       rename,
       () => input,
       async (...args: unknown[]) => {
         reopen.push(args);
       },
-      (callback: () => Promise<void>) => timers.push(callback)
+      (callback: () => Promise<void>) => timers.push(callback),
+      () => () => {}
     );
     const settings = {
       groups: { 1: { name: 'Original' } },
@@ -866,25 +882,24 @@ console.log('6 Delete group-removal visibility and menu-hint checks passed.');
   console.log('4 desktop group-delay circle-target and menu-routing checks passed.');
 }
 
-// Escape must cancel inline group delay and group rename without saving or bubbling to close the modal.
+// Escape must cancel inline group delay and group rename via the pushed Obsidian Scope without saving.
 {
-  const f = delayFixture('99');
+  activeGroupEscapes = 0;
+  lastGroupEscape = null;
+  const f = delayFixture('abc');
+  assert.equal(activeGroupEscapes, 1);
+  // Invalid Enter keeps edit mode and its Escape scope active.
+  await f.input.onkeydown({ key: 'Enter', preventDefault() {} });
+  assert.equal(activeGroupEscapes, 1);
   let restoredNode: unknown;
   const queuedBlur = f.input.onblur;
   f.input.replaceWith = (node: unknown) => {
     restoredNode = node;
     queuedBlur();
   };
-  let prevented = false;
-  let stopped = false;
   const beforeRefreshes = refreshes;
-  await f.input.onkeydown({
-    key: 'Escape',
-    preventDefault() { prevented = true; },
-    stopPropagation() { stopped = true; }
-  });
-  assert.equal(prevented, true);
-  assert.equal(stopped, true);
+  lastGroupEscape!();
+  assert.equal(activeGroupEscapes, 0);
   assert.strictEqual(restoredNode, f.span);
   assert.equal(f.input.onblur, null);
   assert.equal(f.input.onkeydown, null);
@@ -896,6 +911,8 @@ console.log('6 Delete group-removal visibility and menu-hint checks passed.');
     const timers: (() => Promise<void>)[] = [];
     let reopened = 0;
     let restored = false;
+    let renameEscape: (() => void) | null = null;
+    let renameScopeActive = 0;
     const span = { textContent: 'Original' };
     const input: any = {
       value: 'Original',
@@ -905,33 +922,33 @@ console.log('6 Delete group-removal visibility and menu-hint checks passed.');
       }
     };
     const rename: any = {};
-    new Function('exports', 'createInput', 'reOpenModal', 'setTimeout', renameCode)(
+    new Function('exports', 'createInput', 'reOpenModal', 'setTimeout', 'pushInlineEscapeScope', renameCode)(
       rename,
       () => input,
       async () => { reopened++; },
-      (callback: () => Promise<void>) => timers.push(callback)
+      (callback: () => Promise<void>) => timers.push(callback),
+      (_modal: unknown, onEscape: () => void) => {
+        renameEscape = onEscape;
+        renameScopeActive++;
+        let done = false;
+        return () => { if (!done) { done = true; renameScopeActive--; } };
+      }
     );
     const settings = {
       groups: { 1: { name: 'Original' } },
       groupsComm: { 1: { name: 'Original' } }
     };
     rename.editGroupName({ modalKind: kind, isDblClick: false, plugin: { settings } }, span, 1);
+    assert.equal(renameScopeActive, 1);
     input.value = 'Draft name';
     const blur = input.onblur;
-    let escPrevented = false;
-    let escStopped = false;
-    input.onkeydown({
-      key: 'Escape',
-      preventDefault() { escPrevented = true; },
-      stopPropagation() { escStopped = true; }
-    });
+    renameEscape!();
     blur();
     for (const run of timers) await run();
-    assert.equal(escPrevented, true);
-    assert.equal(escStopped, true);
+    assert.equal(renameScopeActive, 0);
     assert.equal(restored, true);
     assert.equal(reopened, 0);
     assert.equal((kind === 'installed' ? settings.groups : settings.groupsComm)[1].name, 'Original');
   }
-  console.log('3 inline Escape cancellation checks passed (group delay + group rename).');
+  console.log('3 inline Escape Scope cancellation checks passed (group delay + group rename).');
 }

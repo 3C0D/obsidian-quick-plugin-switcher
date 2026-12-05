@@ -19,7 +19,7 @@ import { confirmDevelopmentPluginUninstall } from './secondary_modals.ts';
 import { Filters, Groups, CommFilters, GroupsComm } from './types/variables.ts';
 import { isEnabled, removeItem, withHint } from './utils.ts';
 import { createClearGroupsMenuItem } from './context_menus.ts';
-import { hideOnCLick } from './modal_components.ts';
+import { hideOnCLick, pushInlineEscapeScope } from './modal_components.ts';
 import { withPluginBatchLock } from './plugin_batch.ts';
 import type { PluginBatchResult } from './plugin_batch.ts';
 
@@ -103,6 +103,7 @@ export const addDelayToGroup = (
 	);
 
 	let saved = false;
+	let releaseEscape = (): void => {};
 	const setDelay = async (): Promise<void> => {
 		if (saved) return;
 		const value = Number(input.value.trim());
@@ -111,6 +112,7 @@ export const addDelayToGroup = (
 			return;
 		}
 		saved = true;
+		releaseEscape();
 		input.onblur = null;
 		input.onkeydown = null;
 		settings.groups[groupNumber].time = value;
@@ -126,10 +128,12 @@ export const addDelayToGroup = (
 	const cancelEdit = (): void => {
 		if (saved) return;
 		saved = true;
+		releaseEscape();
 		input.onblur = null;
 		input.onkeydown = null;
 		input.replaceWith(span);
 	};
+	releaseEscape = pushInlineEscapeScope(modal, cancelEdit);
 	input.onblur = setDelay;
 	input.onkeydown = async (event): Promise<void> => {
 		if (event.key === 'Enter') {
@@ -723,10 +727,12 @@ export const editGroupName = (
 	const input = createInput(span, currentValue);
 	if (!input) return;
 	let finished = false;
+	let releaseEscape = (): void => {};
 	const handleBlurOrEnter = (): void => {
 		setTimeout(async () => {
 			if (finished || modal.isDblClick) return;
 			finished = true;
+			releaseEscape();
 			const value = input.value || `Group${groupNumber}`;
 			if (value === (currentValue || `Group${groupNumber}`)) {
 				// Restore the original node without rebuilding the list or moving its scroll.
@@ -741,10 +747,12 @@ export const editGroupName = (
 	const cancelEdit = (): void => {
 		if (finished) return;
 		finished = true;
+		releaseEscape();
 		input.onblur = null;
 		input.onkeydown = null;
 		input.replaceWith(span);
 	};
+	releaseEscape = pushInlineEscapeScope(modal, cancelEdit);
 	input.onblur = handleBlurOrEnter;
 	input.onkeydown = (event): void => {
 		if (event.key === 'Enter') {

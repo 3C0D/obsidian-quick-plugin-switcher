@@ -331,12 +331,20 @@ let editorInput: any;
 const delayMessages: string[] = [];
 const pendingDelaySaves: Array<() => Promise<void>> = [];
 const editorExports: any = {};
-new Function('exports', 'createInput', 'setTooltip', 'Notice', 'scheduleModalInteraction', editorCode)(
+let lastDelayEscape: (() => void) | null = null;
+let activeDelayEscapes = 0;
+new Function('exports', 'createInput', 'setTooltip', 'Notice', 'scheduleModalInteraction', 'pushInlineEscapeScope', editorCode)(
   editorExports,
   () => editorInput,
   () => {},
   class { constructor(message: string) { delayMessages.push(message); } },
-  (_modal: unknown, callback: () => Promise<void>) => { pendingDelaySaves.push(callback); }
+  (_modal: unknown, callback: () => Promise<void>) => { pendingDelaySaves.push(callback); },
+  (_modal: unknown, onEscape: () => void) => {
+    lastDelayEscape = onEscape;
+    activeDelayEscapes++;
+    let done = false;
+    return () => { if (!done) { done = true; activeDelayEscapes--; } };
+  }
 );
 const mainSource = ts.createSourceFile('main_modal.ts', fs.readFileSync('src/main_modal.ts', 'utf8'), ts.ScriptTarget.Latest, true);
 const modalClass = mainSource.statements.find(node => ts.isClassDeclaration(node) && node.name?.text === 'QPSModal') as ts.ClassDeclaration;
@@ -396,29 +404,24 @@ assert.equal(delayRefreshes.length, 8);
   };
   const input = editorInput;
   editorExports.openDelayEditor(modal, originalNameInput, item);
+  assert.equal(activeDelayEscapes, 1);
   const queuedBlur = input.onblur;
-  let prevented = false;
-  let stopped = false;
   const beforeMessages = delayMessages.length;
-  input.onkeydown({
-    key: 'Escape',
-    preventDefault() { prevented = true; },
-    stopPropagation() { stopped = true; }
-  });
+  lastDelayEscape!();
   queuedBlur();
-  assert.equal(prevented, true);
-  assert.equal(stopped, true);
+  assert.equal(activeDelayEscapes, 0);
   assert.strictEqual(restoredNode, originalNameInput);
   assert.equal(modal.isDblClick, false);
   assert.equal(pendingDelaySaves.length, 0);
   assert.equal(delayMessages.length, beforeMessages);
   assert.equal(item.time, 4);
 }
-console.log('PASS 8 individual-delay validation/correction scenarios, single submit, decimal inputMode and Escape cancel.');
+console.log('PASS 8 individual-delay validation/correction scenarios, single submit, decimal inputMode and Escape Scope cancel.');
 
-// Real interaction scheduler and touch handler with deterministic browser timers.
+// Real interaction scheduler, touch handler, and child Scope Escape registration with deterministic mocks.
 const interactionCode = ts.transpileModule(source.statements.filter(node =>
-  ts.isFunctionDeclaration(node) && ['scheduleModalInteraction', 'clearModalInteractions', 'handleTouchStart'].includes(node.name?.text ?? '')
+  (ts.isVariableStatement(node) && node.declarationList.declarations.some(d => d.name.getText(source) === 'activeInlineEscapes')) ||
+  (ts.isFunctionDeclaration(node) && ['pushInlineEscapeScope', 'scheduleModalInteraction', 'clearModalInteractions', 'handleTouchStart'].includes(node.name?.text ?? ''))
 ).map(node => node.getText(source)).join('\n'), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
 }).outputText;
@@ -427,13 +430,59 @@ const tasks = new Map<number, () => void>();
 let nextTimer = 0;
 let singleTaps = 0;
 let doubleTaps = 0;
-new Function('exports', 'setTimeout', 'clearTimeout', 'handleClick', 'handleDblClick', interactionCode)(
+class FakeScope {
+  parent: unknown;
+  handlers: Array<{ modifiers: unknown; key: string | null; fn: () => unknown }> = [];
+  constructor(parent?: unknown) { this.parent = parent; }
+  register(modifiers: unknown, key: string | null, fn: () => unknown) {
+    this.handlers.push({ modifiers, key, fn });
+  }
+}
+new Function('exports', 'Scope', 'setTimeout', 'clearTimeout', 'handleClick', 'handleDblClick', interactionCode)(
   interactionExports,
+  FakeScope,
   (callback: () => void) => { tasks.set(++nextTimer, callback); return nextTimer; },
   (id: number) => tasks.delete(id),
   async () => { singleTaps++; },
   () => { doubleTaps++; }
 );
+{
+  const scopeStack: FakeScope[] = [];
+  const modalScope = new FakeScope();
+  scopeStack.push(modalScope);
+  const scopedModal: any = {
+    scope: modalScope,
+    interactionTimers: new Set(),
+    app: {
+      keymap: {
+        pushScope(s: FakeScope) { scopeStack.push(s); },
+        popScope(s: FakeScope) {
+          const idx = scopeStack.indexOf(s);
+          if (idx >= 0) scopeStack.splice(idx, 1);
+        }
+      }
+    }
+  };
+  let cancelled = 0;
+  const release = interactionExports.pushInlineEscapeScope(scopedModal, () => {
+    cancelled++;
+    release();
+  });
+  assert.equal(scopeStack.length, 2);
+  assert.strictEqual(scopeStack[1].parent, modalScope);
+  const escHandler = scopeStack[1].handlers.find(h => h.key === 'Escape');
+  assert.ok(escHandler);
+  assert.deepEqual(escHandler.modifiers, []);
+  assert.strictEqual(escHandler.fn(), false, 'Escape handler must return false so Modal does not close');
+  assert.equal(cancelled, 1);
+  assert.equal(scopeStack.length, 1);
+
+  // Closing the modal via backdrop/X (clearModalInteractions) must pop any active inline Scope.
+  interactionExports.pushInlineEscapeScope(scopedModal, () => {});
+  assert.equal(scopeStack.length, 2);
+  interactionExports.clearModalInteractions(scopedModal);
+  assert.equal(scopeStack.length, 1);
+}
 function interactionModal(): any {
   return { interactionTimers: new Set(), plugin: { isUnloading: () => false }, containerEl: { isConnected: true }, isDblClick: false };
 }
