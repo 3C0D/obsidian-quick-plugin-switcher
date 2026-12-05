@@ -63,3 +63,54 @@ input.inputMode = 'decimal';
 - Les scripts `yarn test:*` s’exécutent dans Node.js **sans lancer Obsidian** (via `tsx` et `node:assert`).
 - Un **mock** n’est pas un Obsidian virtuel : c’est juste un petit objet JavaScript factice (quelques lignes) qui enregistre les appels (ex. un faux `Notice` qui range les textes dans un tableau) pour vérifier le résultat en quelques millisecondes.
 - **Préférer les modules purs importés directement** plutôt que les tests `new Function()` qui injectent des faux symboles : injecter un faux `Notice` dans `test-startup.ts` avait masqué l’oubli d’`import { Notice } from 'obsidian'` dans `src/main.ts`.
+
+---
+
+## 5. Ouvrir l’onglet *Raccourcis clavier* (`Hotkeys`) filtré sans casser sur les versions récentes
+
+**Piège :** l’ancien pattern répandu dans les plugins Obsidian :
+
+```ts
+tab.searchComponent.inputEl.value = `${pluginName}:`;
+tab.updateHotkeyVisibility(); // ❌ TypeError: updateHotkeyVisibility is not a function
+```
+
+dépend d’une méthode interne non publique (`HotkeysSettingTab.updateHotkeyVisibility`) qui peut être absente ou renommée selon la version d’Obsidian (y compris alors qu’elle figure encore dans d’anciens typings `obsidian-typings`).
+
+**Solution défensive réutilisable :** récupérer l’onglet retourné par `openTabById('hotkeys')` (avec repli sur `activeTab`), privilégier `tab.setQuery(query)` (méthode interne utilisée par Obsidian lui-même), puis retomber sur `searchComponent.setValue()` + `updateHotkeyVisibility()` / `onChanged()` / événement `input`.
+
+```ts
+await app.setting.open();
+const openedTab = await app.setting.openTabById('hotkeys');
+const tab = (openedTab ?? app.setting.activeTab) as
+	| (HotkeysSettingTab & {
+			setQuery?: (query: string) => void;
+			updateHotkeyVisibility?: () => void;
+	  })
+	| null;
+if (!tab) return;
+
+const query = `${pluginName}:`;
+if (typeof tab.setQuery === 'function') {
+	tab.setQuery(query);
+} else if (tab.searchComponent) {
+	tab.searchComponent.setValue(query);
+	if (typeof tab.updateHotkeyVisibility === 'function') {
+		tab.updateHotkeyVisibility();
+	} else if (typeof tab.searchComponent.onChanged === 'function') {
+		tab.searchComponent.onChanged();
+	} else {
+		tab.searchComponent.inputEl?.dispatchEvent(
+			new Event('input', { bubbles: true })
+		);
+	}
+}
+tab.searchComponent?.inputEl?.blur();
+```
+
+**Points de vigilance :**
+- Toujours garder ce code derrière des vérifications `typeof ... === 'function'` : `app.setting` et l’onglet `hotkeys` restent des API internes non documentées.
+- `searchComponent.setValue(...)` seul modifie le texte sans déclencher `onChange` ; il faut appeler `onChanged()` (ou `updateHotkeyVisibility()` / événement `input`) pour rafraîchir la liste.
+- Chercher `updateHotkeyVisibility` dans ses autres dépôts pour repérer rapidement les plugins touchés.
+
+*Référence dans le dépôt :* `showHotkeysFor()` dans `src/modal_utils.ts` (commit `0269a4e`).
