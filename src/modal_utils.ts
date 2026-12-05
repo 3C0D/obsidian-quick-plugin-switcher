@@ -968,17 +968,35 @@ export const showHotkeysFor = async function (
 		return;
 	}
 	await modal.app.setting.open();
-	await modal.app.setting.openTabById('hotkeys');
-	const tab = modal.app.setting.activeTab as HotkeysSettingTab | null;
-	// Defensive guard: setting tab activation is async and can fail silently.
+	const openedTab = await modal.app.setting.openTabById('hotkeys');
+	const tab = (openedTab ?? modal.app.setting.activeTab) as
+		| (HotkeysSettingTab & {
+				setQuery?: (query: string) => void;
+				updateHotkeyVisibility?: () => void;
+		  })
+		| null;
+	// Defensive guard: setting tab activation can fail silently or change internal methods across Obsidian versions.
 	if (!tab) return;
 	let name = pluginItem.name;
 	if (modal.modalKind === 'community') {
-		name = modal.plugin.settings.installed[pluginItem.id].name;
+		name = modal.plugin.settings.installed[pluginItem.id]?.name ?? pluginItem.name;
 	}
-	tab.searchComponent.inputEl.value = name + ':';
-	tab.updateHotkeyVisibility();
-	tab.searchComponent.inputEl.blur();
+	const query = `${name}:`;
+	if (typeof tab.setQuery === 'function') {
+		tab.setQuery(query);
+	} else if (tab.searchComponent) {
+		tab.searchComponent.setValue(query);
+		if (typeof tab.updateHotkeyVisibility === 'function') {
+			tab.updateHotkeyVisibility();
+		} else if (typeof tab.searchComponent.onChanged === 'function') {
+			tab.searchComponent.onChanged();
+		} else {
+			tab.searchComponent.inputEl?.dispatchEvent(
+				new Event('input', { bubbles: true })
+			);
+		}
+	}
+	tab.searchComponent?.inputEl?.blur();
 };
 
 /** Resolve README resources while retaining HTML blocks for Obsidian's renderer. */
