@@ -679,22 +679,20 @@ async function searchUnofficialPluginUpdates(modal: QPSModal): Promise<void> {
 }
 
 async function applyOfficialPluginUpdates(modal: QPSModal): Promise<void> {
-	const orderedUpdates = orderUpdatesWithSelfLast(getPendingPluginUpdates(modal));
-	const otherUpdates = orderedUpdates.filter((item) => item.id !== SELF_PLUGIN_ID);
-	const selfUpdate = orderedUpdates.find((item) => item.id === SELF_PLUGIN_ID);
-
-	if (otherUpdates.length > 0) {
-		await Promise.allSettled(
-			otherUpdates.map((pluginItem) =>
-				updatePlugin(modal, pluginItem, modal.plugin.settings.commPlugins)
-			)
-		);
-	}
-
-	if (selfUpdate && !modal.plugin.isUnloading()) {
-		const latestSelf = modal.plugin.settings.installed[SELF_PLUGIN_ID];
-		if (latestSelf?.toUpdate) {
-			await updatePlugin(modal, latestSelf, modal.plugin.settings.commPlugins);
+	const updatesToApply = orderUpdatesWithSelfLast(
+		getPendingPluginUpdates(modal)
+	).map((item) => item.id);
+	for (const id of updatesToApply) {
+		if (modal.plugin.isUnloading()) break;
+		const pluginItem = modal.plugin.settings.installed[id];
+		if (!pluginItem?.toUpdate) continue;
+		try {
+			await updatePlugin(modal, pluginItem, modal.plugin.settings.commPlugins);
+		} catch (error) {
+			console.error(
+				`Quick Plugin Switcher could not finish updating ${id}:`,
+				error
+			);
 		}
 	}
 }
