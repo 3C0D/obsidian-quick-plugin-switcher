@@ -530,7 +530,7 @@ class ExportToVaultModal extends Modal {
 	private selectAllCheckbox: HTMLInputElement | null = null;
 	private countEl: HTMLElement | null = null;
 	private exportButton: ButtonComponent | null = null;
-	private syncEnabledState = false;
+	private syncEnabledState = true;
 	private exporting = false;
 
 	constructor(
@@ -571,18 +571,18 @@ class ExportToVaultModal extends Modal {
 		banner.setText(
 			this.config.targetIsOpen
 				? '⚠ This vault appears to be open in Obsidian. Close it before exporting, or restart it afterwards.'
-				: 'After exporting, restart/open the target vault to load the exported plugins.'
+				: 'After exporting, open the target vault to use the exported plugins.'
 		);
 
 		contentEl.createDiv({
 			cls: 'setting-item-description qps-export-note',
-			text: 'Copies each full plugin folder, including settings/data (excluding .git and QPS catalog cache). Already installed plugins are unchecked by default.'
+			text: 'Copies each full plugin folder, including settings/data. Already installed plugins are unchecked by default.'
 		});
 
 		const syncSetting = new Setting(contentEl)
 			.setName('Sync enabled state')
 			.setDesc(
-				'Update community-plugins.json in the target vault with each exported plugin’s saved state (official and unofficial). Other plugins are kept intact.'
+				'Keep each exported plugin enabled or disabled as in this vault. Other plugins in the target vault are unchanged.'
 			)
 			.addToggle((toggle) =>
 				toggle.setValue(this.syncEnabledState).onChange((value) => {
@@ -783,9 +783,13 @@ class ExportToVaultModal extends Modal {
 		this.exporting = false;
 		if (exported.length > 0) {
 			const suffix = failed.length > 0 ? ` Failed: ${failed.join(', ')}.` : '';
-			const actionHint = this.syncEnabledState
-				? 'Restart the target vault to apply.'
-				: 'Restart the target vault and enable the exported plugins.';
+			const actionHint = this.config.targetIsOpen
+				? this.syncEnabledState
+					? 'Restart the target vault to apply.'
+					: 'Restart the target vault and enable the exported plugins.'
+				: this.syncEnabledState
+					? 'Open the target vault to use them.'
+					: 'Open the target vault and enable them.';
 			new Notice(
 				`Exported ${exported.length} plugin${exported.length === 1 ? '' : 's'} to "${this.config.targetVaultLabel}".${syncNote} ${actionHint}${suffix}`,
 				7000

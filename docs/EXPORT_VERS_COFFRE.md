@@ -9,7 +9,7 @@ Fiche de référence pour la fonctionnalité **Export plugins to another Vault**
   - `.git` (partout dans le dossier du plugin) ;
   - `community-catalog.json` et `data-before-repair-*.json` à la racine de QPS (cache recréé automatiquement et sauvegardes temporaires) ;
   - liens symboliques ignorés par sécurité.
-- **État activé / désactivé (optionnel) :** `community-plugins.json` *(qui liste tous les plugins tiers activés dans Obsidian, officiels comme non officiels)* n’est **pas** modifié par défaut. Un **toggle en haut de la fenêtre** (*Sync enabled state*) permet de synchroniser l’état **enregistré** de chaque plugin exporté (écriture atomique, sans toucher aux autres plugins déjà présents dans le coffre cible ; les plugins différés ou ciblés Desktop/Mobile restent hors `community-plugins.json` si QPS est exporté ou déjà présent dans la cible).
+- **État activé / désactivé (activé par défaut) :** un **toggle en haut de la fenêtre** (*Sync enabled state*, activé par défaut) synchronise l’état **enregistré** de chaque plugin exporté dans `community-plugins.json` (écriture atomique, sans toucher aux autres plugins déjà présents dans le coffre cible ; les plugins différés ou ciblés Desktop/Mobile restent hors `community-plugins.json` si QPS est exporté ou déjà présent dans la cible). Si désactivé, `community-plugins.json` n’est pas modifié.
 - **Badge d’origine :** `Official` ou `Unofficial` affiché sur chaque ligne lorsque le catalogue communautaire est disponible *(masqué si hors ligne sans cache)*.
 - **Copie sûre (`copyPluginDirectoryAtomic`) :** copie dans un dossier temporaire voisin, sauvegarde de l’ancien dossier si présent, renommage atomique et restauration en cas d’erreur disque.
 

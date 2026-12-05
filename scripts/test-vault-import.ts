@@ -762,7 +762,7 @@ try {
   await exportMod.exportPluginsToOtherVault(exportApp, exportPlugin);
   assert.equal(exportConfirms.length, 0);
   assert.deepEqual([...openedExportModal.selectedIds], ['zeta-zip']);
-  assert.equal(openedExportModal.syncEnabledState, false);
+  assert.equal(openedExportModal.syncEnabledState, true);
   assert.deepEqual(
     openedExportModal.config.candidates.map((c: any) => [c.id, c.origin]),
     [
