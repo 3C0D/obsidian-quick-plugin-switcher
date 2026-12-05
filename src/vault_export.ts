@@ -6,13 +6,16 @@ import {
 	Notice,
 	Platform,
 	type PluginManifest,
+	Setting,
 	SuggestModal
 } from 'obsidian';
 import { compare, valid } from 'semver';
 import type QuickPluginSwitcher from './main.ts';
 import {
 	getPluginFolderPath,
+	isCommunityPluginCatalogLoaded,
 	isDevelopmentFolder,
+	isUnofficialPlugin,
 	SELF_PLUGIN_ID
 } from './modal_utils.ts';
 import { isValidPluginId } from './plugin_id.ts';
@@ -30,6 +33,8 @@ export type ExportVersionStatus =
 	| 'downgrade'
 	| 'unknown';
 
+export type ExportPluginOrigin = 'official' | 'unofficial' | 'unknown';
+
 export interface ExportPluginCandidate {
 	id: string;
 	name: string;
@@ -37,6 +42,7 @@ export interface ExportPluginCandidate {
 	targetVersion: string | null;
 	existsInTarget: boolean;
 	status: ExportVersionStatus;
+	origin: ExportPluginOrigin;
 	sourceDir: string;
 	isSelf: boolean;
 	isDev: boolean;
@@ -52,6 +58,7 @@ export interface ExportFs {
 	};
 	readdirSync(targetPath: string): string[];
 	readFileSync(targetPath: string, encoding: 'utf-8'): string;
+	writeFileSync(targetPath: string, data: string, encoding?: 'utf-8'): void;
 	mkdirSync(targetPath: string, options?: { recursive?: boolean }): void;
 	copyFileSync(src: string, dest: string): void;
 	renameSync(oldPath: string, newPath: string): void;
@@ -219,7 +226,8 @@ export function inspectExportCandidates(
 	manifests: Record<string, PluginManifest>,
 	resolveSourceDir: (pluginId: string) => string | null,
 	targetPluginsDir: string,
-	checkDevFolder: (dir: string) => boolean = isDevelopmentFolder
+	checkDevFolder: (dir: string) => boolean = isDevelopmentFolder,
+	classifyOrigin: (pluginId: string) => ExportPluginOrigin = () => 'unknown'
 ): ExportPluginCandidate[] {
 	const candidates: ExportPluginCandidate[] = [];
 	for (const [id, manifest] of Object.entries(manifests)) {
@@ -254,6 +262,7 @@ export function inspectExportCandidates(
 			targetVersion,
 			existsInTarget,
 			status,
+			origin: classifyOrigin(id),
 			sourceDir,
 			isSelf: id === SELF_PLUGIN_ID,
 			isDev: checkDevFolder(sourceDir)
@@ -264,6 +273,71 @@ export function inspectExportCandidates(
 		if (left.isSelf !== right.isSelf) return left.isSelf ? -1 : 1;
 		return left.name.localeCompare(right.name, undefined, { sensitivity: 'base' });
 	});
+}
+
+/**
+ * Computes whether an exported plugin should be listed in the target vault's
+ * community-plugins.json based on its saved startup state (ignoring temporary switches).
+ * Delayed or platform-bound plugins stay out of community-plugins.json when QPS is present
+ * in the target vault so QPS manages their startup itself.
+ */
+export function computeExportTargetEnabledState(
+	pluginId: string,
+	installedItem: Pick<PluginInstalled, 'enabled' | 'delayed' | 'time'> | undefined,
+	isPlatformDependent: boolean,
+	inSourceEnabledPlugins: boolean,
+	qpsWillBeInTarget: boolean
+): boolean {
+	const savedEnabled = installedItem ? installedItem.enabled : inSourceEnabledPlugins;
+	if (!savedEnabled) return false;
+	if (pluginId === SELF_PLUGIN_ID) return true;
+	const managedByQps =
+		installedItem !== undefined &&
+		((installedItem.delayed && installedItem.time > 0) || isPlatformDependent);
+	if (managedByQps && qpsWillBeInTarget) return false;
+	return true;
+}
+
+/**
+ * Atomically updates only the exported plugin IDs inside target community-plugins.json,
+ * leaving all other entries and their ordering untouched.
+ */
+export function syncTargetCommunityPlugins(
+	fs: ExportFs,
+	path: ExportPath,
+	targetConfigPath: string,
+	states: ReadonlyMap<string, boolean>
+): void {
+	const filePath = path.join(targetConfigPath, 'community-plugins.json');
+	let current: string[] = [];
+	if (fs.existsSync(filePath)) {
+		const parsed: unknown = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
+		if (!Array.isArray(parsed) || !parsed.every((entry) => typeof entry === 'string')) {
+			throw new Error('community-plugins.json is not a valid JSON string array.');
+		}
+		current = [...parsed];
+	}
+	const next = current.filter((id) => !states.has(id) || states.get(id) === true);
+	const present = new Set(next);
+	for (const [id, shouldEnable] of states) {
+		if (shouldEnable && !present.has(id)) {
+			next.push(id);
+			present.add(id);
+		}
+	}
+	const nonce = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+	const tempPath = `${filePath}.qps-export-tmp-${nonce}`;
+	try {
+		fs.writeFileSync(tempPath, `${JSON.stringify(next, null, 2)}\n`, 'utf-8');
+		fs.renameSync(tempPath, filePath);
+	} catch (error) {
+		try {
+			if (fs.existsSync(tempPath)) fs.rmSync(tempPath, { force: true });
+		} catch {
+			// Best-effort temp cleanup.
+		}
+		throw error;
+	}
 }
 
 function copyDirectoryContents(
@@ -441,6 +515,7 @@ interface ExportModalConfig {
 	plugin: QuickPluginSwitcher;
 	targetVaultPath: string;
 	targetVaultLabel: string;
+	targetConfigPath: string;
 	targetConfigName: string;
 	targetPluginsDir: string;
 	targetIsOpen: boolean;
@@ -455,6 +530,7 @@ class ExportToVaultModal extends Modal {
 	private selectAllCheckbox: HTMLInputElement | null = null;
 	private countEl: HTMLElement | null = null;
 	private exportButton: ButtonComponent | null = null;
+	private syncEnabledState = false;
 	private exporting = false;
 
 	constructor(
@@ -494,14 +570,26 @@ class ExportToVaultModal extends Modal {
 		});
 		banner.setText(
 			this.config.targetIsOpen
-				? '⚠ This vault appears to be open in Obsidian. Close it before exporting, or restart it afterwards and check that Restricted mode is turned off.'
-				: 'After exporting, open the target vault, check that Restricted mode is turned off (restart if needed), and enable the exported plugins.'
+				? '⚠ This vault appears to be open in Obsidian. Close it before exporting, or restart it afterwards.'
+				: 'After exporting, restart/open the target vault to load the exported plugins.'
 		);
 
 		contentEl.createDiv({
 			cls: 'setting-item-description qps-export-note',
-			text: 'Copies each full plugin folder, including its settings/data (excluding .git and QPS catalog cache). Already installed plugins are unchecked by default. Obsidian manages community-plugins.json automatically.'
+			text: 'Copies each full plugin folder, including settings/data (excluding .git and QPS catalog cache). Already installed plugins are unchecked by default.'
 		});
+
+		const syncSetting = new Setting(contentEl)
+			.setName('Sync enabled state')
+			.setDesc(
+				'Update community-plugins.json in the target vault with each exported plugin’s saved state (official and unofficial). Other plugins are kept intact.'
+			)
+			.addToggle((toggle) =>
+				toggle.setValue(this.syncEnabledState).onChange((value) => {
+					this.syncEnabledState = value;
+				})
+			);
+		syncSetting.settingEl.addClass('qps-export-sync-toggle');
 
 		const toolbar = contentEl.createDiv({ cls: 'qps-export-toolbar' });
 		const selectAllLabel = toolbar.createEl('label', { cls: 'qps-export-select-all' });
@@ -571,6 +659,17 @@ class ExportToVaultModal extends Modal {
 			cls: 'qps-export-version',
 			text: `v${candidate.sourceVersion}`
 		});
+		if (candidate.origin === 'official') {
+			titleLine.createSpan({
+				cls: 'qps-export-origin qps-export-origin-official',
+				text: 'Official'
+			});
+		} else if (candidate.origin === 'unofficial') {
+			titleLine.createSpan({
+				cls: 'qps-export-origin qps-export-origin-unofficial',
+				text: 'Unofficial'
+			});
+		}
 		if (candidate.isDev) {
 			titleLine.createSpan({ cls: 'qps-export-dev', text: 'dev' });
 		}
@@ -623,7 +722,7 @@ class ExportToVaultModal extends Modal {
 		const fs = window.require('fs') as ExportFs;
 		const path = window.require('path') as ExportPath;
 
-		const exported: string[] = [];
+		const exported: ExportPluginCandidate[] = [];
 		const failed: string[] = [];
 		try {
 			fs.mkdirSync(this.config.targetPluginsDir, { recursive: true });
@@ -640,21 +739,55 @@ class ExportToVaultModal extends Modal {
 			const targetDir = path.join(this.config.targetPluginsDir, candidate.id);
 			try {
 				copyPluginDirectoryAtomic(fs, path, candidate.sourceDir, targetDir, candidate.id);
-				exported.push(candidate.name);
+				exported.push(candidate);
 			} catch (error) {
 				console.error(`Failed to export plugin ${candidate.id}:`, error);
 				failed.push(candidate.name);
 			}
 		}
 
+		let syncNote = '';
+		if (this.syncEnabledState && exported.length > 0) {
+			const qpsWillBeInTarget =
+				exported.some((item) => item.isSelf) ||
+				fs.existsSync(path.join(this.config.targetPluginsDir, SELF_PLUGIN_ID));
+			const states = new Map<string, boolean>();
+			for (const candidate of exported) {
+				const installedItem = this.config.plugin.settings.installed[candidate.id];
+				const isPlatformDependent = installedItem
+					? this.config.plugin.isPlatformDependent(installedItem)
+					: false;
+				const inSourceEnabled = Boolean(
+					this.app.plugins.enabledPlugins?.has(candidate.id)
+				);
+				states.set(
+					candidate.id,
+					computeExportTargetEnabledState(
+						candidate.id,
+						installedItem,
+						isPlatformDependent,
+						inSourceEnabled,
+						qpsWillBeInTarget
+					)
+				);
+			}
+			try {
+				syncTargetCommunityPlugins(fs, path, this.config.targetConfigPath, states);
+				syncNote = ' Enabled state synced.';
+			} catch (error) {
+				console.error('Could not update target community-plugins.json:', error);
+				syncNote = ' Could not update community-plugins.json (see console).';
+			}
+		}
+
 		this.exporting = false;
 		if (exported.length > 0) {
 			const suffix = failed.length > 0 ? ` Failed: ${failed.join(', ')}.` : '';
-			const actionHint = this.config.targetIsOpen
-				? 'Restart the target vault and ensure Restricted mode is turned off.'
-				: 'Open the target vault, ensure Restricted mode is turned off (restart if needed), and enable the plugins.';
+			const actionHint = this.syncEnabledState
+				? 'Restart the target vault to apply.'
+				: 'Restart the target vault and enable the exported plugins.';
 			new Notice(
-				`Exported ${exported.length} plugin${exported.length === 1 ? '' : 's'} to "${this.config.targetVaultLabel}". ${actionHint}${suffix}`,
+				`Exported ${exported.length} plugin${exported.length === 1 ? '' : 's'} to "${this.config.targetVaultLabel}".${syncNote} ${actionHint}${suffix}`,
 				7000
 			);
 			this.close();
@@ -778,6 +911,23 @@ export async function exportPluginsToOtherVault(
 		return;
 	}
 
+	try {
+		await plugin.ensureCatalog();
+	} catch {
+		// Export works offline; origin tags stay neutral when the catalog cache is unavailable.
+	}
+	if (plugin.isUnloading()) return;
+
+	const catalogLoaded = isCommunityPluginCatalogLoaded(plugin.settings);
+	const classifyOrigin = (pluginId: string): ExportPluginOrigin => {
+		if (!catalogLoaded) return 'unknown';
+		const installedItem = plugin.settings.installed[pluginId];
+		if (!installedItem) return 'unknown';
+		return isUnofficialPlugin(app, installedItem, plugin.settings)
+			? 'unofficial'
+			: 'official';
+	};
+
 	const targetPluginsDir = path.join(targetConfigPath, 'plugins');
 	const targetVaultLabel = path.basename(targetVaultPath) || targetVaultPath;
 	const targetConfigName = path.basename(targetConfigPath) || '.obsidian';
@@ -791,7 +941,9 @@ export async function exportPluginsToOtherVault(
 			const rel = getPluginFolderPath(app, pluginId);
 			return rel ? path.join(currentVaultPath, rel) : null;
 		},
-		targetPluginsDir
+		targetPluginsDir,
+		isDevelopmentFolder,
+		classifyOrigin
 	);
 
 	if (candidates.length === 0) {
@@ -823,6 +975,7 @@ export async function exportPluginsToOtherVault(
 		plugin,
 		targetVaultPath,
 		targetVaultLabel,
+		targetConfigPath,
 		targetConfigName,
 		targetPluginsDir,
 		targetIsOpen,

@@ -509,6 +509,15 @@ try {
           ButtonComponent: class {},
           FileSystemAdapter,
           Modal: MockModal,
+          Setting: class {
+            settingEl = { addClass() {} };
+            setName() { return this; }
+            setDesc() { return this; }
+            addToggle(cb: (t: any) => void) {
+              cb({ setValue() { return this; }, onChange() { return this; } });
+              return this;
+            }
+          },
           SuggestModal: MockSuggestModal,
           Notice: class { constructor(message: string) { exportNotices.push(message); } },
           Platform: exportPlatform
@@ -520,7 +529,11 @@ try {
         return {
           SELF_PLUGIN_ID: 'quick-plugin-switcher',
           isDevelopmentFolder: (dir: string) => fs.existsSync(path.join(dir, '.git')),
-          getPluginFolderPath: (_app: unknown, pluginId: string) => `.obsidian/plugins/${pluginId}`
+          getPluginFolderPath: (_app: unknown, pluginId: string) => `.obsidian/plugins/${pluginId}`,
+          isCommunityPluginCatalogLoaded: (settings: { plugins?: string[] }) =>
+            Array.isArray(settings?.plugins) && settings.plugins.length > 0,
+          isUnofficialPlugin: (_app: unknown, item: { id: string }, settings: { plugins?: string[] }) =>
+            !(settings?.plugins ?? []).includes(item.id)
         };
       }
       if (id === './secondary_modals.ts') {
@@ -664,12 +677,56 @@ try {
   assert.equal(fs.readFileSync(path.join(dstPlugins, 'beta-upgrade', 'main.js'), 'utf8'), originalContent);
   assert.equal(fs.readFileSync(communityPluginsFile, 'utf8'), '["existing-same"]');
 
+  // Enabled-state calculation (respects saved state and QPS-managed delayed/platform plugins).
+  assert.equal(exportMod.computeExportTargetEnabledState('p', { enabled: true, delayed: false, time: 0 }, false, false, true), true);
+  assert.equal(exportMod.computeExportTargetEnabledState('p', { enabled: false, delayed: false, time: 0 }, false, true, true), false);
+  assert.equal(exportMod.computeExportTargetEnabledState('delayed', { enabled: true, delayed: true, time: 5 }, false, false, true), false);
+  assert.equal(exportMod.computeExportTargetEnabledState('delayed', { enabled: true, delayed: true, time: 5 }, false, false, false), true);
+  assert.equal(exportMod.computeExportTargetEnabledState('plat', { enabled: true, delayed: false, time: 0 }, true, false, true), false);
+  assert.equal(exportMod.computeExportTargetEnabledState('plat', { enabled: true, delayed: false, time: 0 }, true, false, false), true);
+  assert.equal(exportMod.computeExportTargetEnabledState('quick-plugin-switcher', { enabled: true, delayed: false, time: 0 }, false, false, true), true);
+
+  // syncTargetCommunityPlugins preserves untouched entries, applies enabled/disabled, creates file if absent, rejects malformed JSON.
+  const syncCfgDir = path.join(exportRoot, 'sync-cfg');
+  fs.mkdirSync(syncCfgDir, { recursive: true });
+  exportMod.syncTargetCommunityPlugins(fs, path, syncCfgDir, new Map([['a', true], ['b', false]]));
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(syncCfgDir, 'community-plugins.json'), 'utf8')), ['a']);
+  fs.writeFileSync(path.join(syncCfgDir, 'community-plugins.json'), JSON.stringify(['keep-first', 'drop-me', 'keep-last']));
+  exportMod.syncTargetCommunityPlugins(fs, path, syncCfgDir, new Map([['drop-me', false], ['add-unofficial', true], ['keep-first', true]]));
+  assert.deepEqual(
+    JSON.parse(fs.readFileSync(path.join(syncCfgDir, 'community-plugins.json'), 'utf8')),
+    ['keep-first', 'keep-last', 'add-unofficial']
+  );
+  fs.writeFileSync(path.join(syncCfgDir, 'community-plugins.json'), '{"not":"an-array"}');
+  assert.throws(() =>
+    exportMod.syncTargetCommunityPlugins(fs, path, syncCfgDir, new Map([['a', true]]))
+  );
+  assert.equal(fs.readFileSync(path.join(syncCfgDir, 'community-plugins.json'), 'utf8'), '{"not":"an-array"}');
+
   // exportPluginsToOtherVault: QPS-only mode asks confirmation immediately when QPS already exists.
   const exportApp: any = {
     vault: { adapter: new FileSystemAdapter(srcVault), configDir: '.obsidian' },
-    plugins: { manifests }
+    plugins: { manifests, enabledPlugins: new Set(['beta-upgrade', 'quick-plugin-switcher']) }
   };
-  const exportPlugin: any = { isUnloading: () => false, trackModal: () => true, untrackModal: () => {} };
+  let exportCatalogLoaded = true;
+  const exportPlugin: any = {
+    isUnloading: () => false,
+    trackModal: () => true,
+    untrackModal: () => {},
+    isPlatformDependent: () => false,
+    ensureCatalog: async () => {
+      exportPlugin.settings.plugins = exportCatalogLoaded ? ['alpha-newer-in-target', 'beta-upgrade'] : [];
+    },
+    settings: {
+      plugins: [] as string[],
+      installed: {
+        'quick-plugin-switcher': { id: 'quick-plugin-switcher', enabled: true, delayed: false, time: 0 },
+        'alpha-newer-in-target': { id: 'alpha-newer-in-target', enabled: false, delayed: false, time: 0 },
+        'beta-upgrade': { id: 'beta-upgrade', enabled: true, delayed: false, time: 0 },
+        'zeta-zip': { id: 'zeta-zip', enabled: true, delayed: false, time: 0 }
+      }
+    }
+  };
 
   // Auto-detection of single .obsidian config folder skips any second OS Explorer dialog.
   assert.deepEqual(exportMod.findVaultConfigFolders(fs, path, dstVault), [
@@ -697,7 +754,7 @@ try {
   assert.equal(openedExportModal.config.qpsOverwritePreConfirmed, true);
   assert.equal(openedExportModal.config.targetIsOpen, true);
 
-  // Full export mode leaves already-installed plugins unchecked by default.
+  // Full export mode leaves already-installed plugins unchecked by default and labels Official / Unofficial.
   fs.rmSync(path.join(dstPlugins, 'zeta-zip'), { recursive: true, force: true });
   exportConfirms.length = 0;
   openedExportModal = null;
@@ -705,6 +762,24 @@ try {
   await exportMod.exportPluginsToOtherVault(exportApp, exportPlugin);
   assert.equal(exportConfirms.length, 0);
   assert.deepEqual([...openedExportModal.selectedIds], ['zeta-zip']);
+  assert.equal(openedExportModal.syncEnabledState, false);
+  assert.deepEqual(
+    openedExportModal.config.candidates.map((c: any) => [c.id, c.origin]),
+    [
+      ['quick-plugin-switcher', 'unofficial'],
+      ['alpha-newer-in-target', 'official'],
+      ['beta-upgrade', 'official'],
+      ['zeta-zip', 'unofficial']
+    ]
+  );
+
+  // Offline / unloaded catalog keeps origin neutral ('unknown') without blocking export.
+  exportCatalogLoaded = false;
+  openedExportModal = null;
+  exportDialogAnswers = [[dstVault]];
+  await exportMod.exportPluginsToOtherVault(exportApp, exportPlugin);
+  assert.equal(openedExportModal.config.candidates.every((c: any) => c.origin === 'unknown'), true);
+  exportCatalogLoaded = true;
 
   // Multiple config folders (.obsidian + .obsidian-mobile) open Obsidian SuggestModal (no OS dialog).
   const altConfig = path.join(dstVault, '.obsidian-mobile');
