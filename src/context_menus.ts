@@ -130,13 +130,15 @@ export async function handleContextMenu(
 	const elementFromPoint = getElementFromMousePosition(modal);
 	let targetBlock;
 
-	const targetGroup = elementFromPoint?.closest('.qps-groups-name') as HTMLElement;
-
-	const groupName = targetGroup?.textContent;
-	const groupNumber = groupNbFromGrpName(groupName as string);
+	const targetGroup = elementFromPoint?.closest('.qps-groups-name') as HTMLElement | null;
 
 	if (targetGroup) {
-		await groupMenu(evt, modal, groupNumber, targetGroup);
+		const groupNumber = groupNbFromGrpName(targetGroup.textContent ?? undefined);
+		const circle =
+			targetGroup
+				.closest('.qps-group-span-container')
+				?.querySelector<HTMLSpanElement>('.qps-circle-title-group') ?? undefined;
+		await groupMenu(evt, modal, groupNumber, circle);
 		return;
 	}
 

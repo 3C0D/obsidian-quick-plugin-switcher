@@ -192,7 +192,7 @@ const groupMenuQPS = (
 	evt: MouseEvent,
 	modal: QPSModal,
 	groupNumber: number,
-	span: HTMLSpanElement
+	span?: HTMLSpanElement
 ): void => {
 	const { plugin } = modal;
 	const { settings } = plugin;
@@ -200,10 +200,23 @@ const groupMenuQPS = (
 	const inGroup = getPluginsInGroup(modal, groupNumber);
 	const menu = new Menu();
 	addRenameGroupOption(menu, modal, groupNumber);
+	const delayTarget =
+		span ??
+		modal.groups
+			?.querySelectorAll('.qps-group-span-container')
+			[groupNumber - 1]?.querySelector<HTMLSpanElement>('.qps-circle-title-group') ??
+		undefined;
 	menu.addItem((item) =>
-		item.setTitle(modal.app.isMobile ? 'Set group delay (dbl-tap color circle)' : 'Set group delay (dbl-click color circle)').onClick(() => {
-			addDelayToGroup(modal, groupNumber, span, inGroup);
-		})
+		item
+			.setTitle(
+				modal.app.isMobile
+					? 'Set group delay (dbl-tap color circle)'
+					: 'Set group delay (dbl-click color circle)'
+			)
+			.setDisabled(!delayTarget)
+			.onClick(() => {
+				if (delayTarget) addDelayToGroup(modal, groupNumber, delayTarget, inGroup);
+			})
 	);
 
 	menu.addSeparator();
@@ -345,8 +358,8 @@ export const groupMenu = async (
 	groupNumber: number,
 	span?: HTMLSpanElement
 ): Promise<void> => {
-	if (modal.modalKind === 'installed' && span) {
-		groupMenuQPS(evt, modal, groupNumber, span);
+	if (modal.modalKind === 'installed') {
+		groupMenuQPS(evt, modal as QPSModal, groupNumber, span);
 	} else {
 		await groupMenuCPM(evt, modal as CPModal, groupNumber);
 	}

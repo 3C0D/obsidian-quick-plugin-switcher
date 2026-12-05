@@ -744,3 +744,115 @@ console.log('6 Delete group-removal visibility and menu-hint checks passed.');
   assert.equal(/const pluginFeatureSubmenu\s*=\s*async\b/.test(cmText), false);
   console.log('4 hotkey-prefix and synchronous submenu checks passed.');
 }
+
+// Desktop right-click on a group name must pass the sibling color circle to groupMenu,
+// and missing span in installed mode must stay on the installed menu instead of falling through to community.
+{
+  const cmSource = ts.createSourceFile(
+    'context_menus.ts',
+    fs.readFileSync('src/context_menus.ts', 'utf8'),
+    ts.ScriptTarget.Latest,
+    true
+  );
+  const handleCtxFn = cmSource.statements.find(
+    (s) => ts.isFunctionDeclaration(s) && s.name?.text === 'handleContextMenu'
+  )!;
+  const ctxCode = ts.transpileModule(handleCtxFn.getText(cmSource), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
+  }).outputText;
+  const ctxExports: any = {};
+  const circleEl = { tag: 'circle' };
+  const groupNameEl = {
+    textContent: '2. Work',
+    closest(selector: string) {
+      if (selector === '.qps-groups-name') return groupNameEl;
+      if (selector === '.qps-group-span-container') {
+        return {
+          querySelector(inner: string) {
+            return inner === '.qps-circle-title-group' ? circleEl : null;
+          }
+        };
+      }
+      return null;
+    }
+  };
+  const calls: any[] = [];
+  new Function(
+    'exports',
+    'getElementFromMousePosition',
+    'groupNbFromGrpName',
+    'groupMenu',
+    'findMatchingItem',
+    'contextMenuQPS',
+    'contextMenuCPM',
+    ctxCode
+  )(
+    ctxExports,
+    () => groupNameEl,
+    exports.groupNbFromGrpName,
+    async (_evt: unknown, _modal: unknown, groupNumber: number, span: unknown) => {
+      calls.push({ groupNumber, span });
+    },
+    () => null,
+    async () => {},
+    async () => {}
+  );
+  await ctxExports.handleContextMenu({}, { modalKind: 'installed' });
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].groupNumber, 2);
+  assert.strictEqual(calls[0].span, circleEl);
+
+  const shownMenus: Array<Array<{ title: string; disabled: boolean }>> = [];
+  class MockMenu {
+    items: Array<{ title: string; disabled: boolean }> = [];
+    addItem(cb: (item: any) => void) {
+      const entry = { title: '', disabled: false };
+      const builder = {
+        setTitle(t: string) { entry.title = t; return builder; },
+        setIcon() { return builder; },
+        setDisabled(d: boolean) { entry.disabled = d; return builder; },
+        onClick() { return builder; }
+      };
+      cb(builder);
+      this.items.push(entry);
+    }
+    addSeparator() {}
+    showAtMouseEvent() { shownMenus.push(this.items); }
+  }
+  const groupMenuExports: any = {};
+  new Function('exports', 'require', code)(groupMenuExports, (id: string) => {
+    if (id === 'obsidian') return { Platform, Menu: MockMenu, DropdownComponent, Notice: class {}, setTooltip: () => {} };
+    if (id === './types/variables.ts') return { Groups, GroupsComm, Filters, CommFilters };
+    if (id === './platform_policy.ts') return { isPluginPlatformMismatch: () => false };
+    if (id === './utils.ts') return { isEnabled: () => false, withHint: (t: string) => t, removeItem: (a: number[]) => a };
+    if (id === './context_menus.ts') return { createClearGroupsMenuItem: () => {} };
+    if (id === './modal_utils.ts') return { createInput: () => null, reOpenModal: async () => {} };
+    return {};
+  });
+  const baseModal = {
+    modalKind: 'installed',
+    app: { isMobile: false },
+    plugin: { settings: { installed: {}, groups: { 1: { time: 0, hidden: false } } } }
+  };
+  await groupMenuExports.groupMenu({}, { ...baseModal, groups: { querySelectorAll: () => [] } }, 1, undefined);
+  assert.equal(shownMenus[0].some((i) => i.title.includes('Install & enable in group')), false);
+  const disabledDelay = shownMenus[0].find((i) => i.title.includes('Set group delay'));
+  assert.equal(disabledDelay?.disabled, true);
+
+  await groupMenuExports.groupMenu(
+    {},
+    {
+      ...baseModal,
+      groups: {
+        querySelectorAll: () => [
+          { querySelector: (sel: string) => (sel === '.qps-circle-title-group' ? circleEl : null) }
+        ]
+      }
+    },
+    1,
+    undefined
+  );
+  const resolvedDelay = shownMenus[1].find((i) => i.title.includes('Set group delay'));
+  assert.equal(resolvedDelay?.disabled, false);
+  console.log('4 desktop group-delay circle-target and menu-routing checks passed.');
+}

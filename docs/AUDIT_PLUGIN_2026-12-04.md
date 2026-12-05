@@ -234,7 +234,7 @@ Une case n’est cochée qu’après modification, vérifications automatiques e
 - [x] **2.** Touche `Delete` : recalculer `hidden` + corriger l’indice de menu `(0)` → `(Del)` (`B2`, `R3`).
 - [x] **2 bis.** Alignement du filtrage des plugins masqués dans `CPModal` sur `QPSModal` (masqués partout sauf dans `Hidden` et `By Group`).
 - [x] **3.** Raccourcis clavier (`:` manquant) + sous-menu desktop `Plugin features` synchrone (`B6`, `B5`).
-- [ ] **4.** Clic droit desktop « Set group delay » sur `.qps-circle-title-group` + garde `groupMenu()` (`B12`).
+- [x] **4.** Clic droit desktop « Set group delay » sur `.qps-circle-title-group` + garde `groupMenu()` (`B12`).
 - [ ] **5.** Désinstallation d’un groupe : protéger QPS + demander confirmation (`B7`).
 - [ ] **6.** Mises à jour officielles séquentielles + rollback ZIP respectueux des bascules temporaires (`B3`, `R8`).
 - [ ] **7.** Import/export JSON & autre coffre : `ensureCatalog()`, `Notice` d’erreur desktop, nom unique mobile le même jour, masquer les imports desktop-only sur mobile (`B4`, `R2`).
