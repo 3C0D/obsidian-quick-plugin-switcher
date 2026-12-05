@@ -4,7 +4,7 @@ Fiche de référence pour la fonctionnalité **Export plugins to another Vault**
 
 ## Principes retenus
 
-- **Copie complète du dossier de chaque plugin coché** (y compris `data.json`, sous-dossiers, assets de plugins ZIP, fichiers HTML/CSS/JS/JSON internes), **sans** case « Data » séparée.
+- **Copie complète du dossier de chaque plugin coché** (sous-dossiers, assets de plugins ZIP, fichiers HTML/CSS/JS/JSON internes). Un toggle **Copy plugin data** (activé par défaut) inclut `data.json` ; désactivé, tous les autres fichiers/sous-dossiers restent copiés mais `data.json` à la racine du plugin est ignoré (et un `data.json` déjà présent dans le coffre cible est conservé).
 - **Seules exclusions automatiques :**
   - `.git` (partout dans le dossier du plugin) ;
   - `community-catalog.json` et `data-before-repair-*.json` à la racine de QPS (cache recréé automatiquement et sauvegardes temporaires) ;

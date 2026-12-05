@@ -931,7 +931,24 @@ try {
   await exportMod.exportPluginsToOtherVault(exportApp, exportPlugin);
   assert.equal(exportConfirms.length, 0);
   assert.deepEqual([...openedExportModal.selectedIds], ['zeta-zip']);
+  assert.equal(openedExportModal.copyPluginData, true);
   assert.equal(openedExportModal.syncEnabledState, true);
+
+  // copyPluginDirectoryAtomic with copyData: false copies ZIP subfolders/assets while keeping target data.json.
+  fs.writeFileSync(path.join(dstPlugins, 'beta-upgrade', 'data.json'), '{"keepTarget":true}');
+  fs.writeFileSync(path.join(srcPlugins, 'beta-upgrade', 'data.json'), '{"fromSource":true}');
+  fs.mkdirSync(path.join(srcPlugins, 'beta-upgrade', 'assets'), { recursive: true });
+  fs.writeFileSync(path.join(srcPlugins, 'beta-upgrade', 'assets', 'extra.json'), '{"asset":1}');
+  exportMod.copyPluginDirectoryAtomic(
+    fs,
+    path,
+    path.join(srcPlugins, 'beta-upgrade'),
+    path.join(dstPlugins, 'beta-upgrade'),
+    'beta-upgrade',
+    { copyData: false }
+  );
+  assert.equal(fs.readFileSync(path.join(dstPlugins, 'beta-upgrade', 'data.json'), 'utf8'), '{"keepTarget":true}');
+  assert.equal(fs.readFileSync(path.join(dstPlugins, 'beta-upgrade', 'assets', 'extra.json'), 'utf8'), '{"asset":1}');
   assert.deepEqual(
     openedExportModal.config.candidates.map((c: any) => [c.id, c.origin]),
     [

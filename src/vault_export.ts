@@ -517,7 +517,8 @@ function buildQpsExistsMessage(
 
 function buildOverwriteConfirmMessage(
 	existingSelected: ExportPluginCandidate[],
-	vaultLabel: string
+	vaultLabel: string,
+	copyData: boolean
 ): string {
 	const downgrades = existingSelected.filter((item) => item.status === 'downgrade');
 	const includesQps = existingSelected.some((item) => item.isSelf);
@@ -533,19 +534,15 @@ function buildOverwriteConfirmMessage(
 	const remainder =
 		existingSelected.length > 6 ? ` (+${existingSelected.length - 6} more)` : '';
 	const parts: string[] = [
-		`${existingSelected.length} selected plugin${existingSelected.length === 1 ? '' : 's'} already exist${existingSelected.length === 1 ? 's' : ''} in "${vaultLabel}": ${namesPreview}${remainder}.`
+		`Overwrite ${existingSelected.length} installed plugin${existingSelected.length === 1 ? '' : 's'} in "${vaultLabel}": ${namesPreview}${remainder}?`
 	];
 	if (includesQps) {
-		parts.push('Quick Plugin Switcher will be overwritten.');
+		parts.push('Includes Quick Plugin Switcher.');
 	}
 	if (downgrades.length > 0) {
-		parts.push(
-			`Warning: ${downgrades.length} plugin${downgrades.length === 1 ? ' has' : 's have'} a newer version in the target vault and would be downgraded.`
-		);
+		parts.push(`${downgrades.length} would be downgraded.`);
 	}
-	parts.push(
-		'Overwriting replaces the entire plugin folder, including settings/data. Continue?'
-	);
+	parts.push(copyData ? 'Includes plugin data.' : 'Existing data.json will be kept.');
 	return parts.join(' ');
 }
 
@@ -568,6 +565,7 @@ class ExportToVaultModal extends Modal {
 	private selectAllCheckbox: HTMLInputElement | null = null;
 	private countEl: HTMLElement | null = null;
 	private exportButton: ButtonComponent | null = null;
+	private copyPluginData = true;
 	private syncEnabledState = true;
 	private exporting = false;
 
@@ -608,10 +606,14 @@ class ExportToVaultModal extends Modal {
 			});
 		}
 
-		contentEl.createDiv({
-			cls: 'setting-item-description qps-export-note',
-			text: 'Copies each plugin folder with its data.'
-		});
+		const copyDataSetting = new Setting(contentEl)
+			.setName('Copy plugin data')
+			.addToggle((toggle) =>
+				toggle.setValue(this.copyPluginData).onChange((value) => {
+					this.copyPluginData = value;
+				})
+			);
+		copyDataSetting.settingEl.addClass('qps-export-sync-toggle');
 
 		const syncSetting = new Setting(contentEl)
 			.setName('Sync enabled state')
@@ -741,7 +743,11 @@ class ExportToVaultModal extends Modal {
 		if (existingSelected.length > 0 && !onlyPreConfirmedQps) {
 			const confirmed = await confirm(
 				this.app,
-				buildOverwriteConfirmMessage(existingSelected, this.config.targetVaultLabel),
+				buildOverwriteConfirmMessage(
+					existingSelected,
+					this.config.targetVaultLabel,
+					this.copyPluginData
+				),
 				440,
 				undefined,
 				{ destructive: true, plugin: this.config.plugin }
@@ -770,7 +776,9 @@ class ExportToVaultModal extends Modal {
 		for (const candidate of chosen) {
 			const targetDir = path.join(this.config.targetPluginsDir, candidate.id);
 			try {
-				copyPluginDirectoryAtomic(fs, path, candidate.sourceDir, targetDir, candidate.id);
+				copyPluginDirectoryAtomic(fs, path, candidate.sourceDir, targetDir, candidate.id, {
+					copyData: this.copyPluginData
+				});
 				exported.push(candidate);
 			} catch (error) {
 				console.error(`Failed to export plugin ${candidate.id}:`, error);
