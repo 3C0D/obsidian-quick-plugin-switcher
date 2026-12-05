@@ -273,7 +273,7 @@ export function contextMenuCPM(
 		});
 		menu.addItem((item) => {
 			item
-				.setTitle(withHint('Remove from group', '0'))
+				.setTitle(withHint('Remove from group', 'Del'))
 				.setIcon('user-minus')
 				.setDisabled(matchingItem.groupCommInfo.groupIndices.length === 0);
 			const submenu = (item as MenuItem).setSubmenu() as Menu;
@@ -592,7 +592,7 @@ export async function contextMenuQPS(
 		if (!modal.app.isMobile) {
 			menu.addItem((item) => {
 				item
-					.setTitle(withHint('Remove from group', '0'))
+					.setTitle(withHint('Remove from group', 'Del'))
 					.setIcon('user-minus')
 					.setDisabled(matchingItem.groupInfo.groupIndices.length === 0);
 				const submenu = (item as MenuItem).setSubmenu() as Menu;

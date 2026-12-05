@@ -546,3 +546,74 @@ for (const failure of ['disable:a', 'enable:a']) {
   Platform.isMobile = false;
 }
 console.log('10 group-delay scenarios passed (validation, single submit, partial failures, platform).');
+
+// Single-group removal helper must recompute hidden and reset empty group selections in both windows.
+for (const kind of ['installed', 'community'] as const) {
+  for (const key of Object.keys(Groups)) delete Groups[key];
+  for (const key of Object.keys(GroupsComm)) delete GroupsComm[key];
+  Object.assign(Groups, { SelectGroup: 'All', Group1: 'Hidden 1', Group2: 'Hidden 2', Group3: 'Visible 3' });
+  Object.assign(GroupsComm, { SelectGroup: 'All', Group1: 'Hidden 1', Group2: 'Hidden 2', Group3: 'Visible 3' });
+
+  const soloInfo = { hidden: true, groupIndices: [1], groupWasEnabled: false };
+  const dualHiddenInfo = { hidden: true, groupIndices: [1, 2], groupWasEnabled: false };
+  const mixedInfo = { hidden: true, groupIndices: [2, 3], groupWasEnabled: false };
+  const settings: any = {
+    selectedGroup: 'Group1',
+    selectedGroupComm: 'Group1',
+    groups: { 1: { hidden: true }, 2: { hidden: true }, 3: { hidden: false } },
+    groupsComm: { 1: { hidden: true }, 2: { hidden: true }, 3: { hidden: false } },
+    installed:
+      kind === 'installed'
+        ? {
+            solo: { id: 'solo', groupInfo: soloInfo },
+            dual: { id: 'dual', groupInfo: dualHiddenInfo },
+            mixed: { id: 'mixed', groupInfo: mixedInfo }
+          }
+        : {},
+    commPlugins:
+      kind === 'community'
+        ? {
+            solo: { id: 'solo', repo: 'o/s', groupCommInfo: soloInfo },
+            dual: { id: 'dual', repo: 'o/d', groupCommInfo: dualHiddenInfo },
+            mixed: { id: 'mixed', repo: 'o/m', groupCommInfo: mixedInfo }
+          }
+        : {}
+  };
+  const modal = { modalKind: kind, plugin: { settings } };
+  const items = kind === 'installed' ? settings.installed : settings.commPlugins;
+
+  // Removing a hidden group while another hidden group remains keeps hidden = true.
+  await exports.rmvGroupFromPlugin(modal, items.dual, 1);
+  assert.deepEqual(dualHiddenInfo.groupIndices, [2]);
+  assert.equal(dualHiddenInfo.hidden, true);
+  assert.equal(kind === 'installed' ? settings.selectedGroup : settings.selectedGroupComm, 'Group1');
+
+  // Removing the last member of the selected hidden group resets hidden and selection.
+  await exports.rmvGroupFromPlugin(modal, items.solo, 1);
+  assert.deepEqual(soloInfo.groupIndices, []);
+  assert.equal(soloInfo.hidden, false);
+  assert.equal(kind === 'installed' ? settings.selectedGroup : settings.selectedGroupComm, 'SelectGroup');
+
+  // Removing the only hidden group while a visible group remains clears hidden.
+  await exports.rmvGroupFromPlugin(modal, items.mixed, 2);
+  assert.deepEqual(mixedInfo.groupIndices, [3]);
+  assert.equal(mixedInfo.hidden, false);
+}
+
+// Verify both modals route Delete single-group removal through rmvGroupFromPlugin, and menus advertise Del.
+for (const modalPath of ['src/main_modal.ts', 'src/community-plugins_modal.ts']) {
+  const modalText = fs.readFileSync(modalPath, 'utf8');
+  const deleteBranch = modalText.slice(modalText.indexOf("keyPressed === 'Delete'"));
+  assert.equal(
+    (deleteBranch.match(/rmvGroupFromPlugin\(/g) ?? []).length >= 2,
+    true,
+    `${modalPath} must route both single and multi-group Delete removal through rmvGroupFromPlugin`
+  );
+}
+const contextMenusText = fs.readFileSync('src/context_menus.ts', 'utf8');
+assert.equal(contextMenusText.includes("withHint('Remove from group', '0')"), false);
+assert.equal(
+  (contextMenusText.match(/withHint\('Remove from group', 'Del'\)/g) ?? []).length,
+  2
+);
+console.log('6 Delete group-removal visibility and menu-hint checks passed.');

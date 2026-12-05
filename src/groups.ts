@@ -526,8 +526,6 @@ export function addRemoveItemGroupMenuItems(
 	submenu: Menu,
 	pluginItem: PluginInstalled | PluginCommInfo
 ): void {
-	const { plugin } = modal;
-	const { settings } = plugin;
 	const menuGroups = modal.modalKind === 'installed' ? Groups : GroupsComm;
 	Object.keys(menuGroups).forEach((groupKey) => {
 		const { lengthGroup, groupIndex, groupValue } = getGroupIndexLength(
@@ -546,15 +544,7 @@ export function addRemoveItemGroupMenuItems(
 			const value = `Remove from ${groupValue}`;
 			submenu.addItem((subitem) => {
 				subitem.setTitle(value).onClick(async () => {
-					const indexes = isQPS
-						? (pluginItem as PluginInstalled).groupInfo?.groupIndices
-						: (pluginItem as PluginCommInfo).groupCommInfo?.groupIndices;
-					removeItem(indexes, groupIndex);
-					const info = isQPS ? (pluginItem as PluginInstalled).groupInfo : (pluginItem as PluginCommInfo).groupCommInfo;
-					const groupSettings = isQPS ? settings.groups : settings.groupsComm;
-					if (info) info.hidden = info.groupIndices.some((index) => groupSettings[index]?.hidden === true);
-					normalizeGroupSelection(modal);
-					await reOpenModal(modal);
+					await rmvGroupFromPlugin(modal, pluginItem, groupIndex);
 				});
 			});
 		}
@@ -788,6 +778,29 @@ export function getIndexFromSelectedGroup(str: string): number {
 }
 
 // removing groups ---------------
+/** Removes one group from a plugin, recomputes its hidden flag, and refreshes the modal. */
+export async function rmvGroupFromPlugin(
+	modal: QPSModal | CPModal,
+	pluginItem: PluginInstalled | PluginCommInfo,
+	groupIndex: number
+): Promise<void> {
+	const isInstalled = modal.modalKind === 'installed';
+	const info = isInstalled
+		? (pluginItem as PluginInstalled).groupInfo
+		: (pluginItem as PluginCommInfo).groupCommInfo;
+	if (info) {
+		removeItem(info.groupIndices, groupIndex);
+		const groupSettings = isInstalled
+			? modal.plugin.settings.groups
+			: modal.plugin.settings.groupsComm;
+		info.hidden = info.groupIndices.some(
+			(index) => groupSettings[index]?.hidden === true
+		);
+	}
+	normalizeGroupSelection(modal);
+	await reOpenModal(modal);
+}
+
 /** Detects which plugin (installed or community) by checking for 'repo' field. */
 export async function rmvAllGroupsFromPlugin(
 	modal: QPSModal | CPModal,

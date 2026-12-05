@@ -231,7 +231,8 @@ Une case n’est cochée qu’après modification, vérifications automatiques e
 
 ### Phase 1 — Bugs et robustesse (avant de déplacer les fichiers)
 - [x] **1.** Importer `Notice` dans `src/main.ts` (`B1`).
-- [ ] **2.** Touche `Delete` : recalculer `hidden` + corriger l’indice de menu `(0)` → `(Del)` (`B2`, `R3`).
+- [x] **2.** Touche `Delete` : recalculer `hidden` + corriger l’indice de menu `(0)` → `(Del)` (`B2`, `R3`).
+- [ ] **2 bis.** Alignement du filtrage des plugins masqués dans `CPModal` sur `QPSModal` (masqués partout sauf dans `Hidden` et `By Group`).
 - [ ] **3.** Raccourcis clavier (`:` manquant) + sous-menu desktop `Plugin features` synchrone (`B6`, `B5`).
 - [ ] **4.** Clic droit desktop « Set group delay » sur `.qps-circle-title-group` + garde `groupMenu()` (`B12`).
 - [ ] **5.** Désinstallation d’un groupe : protéger QPS + demander confirmation (`B7`).

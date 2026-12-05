@@ -8,7 +8,6 @@ import {
 	setIcon,
 	setTooltip
 } from 'obsidian';
-import { removeItem } from './utils.ts';
 import type QuickPluginSwitcher from './main.ts';
 import { handleContextMenu } from './context_menus.ts';
 import {
@@ -53,7 +52,7 @@ import {
 	createCircleItem,
 	addMobileGroupOptions,
 	rmvAllGroupsFromPlugin,
-	groupIsEmpty,
+	rmvGroupFromPlugin,
 	groupNbFromEmoticon,
 	getPluginsInGroup,
 	groupNbFromGrpName,
@@ -720,12 +719,7 @@ const handleHotkeysQPS = async (
 	} else if (keyPressed === 'Delete' && !isSelfPlugin) {
 		if (!groupIndices.length) return;
 		if (groupIndices.length === 1) {
-			const groupIndex = groupIndices[0];
-			pluginItem.groupInfo.groupIndices = [];
-			if (groupIsEmpty(groupIndex, modal)) {
-				settings.selectedGroup = 'SelectGroup';
-			}
-			await reOpenModal(modal);
+			await rmvGroupFromPlugin(modal, pluginItem, groupIndices[0]);
 		} else {
 			showRemoveGroupsMenu(
 				modal,
@@ -734,11 +728,7 @@ const handleHotkeysQPS = async (
 					await rmvAllGroupsFromPlugin(modal, pluginItem);
 				},
 				async (groupIndex) => {
-					pluginItem.groupInfo.groupIndices = removeItem(
-						pluginItem.groupInfo.groupIndices,
-						groupIndex
-					);
-					await reOpenModal(modal);
+					await rmvGroupFromPlugin(modal, pluginItem, groupIndex);
 				}
 			);
 		}
