@@ -1,6 +1,8 @@
 # Export de plugins vers un autre coffre (Desktop uniquement)
 
-Fiche de référence pour la fonctionnalité **Export plugins to another Vault** / **Export only QPS to another Vault** (`src/vault_export.ts`), accessible depuis **`⋮` → Import / export plugins** *(masquée sur mobile)*. Le parcours symétrique **Import plugins from another Vault** (`src/community_sync.ts`) réutilise les mêmes helpers (auto-détection `.obsidian`, copie atomique, badges `Official`/`Unofficial`, option *Copy plugin data*, toggle *Sync enabled state* + switch individuel **Enabled**).
+Fiche de référence pour **Export plugins to another Vault** / **Export only QPS to another Vault** (`src/vault_export.ts`) et le parcours symétrique **Import plugins from another Vault** (`src/community_sync.ts`), accessibles depuis **`⋮` → Import / export plugins** *(masqué sur mobile)*.
+
+![Sous-menu Import / export plugins](../img/import_export_menu.png)
 
 ## Principes retenus
 
@@ -18,16 +20,24 @@ Fiche de référence pour la fonctionnalité **Export plugins to another Vault**
 1. Choix du coffre cible via `obsidian.json` (`chooseKnownVault`, avec repère `(open)` si `"open": true`) ou navigateur de dossier (coffre courant refusé via `realpathSync`). Le dossier de configuration (`.obsidian`) est détecté automatiquement : s’il n’y en a qu’un, **aucune fenêtre d’explorateur supplémentaire** ne s’ouvre ; s’il y en a plusieurs (ex. `.obsidian` + `.obsidian-mobile`), un sélecteur Obsidian propose lequel choisir ; l’explorateur n’est ouvert qu’en repli si aucun dossier de config n’est trouvé.
 2. Si le mode **Export only QPS** est lancé et que **QPS existe déjà** dans le coffre cible, une confirmation destructive signale sa version (et un éventuel downgrade) et demande si l’on veut continuer.
 3. Ouverture de **`ExportToVaultModal`** (suivie par `trackModal` / `untrackModal`) :
-   - bandeau d’avertissement adapté selon `"open": true` dans `obsidian.json` (fermer le coffre avant ou le redémarrer après + vérifier le mode restreint) ;
+   - bandeau d’avertissement affiché uniquement si le coffre cible est ouvert (`"open": true` dans `obsidian.json`) ;
+   - toggles **Copy plugin data** et **Sync enabled state** (activés par défaut) ;
    - case maîtresse **Select all** + compteur de sélection ;
    - **QPS épinglé tout en haut**, suivi d’un séparateur, puis les autres plugins triés par nom ;
-   - pré-cochage : **Export plugins** coche uniquement les plugins *absents* du coffre cible (les existants sont décochés) ; **Export only QPS** coche uniquement QPS (les autres restent cochables) ;
-   - badges de version (`semver`) : `New`, `Installed (vX)`, `Installed · Update vA → vB`, `⚠ Target is newer (vB > vA)`.
+   - pré-cochage : **Export plugins** coche uniquement les plugins *absents* du coffre cible ; **Export only QPS** coche uniquement QPS ;
+   - badges `Official` / `Unofficial` et version (`semver`) : `New`, `Installed (vX)`, `Installed · Update vA → vB`, `⚠ Target is newer (vB > vA)`.
+
+![Fenêtre Export plugins to another vault](../img/export_vault_modal.png)
+
 4. Au clic sur **Export**, si au moins un plugin coché existe déjà dans la cible *(hors QPS seul déjà confirmé à l’ouverture)*, confirmation destructive listant les écrasements, la présence éventuelle de QPS et les éventuels downgrades.
-5. Notice finale rappelant d’ouvrir/redémarrer le coffre cible, de vérifier que le **mode restreint** est désactivé et d’activer les plugins.
+5. Notice finale concise (`Exported X plugin(s) to "Y".`, + `Restart the target vault.` uniquement si le coffre cible est ouvert).
 
-## Points à valider en conditions réelles (Obsidian)
+## Import symétrique (`src/community_sync.ts`)
 
-- Comportement exact après désactivation du mode restreint dans un coffre neuf (chargement immédiat ou redémarrage requis).
-- Cohérence du drapeau `"open": true` de `obsidian.json` sur Windows/macOS/Linux (utilisé uniquement comme avertissement souple, jamais en blocage strict).
-- Export d’un plugin ZIP complexe (ex. `obsidian-code-files-modif` avec sous-dossiers `formatters`, `monaco-themes`, `vs`).
+**Import plugins from another Vault** réutilise les mêmes helpers (auto-détection `.obsidian`, copie atomique, badges `Official` / `Unofficial`, toggles **Copy plugin data** et **Sync enabled state**) et ajoute :
+
+- la colonne **Source** (`●` vert = activé dans le coffre source, `○` gris = désactivé), incluant les plugins différés ou ciblés Desktop/Mobile lus dans le `data.json` de QPS du coffre source ;
+- un switch **Enable** individuel par ligne (modifiable indépendamment du toggle global) ;
+- le rechargement à chaud des manifests (`loadManifests()`) et une notice avec l’icône fusée (`rocket`) pour lancer la recherche de mises à jour.
+
+![Fenêtre Import plugins from another vault](../img/import_vault_modal.png)

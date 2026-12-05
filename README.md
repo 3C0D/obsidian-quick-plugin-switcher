@@ -78,7 +78,7 @@ Clicking **`⋮`** (**Plugin tools**) in the top-right toolbar opens additional 
 
 ![Plugin tools menu](img/more_actions_menu.png)
 
-![Toggle plugins submenu with global and per-group actions](img/toggle_plugins_menu.png)
+![Toggle all plugins submenu with global and per-group actions](img/toggle_plugins_menu.png)
 
 #### Command Palette Switch Commands
 
@@ -260,10 +260,16 @@ Click the **cloud button** in the main window to open the Community Plugins brow
 
 Open **`⋮` → Import / export plugins** in the Installed Plugins window to migrate or replicate plugin setups across vaults:
 
-![Save and install plugins submenu for vault imports and JSON lists](img/save_install_menu.png)
+![Import / export plugins submenu](img/import_export_menu.png)
 
-- **Import plugins from another Vault**: choose a known vault or browse for one (`.obsidian` auto-detected), pick plugins in a modal showing **Official / Unofficial** tags and version status, optionally copy plugin `data.json`, sync enabled state from the source vault or adjust each plugin's **Enabled** switch individually (works offline for both official and unofficial plugins).
-- **Export plugins (or Export only QPS) to another Vault**: copy full selected plugin folders (including ZIP subfolders/assets, excluding `.git` and QPS cache files) into another vault. Shows **Official / Unofficial** tags, leaves existing target plugins unchecked by default, flags version differences/downgrades, asks confirmation before overwriting, and includes **Copy plugin data** and **Sync enabled state** toggles (both on by default; when *Copy plugin data* is off, existing target `data.json` is kept).
+- **Import plugins from another Vault**: choose a known vault or browse for one (`.obsidian` auto-detected), pick official or unofficial plugins (works offline), toggle **Copy plugin data**, and sync or override each plugin's **Enable** switch. Green **`●`** / hollow **`○`** dots in the **Source** column show each plugin's state in the source vault (including QPS-delayed and platform-bound plugins). After import, a notice points to the rocket button to check for updates.
+
+![Import plugins from another vault modal with Official/Unofficial badges, Source status dots and per-plugin Enable switches](img/import_vault_modal.png)
+
+- **Export plugins (or Export only QPS) to another Vault**: copy full selected plugin folders (including ZIP subfolders/assets, excluding `.git` and QPS cache files) into another vault. Shows **Official / Unofficial** tags, version comparison badges (`New`, `Installed`, `Update`, downgrade warning), open-vault warning banner, and **Copy plugin data** / **Sync enabled state** toggles (both on by default; turning off *Copy plugin data* keeps any existing target `data.json`).
+
+![Export plugins to another vault modal with open-vault warning, Copy plugin data and Sync enabled state toggles](img/export_vault_modal.png)
+
 - **Save installed plugins to JSON list**: exports a JSON array of installed plugin IDs via the OS save dialog.
 - **Install (or Install & enable) plugins from a JSON list**: installs catalog plugins from an exported JSON ID list.
 
