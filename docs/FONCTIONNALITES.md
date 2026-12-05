@@ -1,6 +1,6 @@
 # Inventaire fonctionnel — Quick Plugin Switcher
 
-> État vérifié le 28 novembre 2026 contre le code et le manifest `8.2.1`. `isDesktopOnly` vaut `false` et `minAppVersion` vaut `1.5.7`. Ce document décrit ce qui est implémenté, pas une feuille de route.
+> État vérifié le 4 décembre 2026 contre le code et le manifest `9.5.0`. `isDesktopOnly` vaut `false` et `minAppVersion` vaut `1.5.7`. Ce document décrit ce qui est implémenté, pas une feuille de route.
 
 ## Vue d’ensemble
 
@@ -9,7 +9,7 @@ QPS propose deux fenêtres qui partagent les réglages du coffre courant :
 1. **Plugins installés** (`QPSModal`) pour gérer les plugins déjà installés.
 2. **Plugins communautaires** (`CPModal`) pour parcourir le catalogue officiel, installer des plugins et organiser leurs groupes.
 
-La fenêtre principale s’ouvre depuis l’icône de ruban ou la commande `Quick Plugin Switcher: Open modal`. À son ouverture, QPS synchronise son inventaire et tente d’actualiser en arrière-plan le catalogue communautaire et ses statistiques. Les données récupérées sont conservées dans les réglages ; les appels simultanés sont regroupés et une actualisation réussie est limitée à une par période de deux minutes. Un échec ne met pas à jour cette échéance et peut être retenté.
+La fenêtre principale s’ouvre depuis l’icône de ruban ou la commande `Quick Plugin Switcher: Open modal`. À son ouverture, QPS synchronise son inventaire et tente d’actualiser en arrière-plan le catalogue communautaire et ses statistiques. Les données récupérées sont conservées dans le cache du catalogue (`community-catalog.json`) ; les appels simultanés sont regroupés et une actualisation réussie est limitée à une par période de deux minutes. Un échec ne met pas à jour cette échéance et peut être retenté.
 
 ## Plugins installés
 
@@ -75,7 +75,7 @@ La cible **Desktop**, **Mobile** ou **Both** est enregistrée dans les réglages
 
 ### Catalogue, recherche et tri
 
-- Le catalogue officiel `community-plugins.json` et les statistiques `community-plugin-stats.json` sont récupérés depuis le dépôt `obsidian-releases` et mis en cache dans les réglages QPS. Le cache existant reste disponible si un rafraîchissement échoue.
+- Le catalogue officiel `community-plugins.json` et les statistiques `community-plugin-stats.json` sont récupérés depuis le dépôt `obsidian-releases` et mis en cache dans `community-catalog.json`, à côté des réglages QPS. Le cache existant reste disponible si un rafraîchissement échoue.
 - La recherche couvre le nom, l’auteur et la description ; les correspondances sont surlignées.
 - Les cartes sont rendues progressivement, par lots de 50, au fur et à mesure du défilement.
 - Filtres : **All**, **Enabled**, **Installed**, **Not Installed**, **By Group**, **Hidden** et **With Note**. Le sélecteur de groupe ne propose que les groupes non vides. Le compteur **Not Installed** est affiché sur desktop, pas sur mobile.
@@ -94,17 +94,17 @@ Les groupes communautaires proposent l’affectation et le retrait de groupes, l
 
 ### Import, export et migration
 
-Le menu d’options du catalogue (exposé par le chemin desktop) propose : installer les plugins d’un autre coffre, avec ou sans activation ; sauvegarder la liste installée ; installer depuis une liste JSON, avec ou sans activation.
+Le sous-menu **Save & install plugins** (dans le menu `⋮` de la fenêtre principale) propose : installer les plugins d’un autre coffre, avec ou sans activation ; sauvegarder la liste installée ; installer depuis une liste JSON, avec ou sans activation.
 
 - L’import d’une liste JSON attend un **tableau d’identifiants** et n’installe que ceux présents dans le catalogue communautaire courant.
 - L’export sérialise lui aussi un **tableau d’identifiants de plugins installés** (`app.plugins.manifests`) : ce fichier est au format accepté par l’import. Les plugins non présents dans le catalogue courant restent ignorés lors de l’installation depuis cette liste.
 - L’import depuis un autre coffre lit les manifests de `.obsidian/plugins`, ignore les dossiers de développement et réinstalle les identifiants qui existent dans le catalogue communautaire. Il ne copie pas les dossiers de plugin.
-- Le code d’export a également une branche qui écrit `installed-plugins-AAAA-MM-JJ.json` à la racine du coffre sur un chemin non-desktop, mais le menu qui appelle cet export n’est actuellement exposé que par `Platform.isDesktopApp`.
+- Hors desktop, l’export écrit `installed-plugins-AAAA-MM-JJ.json` à la racine du coffre ; les entrées d’import restent actuellement visibles dans le sous-menu mais affichent une notice indiquant qu’elles sont réservées au desktop (point `R2` de l’audit).
 
 ### README, notes et traduction
 
 - Le README est chargé depuis GitHub (QPS essaie `README.md`, `readme.md`, puis `README.org`/`readme.org`, via `raw.githubusercontent.com`), rendu dans une fenêtre Obsidian et ses liens relatifs sont adaptés à l’affichage hors de GitHub. La fenêtre donne également accès au dépôt et, selon l’état du plugin, à **Install & enable**, **Install**, à la désinstallation, aux réglages et aux raccourcis Obsidian. Une sélection de texte peut être copiée ou traduite.
-- Les notes sont enregistrées dans un seul fichier Markdown `Community plugins notes.md`, à la racine du coffre ou dans le dossier configuré. Les titres H1, basés sur le nom affiché du plugin, servent de séparateurs ; le texte d’une note ne doit donc pas contenir de titre H1. Des plugins de même nom peuvent entrer en collision.
+- Les notes sont enregistrées dans un seul fichier Markdown `Community plugins notes.md`, à la racine du coffre ou dans le dossier configuré. Les titres H1 au format `# Nom du plugin (id: plugin-id)` servent de séparateurs (les anciens titres sans `(id: ...)` restent pris en charge et migrés automatiquement) ; un titre H1 dans le texte d’une note n’est autorisé qu’à l’intérieur d’un bloc de code fermé.
 - La traduction d’un texte sélectionné requiert le plugin externe `obsidian-translate` avec un traducteur valide ; QPS lui transmet une langue source anglaise et laisse le plugin externe déterminer la langue cible.
 
 ## Plugins GitHub et archives ZIP
@@ -122,7 +122,7 @@ La page de réglages expose :
 - la conservation de la dernière valeur des menus déroulants ;
 - le dossier du fichier de notes communautaires, avec suggestion de dossiers du coffre.
 
-L’inventaire, les filtres, groupes, délais, cibles de plateforme, compteurs, commandes QPS, sources GitHub et cache communautaire sont conservés par `loadData()` / `saveData()` dans le coffre courant. Une action temporaire ne modifie pas `installed[id].enabled` : cette valeur conserve l’état enregistré pour le prochain démarrage, tandis que le marqueur visuel temporaire reste strictement en mémoire.
+L’inventaire, les filtres, groupes, délais, cibles de plateforme, compteurs, commandes QPS et sources GitHub sont conservés par `loadData()` / `saveData()` dans le coffre courant ; le cache communautaire vit dans `community-catalog.json`. Une action temporaire ne modifie pas `installed[id].enabled` : cette valeur conserve l’état enregistré pour le prochain démarrage, tandis que le marqueur visuel temporaire reste strictement en mémoire.
 
 ## Différences desktop / mobile
 
@@ -131,8 +131,8 @@ L’inventaire, les filtres, groupes, délais, cibles de plateforme, compteurs, 
 | Actions d’une ligne | Menu contextuel, gestes souris et raccourcis clavier. | Bouton d’actions et gestes tactiles ; les doubles-taps remplacent certains doubles-clics. |
 | Ligne d’aide des raccourcis | Affichée si le réglage est activé. | Masquée ; les parcours mis en avant sont les menus tactiles, les boutons et les infobulles. |
 | Ouvrir le dossier d’un plugin | Disponible dans l’interface desktop. | Non proposé. |
-| Importer une liste JSON ou un autre coffre | Dialogues système et accès au système de fichiers. | Import indisponible. |
-| Exporter la liste installée | Dialogue système. | Le code sait sauvegarder dans le coffre, mais le menu d’export n’est pas actuellement exposé sur mobile. |
+| Importer une liste JSON ou un autre coffre | Dialogues système et accès au système de fichiers. | Import indisponible (notice desktop-only ; entrées encore visibles dans `⋮`, voir `R2`). |
+| Exporter la liste installée | Dialogue système. | Écrit `installed-plugins-AAAA-MM-JJ.json` à la racine du coffre via le sous-menu `⋮`. |
 | Ajouter une commande QPS dans la palette | Disponible. | Non proposé. |
 | Plugin desktop-only ou cible incompatible | Peut être ciblé séparément. | Visible, mais QPS empêche son activation quand la plateforme ne convient pas. |
 

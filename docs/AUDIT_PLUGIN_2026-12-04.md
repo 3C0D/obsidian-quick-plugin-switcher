@@ -227,7 +227,7 @@ Les tests existants fondés sur `new Function()` seront conservés durant la tra
 Une case n’est cochée qu’après modification, vérifications automatiques exécutées et commit dédié.
 
 ### Phase 0 — Documentation
-- [ ] **0.** Synchroniser la documentation en retard (`TESTS.md`, `CONFIGURATION_PLUGIN_OBSIDIAN.md`, `FONCTIONNALITES.md`, `GUIDE_AGENT_IA.md`, `docs/README.md`) (`C6`).
+- [x] **0.** Synchroniser la documentation en retard (`TESTS.md`, `CONFIGURATION_PLUGIN_OBSIDIAN.md`, `FONCTIONNALITES.md`, `GUIDE_AGENT_IA.md`, `docs/README.md`) (`C6`).
 
 ### Phase 1 — Bugs et robustesse (avant de déplacer les fichiers)
 - [ ] **1.** Importer `Notice` dans `src/main.ts` (`B1`).
@@ -274,7 +274,7 @@ Une case n’est cochée qu’après modification, vérifications automatiques e
 - Automatique : `yarn build`, `yarn lint`, les 17+ suites `yarn test:*` (ou `yarn test:all` dès le point 23), `git diff --check`.
 - Manuel dans Obsidian : copie de `main.js`, `manifest.json` et `styles.css` (ou `yarn dev` / `yarn real`), rechargement du plugin, et scénario ciblé fourni à la fin de chaque étape.
 
-### 3 choix mainteneur à confirmer avant d’attaquer le code
-1. **`minAppVersion` :** rester sur **`1.5.7`** (avec petits replis), ou relever (ex. `1.9.0` ou `1.13.4`) ?
-2. **Points différés / politique :** inclure `B9` (notes concurrentes / `I1`) et `R13` (avis sur changement externe des réglages / `I5`) ? QPS est-il publié ou prévu sur le répertoire communautaire officiel (impact sur l’auto-mise à jour et les mentions du `README.md`) ?
-3. **Premier point à exécuter :** commencer par **0** (synchro doc), **1** (`Notice` dans `src/main.ts`), ou **18** (extraction installation GitHub) ?
+### Décisions mainteneur
+1. **`minAppVersion` :** cible retenue **`1.13.4`** (validée par le mainteneur ; à appliquer dans `manifest.json` lors de la mise à jour de l’API Obsidian en Phase 2 / Phase 5).
+2. **Points différés / politique (encore à confirmer avant d’y arriver) :** inclure `B9` (notes concurrentes / `I1`) et `R13` (avis sur changement externe des réglages / `I5`) ? QPS est-il publié ou prévu sur le répertoire communautaire officiel (impact sur l’auto-mise à jour et les mentions du `README.md`) ?
+3. **Ordre retenu :** exécution pas à pas dans l’ordre de la liste ci-dessus (en commençant par le point 0).
