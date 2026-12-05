@@ -193,7 +193,7 @@ Right-click any plugin card on desktop (or tap its action button on mobile) to a
 
 ![Installed plugin right-click context menu](img/contextmenu.png)
 
-- **Plugin features**: open quick info, official community page, GitHub repo, plugin settings, or Obsidian hotkeys.
+- **Plugin features**: open **Quick info** *(or hover a plugin name and press **`Ctrl` / `Cmd`**)*, official community page, GitHub repo, plugin settings, or Obsidian hotkeys.
 
 ![Quick plugin info with version, author and description](img/quick_info.png)
 
@@ -201,7 +201,7 @@ Right-click any plugin card on desktop (or tap its action button on mobile) to a
 - **All devices / Desktop only / Mobile only**: store a platform target in QPS settings without modifying the plugin's manifest. Useful when syncing a vault across desktop and mobile devices—at startup, QPS disables plugins that don't match the current device for the session and enables matching ones (immediately or after their delay).
 - **[Temporary Switch](#temporary-switch-session-only)**: enable or disable for this session without changing the saved startup preference.
 - **Set / Edit delay (dbl-click)**, **Remove delay** (when configured), **Update plugin**, **Cancel pending update** (when marked for update), **Set / Edit GitHub repository** (for unofficial plugins), **Add switch command to Command Palette**.
-- **Add to group (`1`–`6`)** / **Remove from group (`0`)**.
+- **Add to group (`1`–`6`)** / **Remove from group (`Del`)**.
 - **Uninstall plugin** (QPS protects itself from individual disable/uninstall actions).
 
 ### Floating Groups Bar
