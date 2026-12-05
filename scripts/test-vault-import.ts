@@ -491,6 +491,14 @@ try {
     close() {}
   }
 
+  let openedConfigChooser: any = null;
+  class MockSuggestModal {
+    constructor(public app: unknown) { openedConfigChooser = this; }
+    setPlaceholder() {}
+    open() {}
+    onClose() {}
+  }
+
   new Function('exports', 'require', 'window', 'console', exportCode)(
     exportMod,
     (id: string) => {
@@ -499,6 +507,7 @@ try {
           ButtonComponent: class {},
           FileSystemAdapter,
           Modal: MockModal,
+          SuggestModal: MockSuggestModal,
           Notice: class { constructor(message: string) { exportNotices.push(message); } },
           Platform: exportPlatform
         };
@@ -660,11 +669,16 @@ try {
   };
   const exportPlugin: any = { isUnloading: () => false, trackModal: () => true, untrackModal: () => {} };
 
+  // Auto-detection of single .obsidian config folder skips any second OS Explorer dialog.
+  assert.deepEqual(exportMod.findVaultConfigFolders(fs, path, dstVault), [
+    path.join(dstVault, '.obsidian')
+  ]);
   exportConfirms.length = 0;
   openedExportModal = null;
   confirmAnswer = false;
-  exportDialogAnswers = [[dstVault], [path.join(dstVault, '.obsidian')]];
+  exportDialogAnswers = [[dstVault]];
   await exportMod.exportPluginsToOtherVault(exportApp, exportPlugin, { onlyQps: true });
+  assert.equal(exportDialogAnswers.length, 0);
   assert.equal(exportConfirms.length, 1);
   assert.ok(exportConfirms[0].includes('Quick Plugin Switcher'));
   assert.equal(openedExportModal, null, 'cancelling QPS overwrite confirmation must not open export modal');
@@ -673,7 +687,7 @@ try {
   openedExportModal = null;
   confirmAnswer = true;
   targetVaultOpen = true;
-  exportDialogAnswers = [[dstVault], [path.join(dstVault, '.obsidian')]];
+  exportDialogAnswers = [[dstVault]];
   await exportMod.exportPluginsToOtherVault(exportApp, exportPlugin, { onlyQps: true });
   assert.equal(exportConfirms.length, 1);
   assert.ok(openedExportModal !== null);
@@ -685,10 +699,35 @@ try {
   fs.rmSync(path.join(dstPlugins, 'zeta-zip'), { recursive: true, force: true });
   exportConfirms.length = 0;
   openedExportModal = null;
-  exportDialogAnswers = [[dstVault], [path.join(dstVault, '.obsidian')]];
+  exportDialogAnswers = [[dstVault]];
   await exportMod.exportPluginsToOtherVault(exportApp, exportPlugin);
   assert.equal(exportConfirms.length, 0);
   assert.deepEqual([...openedExportModal.selectedIds], ['zeta-zip']);
+
+  // Multiple config folders (.obsidian + .obsidian-mobile) open Obsidian SuggestModal (no OS dialog).
+  const altConfig = path.join(dstVault, '.obsidian-mobile');
+  fs.mkdirSync(path.join(altConfig, 'plugins'), { recursive: true });
+  fs.mkdirSync(path.join(dstVault, '.git'), { recursive: true });
+  fs.mkdirSync(path.join(dstVault, '.random-empty'), { recursive: true });
+  assert.deepEqual(exportMod.findVaultConfigFolders(fs, path, dstVault), [
+    path.join(dstVault, '.obsidian'),
+    altConfig
+  ]);
+  openedConfigChooser = null;
+  openedExportModal = null;
+  exportDialogAnswers = [[dstVault]];
+  const multiPending = exportMod.exportPluginsToOtherVault(exportApp, exportPlugin);
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.ok(openedConfigChooser !== null);
+  assert.deepEqual(
+    openedConfigChooser.getSuggestions('').map((s: any) => s.label),
+    ['.obsidian', '.obsidian-mobile', 'Choose another folder…']
+  );
+  openedConfigChooser.onChooseSuggestion({ path: altConfig, label: '.obsidian-mobile' });
+  await multiPending;
+  assert.equal(openedExportModal.config.targetConfigName, '.obsidian-mobile');
+  fs.rmSync(altConfig, { recursive: true, force: true });
 
   // Mobile and current-vault guards.
   exportNotices.length = 0;

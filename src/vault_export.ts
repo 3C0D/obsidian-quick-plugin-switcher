@@ -5,7 +5,8 @@ import {
 	Modal,
 	Notice,
 	Platform,
-	type PluginManifest
+	type PluginManifest,
+	SuggestModal
 } from 'obsidian';
 import { compare, valid } from 'semver';
 import type QuickPluginSwitcher from './main.ts';
@@ -64,6 +65,96 @@ export interface ExportPath {
 
 const QPS_CATALOG_CACHE_FILE = 'community-catalog.json';
 const QPS_REPAIR_BACKUP_PREFIX = 'data-before-repair-';
+const CONFIG_DIR_MARKERS = [
+	'plugins',
+	'app.json',
+	'appearance.json',
+	'core-plugins.json',
+	'community-plugins.json',
+	'workspace.json'
+];
+const IGNORED_DOT_DIRS = new Set(['.git', '.github', '.trash', '.vscode', '.idea']);
+
+/** Detects Obsidian configuration folders directly inside a vault root (`.obsidian` first). */
+export function findVaultConfigFolders(
+	fs: ExportFs,
+	path: ExportPath,
+	vaultRoot: string
+): string[] {
+	let entries: string[];
+	try {
+		entries = fs.readdirSync(vaultRoot);
+	} catch {
+		return [];
+	}
+	const found: string[] = [];
+	for (const name of entries) {
+		if (!name.startsWith('.') || IGNORED_DOT_DIRS.has(name)) continue;
+		const fullPath = path.join(vaultRoot, name);
+		try {
+			if (!fs.statSync(fullPath).isDirectory()) continue;
+			const isObsidianConfig =
+				name === '.obsidian' ||
+				CONFIG_DIR_MARKERS.some((marker) => fs.existsSync(path.join(fullPath, marker)));
+			if (isObsidianConfig) found.push(fullPath);
+		} catch {
+			// Skip unreadable entries.
+		}
+	}
+	return found.sort((left, right) => {
+		const leftBase = path.basename(left);
+		const rightBase = path.basename(right);
+		if (leftBase === '.obsidian' && rightBase !== '.obsidian') return -1;
+		if (rightBase === '.obsidian' && leftBase !== '.obsidian') return 1;
+		return leftBase.localeCompare(rightBase, undefined, { sensitivity: 'base' });
+	});
+}
+
+interface ConfigFolderChoice {
+	path: string | null;
+	label: string;
+}
+
+/** null = browse manually; undefined = cancelled. */
+function chooseVaultConfigFolder(
+	app: App,
+	configPaths: string[],
+	path: ExportPath
+): Promise<string | null | undefined> {
+	return new Promise((resolve) => {
+		class ConfigFolderChooser extends SuggestModal<ConfigFolderChoice> {
+			private selected = false;
+			getSuggestions(query: string): ConfigFolderChoice[] {
+				const lower = query.toLowerCase();
+				return [
+					...configPaths
+						.map((value) => ({ path: value, label: path.basename(value) || value }))
+						.filter((choice) => choice.label.toLowerCase().includes(lower)),
+					{ path: null, label: 'Choose another folder…' }
+				];
+			}
+			renderSuggestion(choice: ConfigFolderChoice, el: HTMLElement): void {
+				el.createDiv({ text: choice.label });
+				if (choice.path) {
+					el.createDiv({ text: choice.path, cls: 'setting-item-description' });
+				}
+			}
+			onChooseSuggestion(choice: ConfigFolderChoice): void {
+				this.selected = true;
+				resolve(choice.path);
+			}
+			onClose(): void {
+				super.onClose();
+				queueMicrotask(() => {
+					if (!this.selected) resolve(undefined);
+				});
+			}
+		}
+		const chooser = new ConfigFolderChooser(app);
+		chooser.setPlaceholder('Multiple configuration folders found — choose one');
+		chooser.open();
+	});
+}
 
 /** Excludes VCS internals and QPS-only cache/backup files from exported plugin folders. */
 export function shouldSkipExportEntry(
@@ -640,20 +731,34 @@ export async function exportPluginsToOtherVault(
 		return;
 	}
 
-	const defaultConfig = path.join(targetVaultPath, '.obsidian');
-	const suggestedConfig = path.join(targetVaultPath, app.vault.configDir);
-	const configPaths = electronDialog.showOpenDialogSync({
-		title: 'Select the target vault configuration folder (usually .obsidian)',
-		defaultPath: fs.existsSync(defaultConfig)
-			? defaultConfig
-			: fs.existsSync(suggestedConfig)
-				? suggestedConfig
-				: targetVaultPath,
-		properties: ['openDirectory', 'showHiddenFiles']
-	});
-	if (!configPaths?.length) return;
-
-	const targetConfigPath = configPaths[0];
+	const detectedConfigs = findVaultConfigFolders(fs, path, targetVaultPath);
+	let targetConfigPath: string | undefined;
+	if (detectedConfigs.length === 1) {
+		targetConfigPath = detectedConfigs[0];
+	} else {
+		const pickedConfig =
+			detectedConfigs.length > 1
+				? await chooseVaultConfigFolder(app, detectedConfigs, path)
+				: null;
+		if (pickedConfig === undefined || plugin.isUnloading()) return;
+		if (pickedConfig !== null) {
+			targetConfigPath = pickedConfig;
+		} else {
+			const defaultConfig = path.join(targetVaultPath, '.obsidian');
+			const suggestedConfig = path.join(targetVaultPath, app.vault.configDir);
+			const configPaths = electronDialog.showOpenDialogSync({
+				title: 'Select the target vault configuration folder (usually .obsidian)',
+				defaultPath: fs.existsSync(defaultConfig)
+					? defaultConfig
+					: fs.existsSync(suggestedConfig)
+						? suggestedConfig
+						: targetVaultPath,
+				properties: ['openDirectory', 'showHiddenFiles']
+			});
+			if (!configPaths?.length) return;
+			targetConfigPath = configPaths[0];
+		}
+	}
 	try {
 		const targetRoot = fs.realpathSync(targetVaultPath);
 		const targetConfigReal = fs.realpathSync(targetConfigPath);

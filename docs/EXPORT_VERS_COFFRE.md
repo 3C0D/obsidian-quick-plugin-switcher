@@ -14,7 +14,7 @@ Fiche de référence pour la fonctionnalité **Export plugins to another Vault**
 
 ## Parcours utilisateur
 
-1. Choix du coffre cible via `obsidian.json` (`chooseKnownVault`, avec repère `(open)` si `"open": true`) ou navigateur de dossier, puis choix du dossier de configuration (`.obsidian` par défaut, obligatoirement à l’intérieur du coffre cible ; coffre courant refusé via `realpathSync`).
+1. Choix du coffre cible via `obsidian.json` (`chooseKnownVault`, avec repère `(open)` si `"open": true`) ou navigateur de dossier (coffre courant refusé via `realpathSync`). Le dossier de configuration (`.obsidian`) est détecté automatiquement : s’il n’y en a qu’un, **aucune fenêtre d’explorateur supplémentaire** ne s’ouvre ; s’il y en a plusieurs (ex. `.obsidian` + `.obsidian-mobile`), un sélecteur Obsidian propose lequel choisir ; l’explorateur n’est ouvert qu’en repli si aucun dossier de config n’est trouvé.
 2. Si le mode **Export only QPS** est lancé et que **QPS existe déjà** dans le coffre cible, une confirmation destructive signale sa version (et un éventuel downgrade) et demande si l’on veut continuer.
 3. Ouverture de **`ExportToVaultModal`** (suivie par `trackModal` / `untrackModal`) :
    - bandeau d’avertissement adapté selon `"open": true` dans `obsidian.json` (fermer le coffre avant ou le redémarrer après + vérifier le mode restreint) ;
