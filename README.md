@@ -300,7 +300,7 @@ Use the **With Note** filter to show only plugins with saved notes. Click a card
 
 ![Alphabetically sorted plugin notes in the shared Markdown document](img/notes_document.png)
 
-- **Built-in GitHub README viewer**: **double-click** a card or press **`Ctrl`/`Cmd`** while hovering to read the plugin's GitHub README right inside Obsidian. Use it to read documentation, install plugins and access their notes or related actions:
+- **Built-in GitHub README viewer**: **double-click** a card or press **`Ctrl`/`Cmd`** while hovering to read the plugin's GitHub README right inside Obsidian. Includes a button to add or edit personal notes, and action buttons that adapt once the plugin is installed:
 
 ![Built-in GitHub README modal](img/readme.png)
 

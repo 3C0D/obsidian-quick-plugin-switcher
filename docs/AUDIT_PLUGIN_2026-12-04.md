@@ -245,7 +245,10 @@ Une case n’est cochée qu’après modification, vérifications automatiques e
 - [ ] **10.** Onglet Réglages : rafraîchir `lastConfirmedValues`, un `debounce` par curseur, nettoyage `hide()` (`B10`).
 - [ ] **11.** Résilience fenêtres & erreurs async : `CPModal.onClose()`, garde `isConnected` après `ensureCatalog()`, bouton Communauté non bloquant, `KeyToSettingsMap` / commande / ruban, suivi `TranslateModal` / `VaultChooser` + garde `loadData()` null, `groups[i]?.hidden` (`B8`, `R1`, `R5`, `R14`).
 - [ ] **12.** Petits angles morts : minuteurs restants (`editGroupName`, etc.), classe `qps-invert-button` hors `attr`, retrait de `isDesktopOnly` absent du manifest, vérification lecture seule d’onglet réglages (`R6`, `R7`, `R9`, `B11`), « Show/hide group content » sur `groupMenuCPM` desktop et compteur officiel `By Group` (`R3`).
-- [ ] **12 bis.** Cohérence des menus (`src/context_menus.ts`, `src/groups.ts`, `src/modal_components.ts`) : vérifier les options actuellement masquées/supprimées qui gagneraient à être **grisées** (`setDisabled(true)`) selon leur disponibilité (comme dans les menus de groupes).
+- [ ] **12 bis.** Cohérence des menus et boutons (`src/context_menus.ts`, `src/groups.ts`, `src/modal_components.ts`, `src/secondary_modals.ts`) :
+  - vérifier les options actuellement masquées/supprimées qui gagneraient à être **grisées** (`setDisabled(true)`) selon leur disponibilité (comme dans les menus de groupes) ;
+  - **modal README (`src/secondary_modals.ts:1174-1201`) :** ajouter un bouton **`Enable`** quand le plugin est installé mais désactivé, et renommer **`Options`** → **`Settings`** *(cohérent avec la 1re fenêtre et `Hotkeys` juste à côté)* ;
+  - **menu carte Communauté (`src/context_menus.ts:233-248`) :** ajouter une 3e entrée **`Enable plugin`** quand le plugin est installé mais désactivé *(grisée sinon)*.
 - [ ] **13.** *(Accord requis)* Notes concurrentes via `Vault.process()` + `.trim()` unifié + `reopenModals()` protégé (`B9` / ex-I1).
 - [ ] **14.** *(Accord requis)* Notification en cas de changement externe des réglages (`R13` / ex-I5).
 - [ ] **15.** Contraste thème clair (`src/styles.css`) + gains à l’ouverture (`installedUpdate` conditionnel, `getCommunityPluginState` unique, `toIdList` avec `Set`) (`R4`, `R10`).
