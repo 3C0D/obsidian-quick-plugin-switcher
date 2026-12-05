@@ -88,7 +88,7 @@ Selon l’état du plugin, les menus permettent de l’installer avec activation
 
 Raccourcis sur une carte communautaire : `1`–`6` ajouter au groupe, `0`/`Delete`/`Backspace` retirer un ou plusieurs groupes, `g` dépôt GitHub, `n` note, `i` page communautaire, `t` traduction du texte sélectionné, `Ctrl`/`Cmd` ou double-clic pour le README. Sur mobile, le double-tap et les menus tactiles sont les parcours mis en avant.
 
-Les menus individuels empêchent l’installation et la désinstallation de QPS depuis sa propre fiche. Les actions groupées suivent un chemin distinct : le désinstallateur communautaire de groupe ne filtre pas explicitement l’ID de QPS. La protection individuelle ne s’applique donc pas à toutes les opérations en lot.
+Les menus individuels comme les actions par lot de groupe (`installAllPluginsInGroup` / `uninstallAllPluginsInGroup`) excluent QPS (`quick-plugin-switcher`) de l’installation et de la désinstallation. La désinstallation d’un groupe demande une confirmation, et les entrées de menus de groupe sans action applicable (groupe vide, rien à installer/désinstaller, aucun groupe rempli pour *Clear group(s)*) sont grisées.
 
 Les groupes communautaires proposent l’affectation et le retrait de groupes, le masquage, l’installation en lot, l’installation avec activation, la désinstallation des plugins installés du groupe et le nettoyage des associations.
 

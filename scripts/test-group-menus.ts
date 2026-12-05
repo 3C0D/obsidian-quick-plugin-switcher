@@ -827,15 +827,16 @@ console.log('6 Delete group-removal visibility and menu-hint checks passed.');
   assert.equal(calls[0].groupNumber, 2);
   assert.strictEqual(calls[0].span, circleEl);
 
-  const shownMenus: Array<Array<{ title: string; disabled: boolean }>> = [];
+  const shownMenus: Array<Array<{ title: string; disabled: boolean; warning: boolean }>> = [];
   class MockMenu {
-    items: Array<{ title: string; disabled: boolean }> = [];
+    items: Array<{ title: string; disabled: boolean; warning: boolean }> = [];
     addItem(cb: (item: any) => void) {
-      const entry = { title: '', disabled: false };
+      const entry = { title: '', disabled: false, warning: false };
       const builder = {
         setTitle(t: string) { entry.title = t; return builder; },
         setIcon() { return builder; },
         setDisabled(d: boolean) { entry.disabled = d; return builder; },
+        setWarning(w: boolean) { entry.warning = w; return builder; },
         onClick() { return builder; }
       };
       cb(builder);
@@ -844,6 +845,7 @@ console.log('6 Delete group-removal visibility and menu-hint checks passed.');
     addSeparator() {}
     showAtMouseEvent() { shownMenus.push(this.items); }
   }
+  const installedSet = new Set<string>(['inst', 'quick-plugin-switcher']);
   const groupMenuExports: any = {};
   new Function('exports', 'require', code)(groupMenuExports, (id: string) => {
     if (id === 'obsidian') return { Platform, Menu: MockMenu, DropdownComponent, Notice: class {}, setTooltip: () => {} };
@@ -851,18 +853,29 @@ console.log('6 Delete group-removal visibility and menu-hint checks passed.');
     if (id === './platform_policy.ts') return { isPluginPlatformMismatch: () => false };
     if (id === './utils.ts') return { isEnabled: () => false, withHint: (t: string) => t, removeItem: (a: number[]) => a };
     if (id === './context_menus.ts') return { createClearGroupsMenuItem: () => {} };
-    if (id === './modal_utils.ts') return { createInput: () => null, reOpenModal: async () => {} };
+    if (id === './modal_utils.ts')
+      return {
+        SELF_PLUGIN_ID: 'quick-plugin-switcher',
+        isInstalled: (_app: unknown, pluginId: string) => installedSet.has(pluginId),
+        createInput: () => null,
+        reOpenModal: async () => {}
+      };
     return {};
   });
   const baseModal = {
     modalKind: 'installed',
     app: { isMobile: false },
-    plugin: { settings: { installed: {}, groups: { 1: { time: 0, hidden: false } } } }
+    plugin: { settings: { installed: {}, groups: { 1: { time: 0, hidden: false }, 2: { time: 0, hidden: true } } } }
   };
   await groupMenuExports.groupMenu({}, { ...baseModal, groups: { querySelectorAll: () => [] } }, 1, undefined);
   assert.equal(shownMenus[0].some((i) => i.title.includes('Install & enable in group')), false);
   const disabledDelay = shownMenus[0].find((i) => i.title.includes('Set group delay'));
   assert.equal(disabledDelay?.disabled, true);
+  assert.equal(shownMenus[0].find((i) => i.title === 'Show/hide group content')?.disabled, true);
+
+  // An empty group that is still marked hidden stays enabled so it can be unhidden.
+  await groupMenuExports.groupMenu({}, { ...baseModal, groups: { querySelectorAll: () => [] } }, 2, undefined);
+  assert.equal(shownMenus[1].find((i) => i.title === 'Show/hide group content')?.disabled, false);
 
   await groupMenuExports.groupMenu(
     {},
@@ -877,9 +890,111 @@ console.log('6 Delete group-removal visibility and menu-hint checks passed.');
     1,
     undefined
   );
-  const resolvedDelay = shownMenus[1].find((i) => i.title.includes('Set group delay'));
+  const resolvedDelay = shownMenus[2].find((i) => i.title.includes('Set group delay'));
   assert.equal(resolvedDelay?.disabled, false);
-  console.log('4 desktop group-delay circle-target and menu-routing checks passed.');
+
+  // Community group menu disabled states: empty, QPS-only, all-installed, uninstalled-only, mixed.
+  const commModal = (commPlugins: Record<string, unknown>, hidden = false, isMobile = true) => ({
+    modalKind: 'community',
+    app: { isMobile },
+    plugin: { settings: { commPlugins, groupsComm: { 1: { hidden } } } }
+  });
+  await groupMenuExports.groupMenu({}, commModal({}), 1);
+  const emptyCpm = shownMenus.at(-1)!;
+  assert.equal(emptyCpm.find((i) => i.title === 'Install & enable in group')?.disabled, true);
+  assert.equal(emptyCpm.find((i) => i.title === 'Install plugins in group')?.disabled, true);
+  assert.equal(emptyCpm.find((i) => i.title === 'Uninstall plugins in group')?.disabled, true);
+  assert.equal(emptyCpm.find((i) => i.title === 'Uninstall plugins in group')?.warning, true);
+  assert.equal(emptyCpm.find((i) => i.title === 'Show/hide group content')?.disabled, true);
+
+  await groupMenuExports.groupMenu(
+    {},
+    commModal({ 'quick-plugin-switcher': { groupCommInfo: { groupIndices: [1] } } }),
+    1
+  );
+  const selfOnlyCpm = shownMenus.at(-1)!;
+  assert.equal(selfOnlyCpm.find((i) => i.title === 'Install & enable in group')?.disabled, true);
+  assert.equal(selfOnlyCpm.find((i) => i.title === 'Uninstall plugins in group')?.disabled, true);
+  assert.equal(selfOnlyCpm.find((i) => i.title === 'Show/hide group content')?.disabled, false);
+
+  await groupMenuExports.groupMenu(
+    {},
+    commModal({ inst: { groupCommInfo: { groupIndices: [1] } } }),
+    1
+  );
+  const allInstCpm = shownMenus.at(-1)!;
+  assert.equal(allInstCpm.find((i) => i.title === 'Install & enable in group')?.disabled, true);
+  assert.equal(allInstCpm.find((i) => i.title === 'Install plugins in group')?.disabled, true);
+  assert.equal(allInstCpm.find((i) => i.title === 'Uninstall plugins in group')?.disabled, false);
+
+  await groupMenuExports.groupMenu(
+    {},
+    commModal({ fresh: { groupCommInfo: { groupIndices: [1] } } }),
+    1
+  );
+  const freshCpm = shownMenus.at(-1)!;
+  assert.equal(freshCpm.find((i) => i.title === 'Install & enable in group')?.disabled, false);
+  assert.equal(freshCpm.find((i) => i.title === 'Install plugins in group')?.disabled, false);
+  assert.equal(freshCpm.find((i) => i.title === 'Uninstall plugins in group')?.disabled, true);
+
+  // Clear group(s) disabled when no group has members, and no dangling separator when only another group has members.
+  const clearStmts = cmSource.statements.filter(
+    (s) =>
+      (ts.isFunctionDeclaration(s) && ['hasAnyGroupedPlugins', 'hasPluginsInGroup', 'clearAllGroups'].includes(s.name?.text ?? '')) ||
+      (ts.isVariableStatement(s) && s.declarationList.declarations.some((d) => d.name.getText(cmSource) === 'createClearGroupsMenuItem'))
+  );
+  const clearExports: any = {};
+  new Function('exports', 'addRemoveGroupMenuItems', 'confirm', 'reOpenModal', 'Notice',
+    ts.transpileModule(clearStmts.map((s) => s.getText(cmSource)).join('\n'), {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
+    }).outputText
+  )(clearExports, () => {}, async () => false, async () => {}, class {});
+  const buildClearMenu = (installed: Record<string, unknown>, isMobile = false) => {
+    const entries: any[] = [];
+    const subEvents: string[] = [];
+    const fakeMenu = {
+      addItem(cb: (item: any) => void) {
+        const entry: any = { title: '', disabled: false };
+        const b = {
+          setTitle(t: string) { entry.title = t; return b; },
+          setIcon() { return b; },
+          setDisabled(d: boolean) { entry.disabled = d; return b; },
+          onClick() { return b; },
+          setSubmenu() {
+            return {
+              addSeparator() { subEvents.push('sep'); },
+              addItem(scb: (si: any) => void) {
+                const sub: any = { title: '', disabled: false };
+                const sb = {
+                  setTitle(t: string) { sub.title = t; return sb; },
+                  setDisabled(d: boolean) { sub.disabled = d; return sb; },
+                  onClick() { return sb; }
+                };
+                scb(sb);
+                subEvents.push(`item:${sub.title}:${sub.disabled}`);
+              }
+            };
+          }
+        };
+        cb(b);
+        entries.push(entry);
+      }
+    };
+    clearExports.createClearGroupsMenuItem(
+      { modalKind: 'installed', app: { isMobile }, plugin: { settings: { installed, commPlugins: {}, groups: {}, groupsComm: {} } } },
+      fakeMenu,
+      1
+    );
+    return { entries, subEvents };
+  };
+  assert.equal(buildClearMenu({ a: { groupInfo: { groupIndices: [] } } }).entries[0].disabled, true);
+  const otherOnly = buildClearMenu({ a: { groupInfo: { groupIndices: [2] } } });
+  assert.equal(otherOnly.entries[0].disabled, false);
+  assert.deepEqual(otherOnly.subEvents, ['item:All groups:false']);
+  const mobileEmpty = buildClearMenu({ a: { groupInfo: { groupIndices: [] } } }, true);
+  assert.equal(mobileEmpty.entries[0].disabled, true);
+  assert.equal(mobileEmpty.entries[1].disabled, true);
+  console.log('12 desktop/community group-menu routing and empty-state disabled checks passed.');
 }
 
 // Escape must cancel inline group delay and group rename via the pushed Obsidian Scope without saving.

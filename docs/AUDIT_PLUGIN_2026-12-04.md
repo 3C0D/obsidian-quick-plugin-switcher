@@ -235,7 +235,7 @@ Une case n’est cochée qu’après modification, vérifications automatiques e
 - [x] **2 bis.** Alignement du filtrage des plugins masqués dans `CPModal` sur `QPSModal` (masqués partout sauf dans `Hidden` et `By Group`).
 - [x] **3.** Raccourcis clavier (`:` manquant) + sous-menu desktop `Plugin features` synchrone (`B6`, `B5`).
 - [x] **4.** Clic droit desktop « Set group delay » sur `.qps-circle-title-group` + garde `groupMenu()` (`B12`).
-- [ ] **5.** Désinstallation d’un groupe : protéger QPS + demander confirmation (`B7`).
+- [x] **5.** Désinstallation d’un groupe : protéger QPS + demander confirmation + griser les entrées de menus de groupes sans action applicable (`B7`).
 - [ ] **6.** Mises à jour officielles séquentielles + rollback ZIP respectueux des bascules temporaires (`B3`, `R8`).
 - [ ] **7.** Import/export JSON & autre coffre : `ensureCatalog()`, `Notice` d’erreur desktop, nom unique mobile le même jour, masquer les imports desktop-only sur mobile (`B4`, `R2`).
 - [ ] **8.** Sauvegardes protégées avec restauration dans `AddGitHubPluginModal` et `ConfigureGitHubRepoModal` (`B14`).
@@ -279,5 +279,5 @@ Une case n’est cochée qu’après modification, vérifications automatiques e
 
 ### Décisions mainteneur
 1. **`minAppVersion` :** cible retenue **`1.13.4`** (validée par le mainteneur ; à appliquer dans `manifest.json` lors de la mise à jour de l’API Obsidian en Phase 2 / Phase 5).
-2. **Points différés / politique (encore à confirmer avant d’y arriver) :** inclure `B9` (notes concurrentes / `I1`) et `R13` (avis sur changement externe des réglages / `I5`) ? QPS est-il publié ou prévu sur le répertoire communautaire officiel (impact sur l’auto-mise à jour et les mentions du `README.md`) ?
+2. **Statut répertoire officiel :** QPS n’est **pas** publié sur le répertoire communautaire officiel (auto-mise à jour conservée). Points différés encore à confirmer avant d’y arriver : `B9` (notes concurrentes / `I1`) et `R13` (avis sur changement externe des réglages / `I5`).
 3. **Ordre retenu :** exécution pas à pas dans l’ordre de la liste ci-dessus (en commençant par le point 0).

@@ -13,9 +13,10 @@ import {
 	installPluginFromRepository,
 	isInstalled,
 	isInstalledDevelopmentPlugin,
+	SELF_PLUGIN_ID,
 	uninstallPluginAndClearSource
 } from './modal_utils.ts';
-import { confirmDevelopmentPluginUninstall } from './secondary_modals.ts';
+import { confirm, confirmDevelopmentPluginUninstall } from './secondary_modals.ts';
 import { Filters, Groups, CommFilters, GroupsComm } from './types/variables.ts';
 import { isEnabled, removeItem, withHint } from './utils.ts';
 import { createClearGroupsMenuItem } from './context_menus.ts';
@@ -238,9 +239,12 @@ const groupMenuQPS = (
 
 	menu.addSeparator();
 	menu.addItem((item) =>
-		item.setTitle('Show/hide group content').onClick(async () => {
-			await hideOnCLick(modal, groupNumber, inGroup);
-		})
+		item
+			.setTitle('Show/hide group content')
+			.setDisabled(!inGroup.length && !settings.groups[groupNumber]?.hidden)
+			.onClick(async () => {
+				await hideOnCLick(modal, groupNumber, inGroup);
+			})
 	);
 	menu.addSeparator();
 	const hasDisabledPlugins = inGroup.some((id) => !isEnabled(modal, id));
@@ -327,39 +331,53 @@ const groupMenuCPM = async (
 	modal: CPModal,
 	groupNumber: number
 ): Promise<void> => {
+	const { settings } = modal.plugin;
+	const inGroup = getPluginsInGroup(modal, groupNumber);
+	const hasInstallablePlugins = inGroup.some(
+		(id) => id !== SELF_PLUGIN_ID && !isInstalled(modal.app, id)
+	);
+	const hasUninstallablePlugins = inGroup.some(
+		(id) => id !== SELF_PLUGIN_ID && isInstalled(modal.app, id)
+	);
 	const menu = new Menu();
 	addRenameGroupOption(menu, modal, groupNumber);
 	menu.addItem((item) => {
-		item.setTitle('Install & enable in group');
-		item.onClick(async () => {
-			const inGroup = getPluginsInGroup(modal, groupNumber);
-
-			if (!inGroup.length) return;
-			await installAllPluginsInGroup(modal, inGroup, true);
-		});
+		item
+			.setTitle('Install & enable in group')
+			.setDisabled(!hasInstallablePlugins)
+			.onClick(async () => {
+				if (!hasInstallablePlugins) return;
+				await installAllPluginsInGroup(modal, inGroup, true);
+			});
 	});
 	menu.addItem((item) => {
-		item.setTitle('Install plugins in group');
-		item.onClick(async () => {
-			const inGroup = getPluginsInGroup(modal, groupNumber);
-
-			if (!inGroup.length) return;
-			await installAllPluginsInGroup(modal, inGroup);
-		});
+		item
+			.setTitle('Install plugins in group')
+			.setDisabled(!hasInstallablePlugins)
+			.onClick(async () => {
+				if (!hasInstallablePlugins) return;
+				await installAllPluginsInGroup(modal, inGroup);
+			});
 	});
 	menu.addItem((item) => {
-		item.setTitle('Uninstall plugins in group');
-		item.onClick(async () => {
-			await uninstallAllPluginsInGroup(modal, groupNumber);
-		});
+		item
+			.setTitle('Uninstall plugins in group')
+			.setDisabled(!hasUninstallablePlugins)
+			.setWarning(true)
+			.onClick(async () => {
+				if (!hasUninstallablePlugins) return;
+				await uninstallAllPluginsInGroup(modal, groupNumber);
+			});
 	});
 	if (modal.app.isMobile) {
 		menu.addSeparator();
-		const inGroup = getPluginsInGroup(modal, groupNumber);
 		menu.addItem((item) =>
-			item.setTitle('Show/hide group content').onClick(async () => {
-				await hideOnCLick(modal, groupNumber, inGroup);
-			})
+			item
+				.setTitle('Show/hide group content')
+				.setDisabled(!inGroup.length && !settings.groupsComm[groupNumber]?.hidden)
+				.onClick(async () => {
+					await hideOnCLick(modal, groupNumber, inGroup);
+				})
 		);
 	}
 
@@ -392,8 +410,17 @@ export async function uninstallAllPluginsInGroup(
 	const { plugin } = modal;
 	const { settings } = plugin;
 	const { commPlugins } = settings;
-	const installedIds = inGroup.filter((id) => isInstalled(modal.app, id));
-	if (!installedIds.length) return;
+	const skippedSelf =
+		inGroup.includes(SELF_PLUGIN_ID) && isInstalled(modal.app, SELF_PLUGIN_ID);
+	const installedIds = inGroup.filter(
+		(id) => id !== SELF_PLUGIN_ID && isInstalled(modal.app, id)
+	);
+	if (!installedIds.length) {
+		if (skippedSelf) {
+			new Notice('Quick Plugin Switcher cannot uninstall itself from a group.', 4000);
+		}
+		return;
+	}
 
 	const devPlugins = installedIds
 		.filter((id) => isInstalledDevelopmentPlugin(modal.app, id, settings))
@@ -410,6 +437,18 @@ export async function uninstallAllPluginsInGroup(
 				settings
 			}
 		);
+		if (plugin.isUnloading()) return;
+	} else {
+		const groupLabel =
+			settings.groupsComm?.[groupNumber]?.name || `Group ${groupNumber}`;
+		const confirmed = await confirm(
+			modal.app,
+			`Uninstall ${installedIds.length} plugin${installedIds.length === 1 ? '' : 's'} from ${groupLabel}?`,
+			360,
+			undefined,
+			{ destructive: true, plugin }
+		);
+		if (!confirmed || plugin.isUnloading()) return;
 	}
 
 	let uninstalledAny = false;
@@ -428,6 +467,9 @@ export async function uninstallAllPluginsInGroup(
 			const message = error instanceof Error ? error.message : String(error);
 			new Notice(`Failed to uninstall ${pluginName}: ${message}`, 5000);
 		}
+	}
+	if (skippedSelf) {
+		new Notice('Quick Plugin Switcher was skipped and cannot uninstall itself.', 4000);
 	}
 	if (devPlugins.length > 0 && !allowDevUninstall) {
 		new Notice(
@@ -456,7 +498,7 @@ export async function installAllPluginsInGroup(
 		const name = commPlugins[id]?.name || id;
 		let installed = false;
 		try {
-			if (isInstalled(modal.app, id)) continue;
+			if (id === SELF_PLUGIN_ID || isInstalled(modal.app, id)) continue;
 			const manifestResult = await getManifestResult(modal, id);
 			if (manifestResult.kind !== 'success') {
 				throw new Error(formatManifestFetchFailure(manifestResult, id));

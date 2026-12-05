@@ -102,6 +102,7 @@ let installationCalls: string[] = [];
 const group = evaluate(functions('src/groups.ts', ['installAllPluginsInGroup']), {
   Notice,
   isInstalled: (_app: unknown, id: string) => id === 'existing',
+  SELF_PLUGIN_ID: 'quick-plugin-switcher',
   getManifestResult: async (_modal: unknown, id: string) => {
     if (id === 'a' && failManifest) throw new Error('manifest transport failed');
     return { kind: 'success', data: { id } };
@@ -161,9 +162,10 @@ for (const scenario of [
   };
   await group.installAllPluginsInGroup(
     modal,
-    ['existing', 'a', 'b'],
+    ['existing', 'quick-plugin-switcher', 'a', 'b'],
     scenario !== 'install-only'
   );
+  assert.equal(installationCalls.includes('quick-plugin-switcher'), false);
   assert.ok(installationCalls.includes('b'));
   assert.equal(refreshes, 1);
   assert.equal(notices.length, 1);

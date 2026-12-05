@@ -667,35 +667,69 @@ export async function contextMenuQPS(
 }
 
 
+function hasAnyGroupedPlugins(modal: QPSModal | CPModal): boolean {
+	const { installed, commPlugins } = modal.plugin.settings;
+	if (modal.modalKind === 'installed') {
+		return Object.values(installed).some((item) => item.groupInfo.groupIndices.length > 0);
+	}
+	return Object.values(commPlugins).some((item) => item.groupCommInfo.groupIndices.length > 0);
+}
+
+function hasPluginsInGroup(modal: QPSModal | CPModal, groupNumber: number): boolean {
+	const { installed, commPlugins } = modal.plugin.settings;
+	if (modal.modalKind === 'installed') {
+		return Object.values(installed).some((item) =>
+			item.groupInfo.groupIndices.includes(groupNumber)
+		);
+	}
+	return Object.values(commPlugins).some((item) =>
+		item.groupCommInfo.groupIndices.includes(groupNumber)
+	);
+}
+
 export const createClearGroupsMenuItem = (
 	modal: QPSModal | CPModal,
 	menu: Menu,
 	groupNumber: number
 ): void => {
+	const anyGrouped = hasAnyGroupedPlugins(modal);
 	if (!modal.app.isMobile) {
 		menu.addItem((item) => {
-			item.setTitle('Clear group(s)').setIcon('user-minus');
+			item
+				.setTitle('Clear group(s)')
+				.setIcon('user-minus')
+				.setDisabled(!anyGrouped);
+			if (!anyGrouped) return;
 
 			const submenu = (item as MenuItem).setSubmenu() as Menu;
 			addRemoveGroupMenuItems(modal, submenu, groupNumber);
-			submenu.addSeparator();
-			clearAllGroups(submenu, modal);
+			if (hasPluginsInGroup(modal, groupNumber)) {
+				submenu.addSeparator();
+			}
+			clearAllGroups(submenu, modal, anyGrouped);
 		});
 	} else {
 		menu.addItem((item) => {
-			item.setTitle('Clear group(s)').setIcon('user-minus');
+			item.setTitle('Clear group(s)').setIcon('user-minus').setDisabled(true);
 		});
 		addRemoveGroupMenuItems(modal, menu, groupNumber);
-		clearAllGroups(menu, modal);
+		clearAllGroups(menu, modal, anyGrouped);
 	}
 };
 
-export function clearAllGroups(submenu: Menu, modal: CPModal | QPSModal): void {
+export function clearAllGroups(
+	submenu: Menu,
+	modal: CPModal | QPSModal,
+	anyGrouped = hasAnyGroupedPlugins(modal)
+): void {
 	const { plugin } = modal;
 	const { settings } = plugin;
 	const { installed, commPlugins, groups, groupsComm } = settings;
 	submenu.addItem((subitem) => {
-		subitem.setTitle('All groups').onClick(async () => {
+		subitem
+			.setTitle('All groups')
+			.setDisabled(!anyGrouped)
+			.onClick(async () => {
 			const confirmReset = await confirm(
 				modal.app,
 				'Detach all groups from all plugins?',

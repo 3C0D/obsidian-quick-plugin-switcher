@@ -602,6 +602,81 @@ export class Setting {
 		assert.equal(testGlobals.__qpsTestModalState.openedCount, 1);
 		assert.deepEqual(groupUninstalled, ['dev-git', 'dev-pkg', 'normal-plugin']);
 		assert.ok(!testGlobals.__qpsTestNotices.some((n) => n.includes('skipped')));
+
+		// 4c. Normal-only group (no dev plugins) must prompt destructive confirmation before uninstalling
+		const normalOnlyModal = {
+			...groupModal,
+			app: {
+				...groupApp,
+				plugins: {
+					...groupApp.plugins,
+					manifests: {
+						'normal-plugin': groupApp.plugins.manifests['normal-plugin'],
+						'quick-plugin-switcher': {
+							id: 'quick-plugin-switcher',
+							name: 'Quick Plugin Switcher',
+							dir: '.obsidian/plugins/quick-plugin-switcher',
+							author: '3C0D',
+							version: '9.5.0',
+							minAppVersion: '1.5.7',
+							description: 'd'
+						}
+					}
+				}
+			},
+			plugin: {
+				...groupModal.plugin,
+				settings: {
+					...groupModal.plugin.settings,
+					groupsComm: { 1: { name: 'Tools' }, 2: { name: 'Self only' } },
+					commPlugins: {
+						'normal-plugin': {
+							id: 'normal-plugin',
+							name: 'Normal Plugin',
+							groupCommInfo: { groupIndices: [1] }
+						},
+						'quick-plugin-switcher': {
+							id: 'quick-plugin-switcher',
+							name: 'Quick Plugin Switcher',
+							groupCommInfo: { groupIndices: [1, 2] }
+						}
+					}
+				}
+			}
+		};
+		groupUninstalled.length = 0;
+		testGlobals.__qpsTestNotices = [];
+		testGlobals.__qpsTestModalState.openedCount = 0;
+		testGlobals.__qpsTestModalState.autoAction = (state) => {
+			state.buttons[0].click?.(); // Cancel
+		};
+		await groups.uninstallAllPluginsInGroup(normalOnlyModal, 1);
+		assert.equal(testGlobals.__qpsTestModalState.openedCount, 1);
+		assert.match(testGlobals.__qpsTestModalState.lastMessage, /Uninstall 1 plugin from Tools\?/);
+		assert.deepEqual(groupUninstalled, [], 'canceling normal group uninstall must abort');
+
+		// Confirm uninstalls normal-plugin while skipping quick-plugin-switcher
+		testGlobals.__qpsTestModalState.openedCount = 0;
+		testGlobals.__qpsTestModalState.autoAction = (state) => {
+			state.buttons[1].click?.(); // Confirm
+		};
+		await groups.uninstallAllPluginsInGroup(normalOnlyModal, 1);
+		assert.equal(testGlobals.__qpsTestModalState.openedCount, 1);
+		assert.deepEqual(groupUninstalled, ['normal-plugin']);
+		assert.ok(
+			testGlobals.__qpsTestNotices.some((n) => n.includes('Quick Plugin Switcher was skipped'))
+		);
+
+		// 4d. Group containing only QPS itself refuses without prompting
+		groupUninstalled.length = 0;
+		testGlobals.__qpsTestNotices = [];
+		testGlobals.__qpsTestModalState.openedCount = 0;
+		await groups.uninstallAllPluginsInGroup(normalOnlyModal, 2);
+		assert.equal(testGlobals.__qpsTestModalState.openedCount, 0);
+		assert.deepEqual(groupUninstalled, []);
+		assert.ok(
+			testGlobals.__qpsTestNotices.some((n) => n.includes('cannot uninstall itself'))
+		);
 	}
 
 	// 5. Pre-install dev folder refusal, ZIP rollback unit check, and AddGitHubPluginModal rollback flows
