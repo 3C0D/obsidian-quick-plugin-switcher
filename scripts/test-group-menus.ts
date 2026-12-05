@@ -703,3 +703,44 @@ console.log('6 Delete group-removal visibility and menu-hint checks passed.');
   }
   console.log('8 community hidden-filter consistency checks passed.');
 }
+
+// Hotkey prefix detection must include ":" so "notes" never matches "notes-sync:open",
+// and desktop context menus must populate Plugin features synchronously inside Menu#addItem.
+{
+  const mcSource = ts.createSourceFile(
+    'modal_components.ts',
+    fs.readFileSync('src/modal_components.ts', 'utf8'),
+    ts.ScriptTarget.Latest,
+    true
+  );
+  const hkeyStmt = mcSource.statements.find(
+    (s) =>
+      ts.isVariableStatement(s) &&
+      s.declarationList.declarations.some((d) => d.name.getText(mcSource) === 'getHkeyCondition')
+  )!;
+  const utilsSource = ts.createSourceFile(
+    'utils.ts',
+    fs.readFileSync('src/utils.ts', 'utf8'),
+    ts.ScriptTarget.Latest,
+    true
+  );
+  const prefixFn = utilsSource.statements.find(
+    (s) => ts.isFunctionDeclaration(s) && s.name?.text === 'hasKeyStartingWith'
+  )!;
+  const hkeyCode = ts.transpileModule(
+    `${prefixFn.getText(utilsSource)}\n${hkeyStmt.getText(mcSource)}`,
+    { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }
+  ).outputText;
+  const hkeyExports: any = {};
+  new Function('exports', hkeyCode)(hkeyExports);
+  const fakeModal = {
+    app: { commands: { commands: { 'notes-sync:open': {}, 'other:cmd': {} } } }
+  };
+  assert.strictEqual(hkeyExports.getHkeyCondition(fakeModal, { id: 'notes' }), false);
+  assert.strictEqual(hkeyExports.getHkeyCondition(fakeModal, { id: 'notes-sync' }), true);
+
+  const cmText = fs.readFileSync('src/context_menus.ts', 'utf8');
+  assert.equal(/\.addItem\(\s*async\b/.test(cmText), false, 'Menu#addItem callbacks must stay synchronous');
+  assert.equal(/const pluginFeatureSubmenu\s*=\s*async\b/.test(cmText), false);
+  console.log('4 hotkey-prefix and synchronous submenu checks passed.');
+}

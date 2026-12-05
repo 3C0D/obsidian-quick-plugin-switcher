@@ -869,7 +869,7 @@ export const showHotkeysFor = async function (
 		return;
 	}
 
-	const condition = await getHkeyCondition(modal, pluginItem);
+	const condition = getHkeyCondition(modal, pluginItem);
 	if (!condition) {
 		new Notice('No HotKeys on this plugin', 2500);
 		return;

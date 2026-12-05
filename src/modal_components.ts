@@ -580,13 +580,13 @@ export const itemTextComponent = (
 	return input;
 };
 
-export const getHkeyCondition = async function (
+export const getHkeyCondition = function (
 	modal: QPSModal | CPModal,
 	item: PluginInstalled | PluginCommInfo
-): Promise<boolean> {
+): boolean {
 	const pluginCommands = modal.app.commands.commands;
-	// command keys are "plugin-id:command-name", so we only need the plugin id as prefix
-	return hasKeyStartingWith(pluginCommands, item.id);
+	// Command keys are "plugin-id:command-name"; include ":" to avoid prefix collisions.
+	return hasKeyStartingWith(pluginCommands, `${item.id}:`);
 };
 
 export const openGitHubRepo = async (

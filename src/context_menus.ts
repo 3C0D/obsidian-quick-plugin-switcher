@@ -58,14 +58,13 @@ import { TargetPlatform } from './types/variables.ts';
 import { getSelectedContent, withHint } from './utils.ts';
 
 /** Submenu items for info, github, settings and hotkeys — shared between desktop context menu and mobile. */
-const pluginFeatureSubmenu = async (
+/** Populates plugin-level actions synchronously; callers must call ensureCatalog() first. */
+const pluginFeatureSubmenu = (
 	evt: MouseEvent | TouchEvent,
 	submenu: Menu,
 	pluginItem: PluginInstalled,
 	modal: QPSModal
-): Promise<void> => {
-	// Community page / update entries depend on the catalog: no-op once it is in memory.
-	await modal.plugin.ensureCatalog();
+): void => {
 	const { settings } = modal.plugin;
 	const { installed } = settings;
 	const id = pluginItem.id;
@@ -111,7 +110,7 @@ const pluginFeatureSubmenu = async (
 	);
 
 	// helped by hotkey-helper code, even if it is extremly simplified
-	const condition = await getHkeyCondition(modal, pluginItem);
+	const condition = getHkeyCondition(modal, pluginItem);
 	submenu.addItem((item) =>
 		item
 			.setTitle(withHint('Modify hotkeys', 'h'))
@@ -345,13 +344,13 @@ export async function contextMenuQPS(
 	const menu = new Menu();
 
 	if (!modal.app.isMobile) {
-		menu.addItem(async (item) => {
+		menu.addItem((item) => {
 			item.setTitle('Plugin features').setIcon('package-plus');
 			const submenu = (item as MenuItem).setSubmenu() as Menu;
-			await pluginFeatureSubmenu(evt, submenu, matchingItem, modal);
+			pluginFeatureSubmenu(evt, submenu, matchingItem, modal);
 		});
 	} else {
-		await pluginFeatureSubmenu(evt, menu, matchingItem, modal);
+		pluginFeatureSubmenu(evt, menu, matchingItem, modal);
 	}
 	if (!modal.app.isMobile) {
 		menu.addItem((item) =>
