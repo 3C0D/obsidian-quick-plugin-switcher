@@ -262,7 +262,7 @@ Open **`⋮` → Import / export plugins** in the Installed Plugins window to mi
 
 ![Save and install plugins submenu for vault imports and JSON lists](img/save_install_menu.png)
 
-- **Install (or Install & enable) plugins based on another Vault**: choose a known vault or browse for one, then select its configuration folder to import matching community plugins.
+- **Import plugins from another Vault**: choose a known vault or browse for one (`.obsidian` auto-detected), pick plugins in a modal showing **Official / Unofficial** tags and version status, optionally copy plugin `data.json`, sync enabled state from the source vault or adjust each plugin's **Enabled** switch individually (works offline for both official and unofficial plugins).
 - **Export plugins (or Export only QPS) to another Vault**: copy full selected plugin folders (including settings/data, excluding `.git` and QPS cache files) into another vault. Shows **Official / Unofficial** tags, leaves existing target plugins unchecked by default, flags version differences/downgrades, asks confirmation before overwriting, and includes a **Sync enabled state** toggle (on by default) to keep exported plugins enabled or disabled as in the current vault.
 - **Save installed plugins to JSON list**: exports a JSON array of installed plugin IDs via the OS save dialog.
 - **Install (or Install & enable) plugins from a JSON list**: installs catalog plugins from an exported JSON ID list.

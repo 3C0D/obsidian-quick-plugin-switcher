@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import ts from 'typescript';
+import { compare, valid } from 'semver';
 import { isValidPluginId } from '../src/plugin_id.ts';
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'qps-vault-import-'));
@@ -14,55 +15,143 @@ class FileSystemAdapter {
 }
 const notices: string[] = [];
 const dialogs: any[] = [];
+const importConfirms: string[] = [];
+const importConfirmAnswer = true;
 let choices: (string[] | undefined)[] = [];
+let configFolderPick: string | null | undefined;
 let saveChoice: string | undefined;
 let installed: string[][] = [];
-let installedIds: string[] = ['p', 'q'];
+const installedIds: string[] = ['p', 'q'];
 let ensureCatalogCalls = 0;
 let catalogReady = true;
-let unloading = false;
+const unloading = false;
+let openedImportModal: any = null;
+const getOpenedImportModal = (): any => openedImportModal;
+let reOpenCalls = 0;
 const Platform = { isDesktop: true, isWin: process.platform === 'win32' };
-const file = ts.createSourceFile(
-  'sync.ts',
-  fs.readFileSync('src/community_sync.ts', 'utf8'),
-  ts.ScriptTarget.Latest,
-  true
-);
-const code = ts.transpileModule(
-  file.statements
-    .filter((node) => ts.isFunctionDeclaration(node))
-    .map((node) => node.getText(file))
-    .join('\n'),
-  {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
+
+class MockImportModal {
+  contentEl = { empty() {} };
+  modalEl = { addClass() {} };
+  constructor(public app: unknown) {}
+  open() {
+    openedImportModal = this;
   }
-).outputText;
-const exports: any = {};
-new Function(
-  'exports',
-  'Platform',
-  'isValidPluginId',
-  'Notice',
-  'FileSystemAdapter',
-  'window',
-  'installAllPluginsInGroup',
-  'getInstalled',
-  'isCommunityPluginCatalogLoaded',
-  'isDevelopmentFolder',
-  'getKnownVaultPaths',
-  'chooseKnownVault',
-  'console',
-  code
-)(
-  exports,
-  Platform,
-  isValidPluginId,
-  class {
-    constructor(message: string) {
-      notices.push(message);
+  close() {}
+}
+
+// Transpile real vault_export helpers for reuse in community_sync tests.
+const sharedExportMod: any = {};
+const sharedExportCode = ts.transpileModule(fs.readFileSync('src/vault_export.ts', 'utf8'), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
+}).outputText;
+new Function('exports', 'require', 'window', 'console', sharedExportCode)(
+  sharedExportMod,
+  (id: string) => {
+    if (id === 'obsidian') {
+      return {
+        ButtonComponent: class {},
+        FileSystemAdapter,
+        Modal: class {},
+        Setting: class {},
+        SuggestModal: class {},
+        Notice: class {},
+        Platform
+      };
     }
+    if (id === 'semver') return { compare, valid };
+    if (id === './plugin_id.ts') return { isValidPluginId };
+    if (id === './modal_utils.ts') {
+      return {
+        SELF_PLUGIN_ID: 'quick-plugin-switcher',
+        isDevelopmentFolder: (dir: string) => fs.existsSync(path.join(dir, '.git')),
+        getPluginFolderPath: (_app: unknown, pluginId: string) => `.obsidian/plugins/${pluginId}`,
+        isCommunityPluginCatalogLoaded: (settings: { plugins?: string[] }) =>
+          Array.isArray(settings?.plugins) && settings.plugins.length > 0,
+        isUnofficialPlugin: (_app: unknown, item: { id: string }, settings: { plugins?: string[] }) =>
+          !(settings?.plugins ?? []).includes(item.id)
+      };
+    }
+    if (id === './secondary_modals.ts') return { confirm: async () => true };
+    if (id === './vault_chooser.ts') {
+      return {
+        chooseKnownVault: async () => null,
+        getKnownVaultEntries: () => [],
+        isKnownVaultOpen: () => false
+      };
+    }
+    throw new Error(`Unexpected shared export import: ${id}`);
   },
-  FileSystemAdapter,
+  { require: (id: string) => (id === 'fs' ? fs : path) },
+  { warn: () => {}, error: () => {} }
+);
+
+const syncCode = ts.transpileModule(fs.readFileSync('src/community_sync.ts', 'utf8'), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
+}).outputText;
+const exports: any = {};
+new Function('exports', 'require', 'window', 'console', syncCode)(
+  exports,
+  (id: string) => {
+    if (id === 'obsidian') {
+      return {
+        ButtonComponent: class {},
+        FileSystemAdapter,
+        Modal: MockImportModal,
+        Notice: class {
+          constructor(message: unknown) {
+            notices.push(String(message));
+          }
+        },
+        Platform,
+        setIcon: () => {},
+        Setting: class {},
+        ToggleComponent: class {}
+      };
+    }
+    if (id === './groups.ts') {
+      return {
+        installAllPluginsInGroup: async (_modal: unknown, ids: string[]) => {
+          installed.push(ids);
+        }
+      };
+    }
+    if (id === './modal_utils.ts') {
+      return {
+        SELF_PLUGIN_ID: 'quick-plugin-switcher',
+        getInstalled: () => installedIds,
+        getOfficialCommunityPluginIds: (settings: { plugins?: string[] }) => settings.plugins ?? [],
+        isCommunityPluginCatalogLoaded: (settings: { plugins?: string[] }) =>
+          Array.isArray(settings.plugins) && settings.plugins.length > 0,
+        isDevelopmentFolder: (dir: string) => fs.existsSync(path.join(dir, '.git')),
+        reOpenModal: async () => {
+          reOpenCalls++;
+        }
+      };
+    }
+    if (id === './plugin_id.ts') return { isValidPluginId };
+    if (id === './secondary_modals.ts') {
+      return {
+        confirm: async (_app: unknown, message: string) => {
+          importConfirms.push(message);
+          return importConfirmAnswer;
+        }
+      };
+    }
+    if (id === './vault_chooser.ts') {
+      return {
+        getKnownVaultEntries: () => [],
+        chooseKnownVault: async () => undefined
+      };
+    }
+    if (id === './vault_export.ts') {
+      return {
+        ...sharedExportMod,
+        chooseVaultConfigFolder: async () => configFolderPick
+      };
+    }
+    throw new Error(`Unexpected community_sync import: ${id}`);
+  },
   {
     require: (id: string) => (id === 'fs' ? fs : path),
     electron: {
@@ -80,25 +169,34 @@ new Function(
       }
     }
   },
-  async (_modal: unknown, ids: string[]) => {
-    installed.push(ids);
-  },
-  () => installedIds,
-  (settings: { plugins?: string[] }) => Array.isArray(settings.plugins) && settings.plugins.length > 0,
-  () => false,
-  () => [],
-  async () => undefined,
   { warn: () => {}, error: () => {} }
 );
+
 const current = path.join(root, 'a', 'Notes');
 const source = path.join(root, 'b', 'Notes');
 for (const vault of [current, source]) fs.mkdirSync(vault, { recursive: true });
 for (const folder of ['.obsidian', '.custom']) {
   const plugin = path.join(source, folder, 'plugins', 'p');
   fs.mkdirSync(plugin, { recursive: true });
-  fs.writeFileSync(path.join(plugin, 'manifest.json'), JSON.stringify({ id: 'p' }));
-  fs.writeFileSync(path.join(plugin, 'main.js'), '');
+  fs.writeFileSync(path.join(plugin, 'manifest.json'), JSON.stringify({ id: 'p', name: 'Plugin P', version: '1.2.0' }));
+  fs.writeFileSync(path.join(plugin, 'main.js'), 'console.log("p");');
+  fs.writeFileSync(path.join(plugin, 'data.json'), '{"src":true}');
+  const unofficial = path.join(source, folder, 'plugins', 'u-unofficial');
+  fs.mkdirSync(unofficial, { recursive: true });
+  fs.writeFileSync(path.join(unofficial, 'manifest.json'), JSON.stringify({ id: 'u-unofficial', name: 'Unofficial U', version: '0.5.0' }));
+  fs.writeFileSync(path.join(unofficial, 'main.js'), 'console.log("u");');
+  fs.writeFileSync(path.join(unofficial, 'data.json'), '{"u":1}');
+  // Self plugin (QPS) in source must be skipped on live import.
+  const qps = path.join(source, folder, 'plugins', 'quick-plugin-switcher');
+  fs.mkdirSync(qps, { recursive: true });
+  fs.writeFileSync(path.join(qps, 'manifest.json'), JSON.stringify({ id: 'quick-plugin-switcher', version: '9.5.0' }));
+  fs.writeFileSync(path.join(qps, 'main.js'), '');
+  fs.writeFileSync(path.join(source, folder, 'community-plugins.json'), JSON.stringify(['p']));
 }
+
+const enabledInCurrent = new Set<string>();
+const runningInCurrent = new Set<string>();
+let loadManifestsCalls = 0;
 const modal: any = {
   app: {
     vault: {
@@ -108,10 +206,21 @@ const modal: any = {
       create: async () => {
         throw new Error('vault.create must never be called for desktop-only JSON export');
       }
+    },
+    plugins: {
+      manifests: {} as Record<string, any>,
+      enabledPlugins: enabledInCurrent,
+      getPlugin: (id: string) => (runningInCurrent.has(id) ? {} : null),
+      loadManifests: async () => { loadManifestsCalls++; },
+      enablePluginAndSave: async (id: string) => { enabledInCurrent.add(id); runningInCurrent.add(id); },
+      disablePluginAndSave: async (id: string) => { enabledInCurrent.delete(id); runningInCurrent.delete(id); },
+      disablePlugin: async (id: string) => { runningInCurrent.delete(id); }
     }
   },
   plugin: {
     isUnloading: () => unloading,
+    trackModal: () => true,
+    untrackModal: () => {},
     ensureCatalog: async () => {
       ensureCatalogCalls++;
       if (catalogReady) {
@@ -119,49 +228,113 @@ const modal: any = {
         modal.plugin.settings.commPlugins = { p: { id: 'p', repo: 'owner/p' } };
       }
     },
-    settings: { plugins: [] as string[], commPlugins: {} as Record<string, unknown> }
+    settings: {
+      plugins: [] as string[],
+      commPlugins: {} as Record<string, unknown>,
+      installed: {} as Record<string, { enabled: boolean }>
+    }
   }
 };
-async function run(answer: (string[] | undefined)[]): Promise<void> {
+async function run(answer: (string[] | undefined)[], pickedConfig?: string | null): Promise<void> {
   notices.length = 0;
   dialogs.length = 0;
+  importConfirms.length = 0;
   installed = [];
+  openedImportModal = null;
+  configFolderPick = pickedConfig;
   choices = [...answer];
   modal.plugin.settings.plugins = [];
   modal.plugin.settings.commPlugins = {};
   await exports.installPluginFromOtherVault(modal);
 }
 try {
-  await run([[source], [path.join(source, '.obsidian')]]);
-  assert.deepEqual(installed, [['p']]); // Same basename, different vault.
-  assert.equal(dialogs[1].defaultPath, path.join(source, '.obsidian'));
-  assert.ok(dialogs[1].properties.includes('showHiddenFiles'));
-  await run([[source], [path.join(source, '.custom')]]);
-  assert.deepEqual(installed, [['p']]); // Custom source even when .obsidian exists.
+  // Multi-config source vault uses SuggestModal (no 2nd OS Explorer dialog).
+  await run([[source]], path.join(source, '.obsidian'));
+  assert.equal(dialogs.length, 1);
+  assert.ok(openedImportModal);
+  assert.deepEqual(
+    openedImportModal.config.candidates.map((c: any) => [c.id, c.origin, c.sourceEnabled]),
+    [
+      ['p', 'official', true],
+      ['u-unofficial', 'unofficial', false]
+    ]
+  );
+  assert.equal(openedImportModal.copyPluginData, true);
+  assert.equal(openedImportModal.syncEnabledState, true);
+  assert.equal(openedImportModal.enabledStates.get('p'), true);
+  assert.equal(openedImportModal.enabledStates.get('u-unofficial'), false);
+
+  // Toggling syncEnabledState off turns all switches off; turning back on restores sourceEnabled; per-row override works.
+  openedImportModal.applySyncEnabledState(false);
+  assert.equal(openedImportModal.enabledStates.get('p'), false);
+  openedImportModal.applySyncEnabledState(true);
+  assert.equal(openedImportModal.enabledStates.get('p'), true);
+  openedImportModal.enabledStates.set('u-unofficial', true);
+
+  // Execute live import: copies both official & unofficial folders, reloads manifests, applies per-row switches, shows rocket notice.
+  await openedImportModal.runImport();
+  const curPlugins = path.join(current, '.custom', 'plugins');
+  assert.equal(fs.readFileSync(path.join(curPlugins, 'p', 'data.json'), 'utf8'), '{"src":true}');
+  assert.equal(fs.readFileSync(path.join(curPlugins, 'u-unofficial', 'data.json'), 'utf8'), '{"u":1}');
+  assert.equal(loadManifestsCalls, 1);
+  assert.equal(enabledInCurrent.has('p'), true);
+  assert.equal(enabledInCurrent.has('u-unofficial'), true);
+  assert.equal(reOpenCalls, 1);
+  assert.ok(String(notices[0]).includes('🚀'));
+
+  // Re-import existing plugin with copyPluginData=false preserves local data.json and asks overwrite confirmation.
+  fs.writeFileSync(path.join(curPlugins, 'p', 'data.json'), '{"local":true}');
+  modal.app.plugins.manifests.p = { id: 'p', name: 'Plugin P', version: '2.0.0' };
+  await run([[source]], path.join(source, '.custom'));
+  assert.deepEqual([...openedImportModal.selectedIds], []); // Both already exist in target.
+  assert.equal(openedImportModal.config.candidates[0].status, 'downgrade');
+  openedImportModal.selectedIds.add('p');
+  openedImportModal.copyPluginData = false;
+  openedImportModal.enabledStates.set('p', false);
+  await openedImportModal.runImport();
+  assert.equal(importConfirms.length, 1);
+  assert.ok(importConfirms[0].includes('downgraded'));
+  assert.equal(fs.readFileSync(path.join(curPlugins, 'p', 'data.json'), 'utf8'), '{"local":true}');
+  assert.equal(enabledInCurrent.has('p'), false);
+
+  // Clean up installed test plugins for remaining identity/error checks.
+  fs.rmSync(curPlugins, { recursive: true, force: true });
+  modal.app.plugins.manifests = {};
+
   await run([[current]]);
   assert.equal(dialogs.length, 1);
-  assert.equal(installed.length, 0);
+  assert.equal(openedImportModal, null);
   const alias = path.join(root, 'alias');
   fs.symlinkSync(current, alias, 'dir');
   await run([[alias]]);
   assert.equal(dialogs.length, 1);
-  assert.equal(installed.length, 0);
+  assert.equal(openedImportModal, null);
   await run([undefined]);
-  assert.equal(installed.length, 0);
-  await run([[source], undefined]);
-  assert.equal(installed.length, 0);
-  await run([[source], [current]]);
-  assert.equal(installed.length, 0);
+  assert.equal(openedImportModal, null);
+  await run([[source]], undefined);
+  assert.equal(openedImportModal, null);
+  // Browse manually inside multi-config picker rejects config outside source vault or missing plugins folder.
+  await run([[source], [current]], null);
+  assert.equal(openedImportModal, null);
   assert.ok(notices.length);
-  await run([[source], [path.join(source, 'missing')]]);
-  assert.equal(installed.length, 0);
+  await run([[source], [path.join(source, 'missing')]], null);
+  assert.equal(openedImportModal, null);
   assert.ok(notices.length);
-  fs.rmSync(path.join(source, '.obsidian'), { recursive: true });
-  await run([[source], [path.join(source, '.custom')]]);
-  assert.equal(dialogs[1].defaultPath, path.join(source, '.custom'));
-  assert.deepEqual(installed, [['p']]);
 
-  // A malformed entry before the valid plugin must not abort the source scan.
+  // Single config folder (.custom after removing .obsidian) is auto-detected directly with ZERO 2nd dialog!
+  fs.rmSync(path.join(source, '.obsidian'), { recursive: true });
+  await run([[source]]);
+  assert.equal(dialogs.length, 1);
+  assert.ok(openedImportModal);
+
+  // Offline vault import succeeds with neutral ('unknown') origins instead of blocking.
+  catalogReady = false;
+  await run([[source]]);
+  assert.ok(getOpenedImportModal());
+  assert.equal(getOpenedImportModal().config.candidates.every((c: any) => c.origin === 'unknown'), true);
+  catalogReady = true;
+
+  // A malformed entry before the valid plugins must not abort the source scan.
   const pluginsRoot = path.join(source, '.custom', 'plugins');
   for (const [folder, manifest] of [
     ['a-broken-json', '{broken'], ['b-null', 'null'], ['c-missing-id', '{}'],
@@ -172,36 +345,28 @@ try {
     fs.writeFileSync(path.join(directory, 'manifest.json'), manifest);
     fs.writeFileSync(path.join(directory, 'main.js'), '');
   }
-  // A directory where manifest.json should be simulates an unreadable manifest.
   fs.mkdirSync(path.join(pluginsRoot, 'f-unreadable', 'manifest.json'), { recursive: true });
   fs.writeFileSync(path.join(pluginsRoot, 'f-unreadable', 'main.js'), '');
-  await run([[source], [path.join(source, '.custom')]]);
-  assert.deepEqual(installed, [['p']]);
+  await run([[source]]);
+  assert.equal(getOpenedImportModal().config.candidates.length, 2);
   assert.equal(notices.length, 1);
   for (const folder of ['a-broken-json', 'b-null', 'c-missing-id', 'd-invalid-id', 'e-wrong-type', 'f-unreadable']) {
-    assert.ok(notices[0].includes(folder));
+    assert.ok(String(notices[0]).includes(folder));
   }
   fs.rmSync(path.join(pluginsRoot, 'p'), { recursive: true });
-  await run([[source], [path.join(source, '.custom')]]);
-  assert.deepEqual(installed, []);
-  assert.ok(notices.some(message => message.includes('Found no plugin')));
-  assert.ok(notices.some(message => message.includes('a-broken-json')));
+  fs.rmSync(path.join(pluginsRoot, 'u-unofficial'), { recursive: true });
+  await run([[source]]);
+  assert.equal(openedImportModal, null);
+  assert.ok(notices.some(message => String(message).includes('Found no plugin')));
+  assert.ok(notices.some(message => String(message).includes('a-broken-json')));
   console.log('PASS invalid/unreadable manifests are isolated; valid plugins continue; all-invalid source is reported.');
   Platform.isDesktop = false;
   const callsBeforeMobile = ensureCatalogCalls;
   await run([[source]]);
   assert.equal(dialogs.length, 0);
-  assert.equal(installed.length, 0);
+  assert.equal(openedImportModal, null);
   assert.equal(ensureCatalogCalls, callsBeforeMobile, 'mobile vault import must exit before loading catalog');
-
-  // Vault import fails fast before opening OS dialogs when catalog cannot be loaded.
   Platform.isDesktop = true;
-  catalogReady = false;
-  await run([[source]]);
-  assert.equal(dialogs.length, 0);
-  assert.equal(installed.length, 0);
-  assert.ok(notices.some((message) => message.includes('Community catalog not loaded')));
-  catalogReady = true;
 
   // JSON list import calls ensureCatalog(), skips dialogs when catalog unavailable, and handles empty matches & mobile.
   const listFile = path.join(root, 'plugins.json');
@@ -338,6 +503,10 @@ try {
   clickHandler!({});
   assert.equal(menuTitles.includes('Import / export plugins'), false);
   assert.equal(menuTitles.includes('Toggle all plugins'), true);
+
+  const componentsSrc = fs.readFileSync('src/modal_components.ts', 'utf8');
+  assert.equal(componentsSrc.includes("'Import plugins from another Vault'"), true);
+  assert.equal(componentsSrc.includes('based on another Vault'), false);
 
   console.log('18 vault/JSON sync scenarios passed (identity, catalog preload, desktop export notice, mobile hiding).');
 } finally {

@@ -123,7 +123,7 @@ interface ConfigFolderChoice {
 }
 
 /** null = browse manually; undefined = cancelled. */
-function chooseVaultConfigFolder(
+export function chooseVaultConfigFolder(
 	app: App,
 	configPaths: string[],
 	path: ExportPath
@@ -340,28 +340,52 @@ export function syncTargetCommunityPlugins(
 	}
 }
 
+/** Reads a vault config folder's community-plugins.json into a set of enabled IDs. */
+export function readVaultEnabledPluginIds(
+	fs: ExportFs,
+	path: ExportPath,
+	configPath: string
+): Set<string> {
+	const filePath = path.join(configPath, 'community-plugins.json');
+	try {
+		if (!fs.existsSync(filePath)) return new Set();
+		const parsed: unknown = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
+		if (!Array.isArray(parsed)) return new Set();
+		return new Set(parsed.filter((entry): entry is string => typeof entry === 'string'));
+	} catch {
+		return new Set();
+	}
+}
+
 function copyDirectoryContents(
 	fs: ExportFs,
 	path: ExportPath,
 	sourceDir: string,
 	destDir: string,
 	pluginId: string,
-	isRoot: boolean
+	isRoot: boolean,
+	skipRootDataJson: boolean
 ): void {
 	fs.mkdirSync(destDir, { recursive: true });
 	for (const entryName of fs.readdirSync(sourceDir)) {
 		if (shouldSkipExportEntry(pluginId, entryName, isRoot)) continue;
+		if (isRoot && skipRootDataJson && entryName.toLowerCase() === 'data.json') continue;
 		const srcPath = path.join(sourceDir, entryName);
 		const destPath = path.join(destDir, entryName);
 		const stat = fs.lstatSync(srcPath);
 		// Skip symlinks to avoid leaking external files or looping indefinitely.
 		if (stat.isSymbolicLink()) continue;
 		if (stat.isDirectory()) {
-			copyDirectoryContents(fs, path, srcPath, destPath, pluginId, false);
+			copyDirectoryContents(fs, path, srcPath, destPath, pluginId, false, false);
 		} else if (stat.isFile()) {
 			fs.copyFileSync(srcPath, destPath);
 		}
 	}
+}
+
+export interface CopyPluginDirectoryOptions {
+	/** When false, skips source root data.json and preserves any existing target data.json. */
+	copyData?: boolean;
 }
 
 /**
@@ -373,15 +397,23 @@ export function copyPluginDirectoryAtomic(
 	path: ExportPath,
 	sourceDir: string,
 	targetDir: string,
-	pluginId: string
+	pluginId: string,
+	options: CopyPluginDirectoryOptions = {}
 ): void {
+	const skipRootDataJson = options.copyData === false;
 	const nonce = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 	const tempDir = `${targetDir}.qps-export-tmp-${nonce}`;
 	const backupDir = `${targetDir}.qps-export-bak-${nonce}`;
 	let movedExistingToBackup = false;
 
 	try {
-		copyDirectoryContents(fs, path, sourceDir, tempDir, pluginId, true);
+		copyDirectoryContents(fs, path, sourceDir, tempDir, pluginId, true, skipRootDataJson);
+		if (skipRootDataJson) {
+			const existingDataPath = path.join(targetDir, 'data.json');
+			if (fs.existsSync(existingDataPath) && fs.lstatSync(existingDataPath).isFile()) {
+				fs.copyFileSync(existingDataPath, path.join(tempDir, 'data.json'));
+			}
+		}
 		if (fs.existsSync(targetDir)) {
 			fs.renameSync(targetDir, backupDir);
 			movedExistingToBackup = true;
@@ -419,7 +451,13 @@ export function copyPluginDirectoryAtomic(
 	}
 }
 
-function formatStatusBadge(candidate: ExportPluginCandidate): {
+export function formatStatusBadge(
+	candidate: Pick<
+		ExportPluginCandidate,
+		'existsInTarget' | 'status' | 'sourceVersion' | 'targetVersion'
+	>,
+	newerLabel = 'Target is newer'
+): {
 	text: string;
 	cls: string;
 } {
@@ -434,7 +472,7 @@ function formatStatusBadge(candidate: ExportPluginCandidate): {
 			};
 		case 'downgrade':
 			return {
-				text: `⚠ Target is newer (${candidate.targetVersion} > ${candidate.sourceVersion})`,
+				text: `⚠ ${newerLabel} (${candidate.targetVersion} > ${candidate.sourceVersion})`,
 				cls: 'qps-export-badge-downgrade'
 			};
 		case 'same':
@@ -572,7 +610,7 @@ class ExportToVaultModal extends Modal {
 
 		contentEl.createDiv({
 			cls: 'setting-item-description qps-export-note',
-			text: 'Copies each plugin folder with its data. Already installed plugins are unchecked.'
+			text: 'Copies each plugin folder with its data.'
 		});
 
 		const syncSetting = new Setting(contentEl)

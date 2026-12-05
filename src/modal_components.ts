@@ -237,18 +237,10 @@ export const populatePluginListMenu = (
 ): void => {
 	menu.addItem((item) =>
 		item
-			.setTitle('Install plugins based on another Vault')
-			.setIcon('book-copy')
+			.setTitle('Import plugins from another Vault')
+			.setIcon('download')
 			.onClick(async () => {
 				await installPluginFromOtherVault(modal);
-			})
-	);
-	menu.addItem((item) =>
-		item
-			.setTitle('Install & enable plugins based on another Vault')
-			.setIcon('book-copy')
-			.onClick(async () => {
-				await installPluginFromOtherVault(modal, true);
 			})
 	);
 	menu.addItem((item) =>
