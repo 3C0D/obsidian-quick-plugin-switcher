@@ -260,6 +260,8 @@ Une case n’est cochée qu’après modification, vérifications automatiques e
 
 ### Phase 4 — Build, scripts et publication (`CHANGEMENTS_FUTURS.md`)
 - [ ] **23.** Hook `preversion` bloquant `yarn version`, script `yarn test:all`, cible `es2022` dans `scripts/esbuild.config.ts`, durcissement de `.github/workflows/release.yml` (`C1`–`C4`).
+- [ ] **23 bis.** Réévoquer la gestion de `src/styles.css` vs `styles.css` à la racine (en cohérence avec le dépôt partagé `plugin config`).
+  - *Explication relevée dans `scripts/esbuild.config.ts:124-139` :* le build cherche dans l’ordre `src/styles.scss` → `src/styles.css` → `styles.css` (racine). En mode `production` (`yarn build`), `esbuild` active `minify: true` et écrit dans `styles.css` à la racine. Quand `src/styles.css` existe (cas actuel de QPS), il reste lisible et `styles.css` racine est sa copie minifiée (suivie par Git, contrairement à `main.js` qui est ignoré). En revanche, **quand `src/styles.css` n’existe pas**, `esbuild` lit `styles.css` à la racine et **s’écrase lui-même en version condensée/minifiée** (avec `outbase` pointant vers `src`). À revoir à la fin : suivi Git de `styles.css` racine vs `.gitignore`, et protection contre l’auto-écrasement si le CSS est placé à la racine.
 
 ### Phase 5 — Session finale de maintenance (`CHANGEMENTS_FUTURS.md`, ex-H2)
 - [ ] **24.** Commit 1 : `yarn upgrade` (`obsidian` → `1.16.0`, `obsidian-typings` → `6.64.0`, etc., en gardant `latest`/`*`) + adaptation des API dépréciées (`setWarning` → `setDestructive`, `setDynamicTooltip`) + ajout éventuel d’`eslint-plugin-obsidianmd`.
