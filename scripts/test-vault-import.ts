@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import ts from 'typescript';
+import { isValidPluginId } from '../src/plugin_id.ts';
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'qps-vault-import-'));
 class FileSystemAdapter {
@@ -33,6 +34,7 @@ const exports: any = {};
 new Function(
   'exports',
   'Platform',
+  'isValidPluginId',
   'Notice',
   'FileSystemAdapter',
   'window',
@@ -45,6 +47,7 @@ new Function(
 )(
   exports,
   Platform,
+  isValidPluginId,
   class {
     constructor(message: string) {
       notices.push(message);
@@ -127,6 +130,33 @@ try {
   await run([[source], [path.join(source, '.custom')]]);
   assert.equal(dialogs[1].defaultPath, path.join(source, '.custom'));
   assert.deepEqual(installed, [['p']]);
+
+  // A malformed entry before the valid plugin must not abort the source scan.
+  const pluginsRoot = path.join(source, '.custom', 'plugins');
+  for (const [folder, manifest] of [
+    ['a-broken-json', '{broken'], ['b-null', 'null'], ['c-missing-id', '{}'],
+    ['d-invalid-id', '{"id":"../unsafe"}'], ['e-wrong-type', '{"id":42}']
+  ]) {
+    const directory = path.join(pluginsRoot, folder);
+    fs.mkdirSync(directory);
+    fs.writeFileSync(path.join(directory, 'manifest.json'), manifest);
+    fs.writeFileSync(path.join(directory, 'main.js'), '');
+  }
+  // A directory where manifest.json should be simulates an unreadable manifest.
+  fs.mkdirSync(path.join(pluginsRoot, 'f-unreadable', 'manifest.json'), { recursive: true });
+  fs.writeFileSync(path.join(pluginsRoot, 'f-unreadable', 'main.js'), '');
+  await run([[source], [path.join(source, '.custom')]]);
+  assert.deepEqual(installed, [['p']]);
+  assert.equal(notices.length, 1);
+  for (const folder of ['a-broken-json', 'b-null', 'c-missing-id', 'd-invalid-id', 'e-wrong-type', 'f-unreadable']) {
+    assert.ok(notices[0].includes(folder));
+  }
+  fs.rmSync(path.join(pluginsRoot, 'p'), { recursive: true });
+  await run([[source], [path.join(source, '.custom')]]);
+  assert.deepEqual(installed, []);
+  assert.ok(notices.some(message => message.includes('Found no plugin')));
+  assert.ok(notices.some(message => message.includes('a-broken-json')));
+  console.log('PASS invalid/unreadable manifests are isolated; valid plugins continue; all-invalid source is reported.');
   Platform.isDesktop = false;
   await run([[source]]);
   assert.equal(dialogs.length, 0);

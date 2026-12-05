@@ -10,7 +10,7 @@ const indices = (value: unknown): number[] => Array.isArray(value) ? [...new Set
 /** Compare only normalized values. Shared branches (notably the catalog) are skipped.
  * Object key order is irrelevant; no serialization or traversal of untouched data.
  */
-function sameSettingValue(before: unknown, after: unknown): boolean {
+export function sameSettingValue(before: unknown, after: unknown): boolean {
 	if (Object.is(before, after)) return true;
 	if (Array.isArray(before) || Array.isArray(after)) {
 		return Array.isArray(before) && Array.isArray(after) &&

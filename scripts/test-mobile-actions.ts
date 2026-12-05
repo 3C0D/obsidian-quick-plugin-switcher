@@ -121,7 +121,7 @@ const touchFunction = source.statements.find(
   (node) => ts.isFunctionDeclaration(node) && node.name?.text === 'handleTouchStart'
 )!;
 const touchCode = ts.transpileModule(
-  `let touchCount = 0; const touchDelay = 300; let clickTimeout; let element; ${touchFunction.getText(source)}`,
+  source.statements.filter(node => ts.isFunctionDeclaration(node) && ['scheduleModalInteraction', 'handleTouchStart'].includes(node.name?.text ?? '')).map(node => node.getText(source)).join('\n'),
   { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }
 ).outputText;
 const taps: any = {};
@@ -149,7 +149,7 @@ new Function(
 );
 const readonlyName = { closest: () => null };
 const touch = { target: readonlyName, changedTouches: [{ clientX: 20, clientY: 30 }] };
-const mobileModal: any = {};
+const mobileModal: any = { interactionTimers: new Set() };
 taps.handleTouchStart(touch, mobileModal);
 assert.equal(doubles.length, 0);
 taps.handleTouchStart(touch, mobileModal);
@@ -320,3 +320,127 @@ assert.equal(renamed, 1);
 console.log(
   'PASS explicit mobile group menu button and rename action; no long press required.'
 );
+
+// Real individual-delay editor: invalid input must remain editable without saving.
+const delayDeclaration = source.statements.find(node => ts.isVariableStatement(node) &&
+  node.declarationList.declarations.some(declaration => declaration.name.getText(source) === 'openDelayEditor'))!;
+const editorCode = ts.transpileModule(delayDeclaration.getText(source), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
+}).outputText;
+let editorInput: any;
+const delayMessages: string[] = [];
+const pendingDelaySaves: Array<() => Promise<void>> = [];
+const editorExports: any = {};
+new Function('exports', 'createInput', 'setTooltip', 'Notice', 'scheduleModalInteraction', editorCode)(
+  editorExports,
+  () => editorInput,
+  () => {},
+  class { constructor(message: string) { delayMessages.push(message); } },
+  (_modal: unknown, callback: () => Promise<void>) => { pendingDelaySaves.push(callback); }
+);
+const mainSource = ts.createSourceFile('main_modal.ts', fs.readFileSync('src/main_modal.ts', 'utf8'), ts.ScriptTarget.Latest, true);
+const modalClass = mainSource.statements.find(node => ts.isClassDeclaration(node) && node.name?.text === 'QPSModal') as ts.ClassDeclaration;
+const updateDelay = modalClass.members.find(node => node.name?.getText(mainSource) === 'updateDelay')!.getText(mainSource);
+const delayRefreshes: string[] = [];
+const UpdateDelay = new Function('reOpenModal', 'delayedReEnable', 'TargetPlatform',
+  ts.transpileModule(`class DelayHarness { ${updateDelay} }`, {
+    compilerOptions: { target: ts.ScriptTarget.ES2022 }
+  }).outputText + '; return DelayHarness;'
+)(async () => { delayRefreshes.push('refresh'); }, async () => {}, {});
+for (const value of ['abc', '12abc', '-1', 'Infinity', 'NaN', '', '0', '2.5']) {
+  const item = { id: 'p', time: 4, delayed: true, enabled: false };
+  const modal = new UpdateDelay();
+  modal.plugin = { settings: { installed: { p: item } } };
+  modal.addDelay = async (id: string, input: { value: string }) => modal.updateDelay(id, input.value);
+  editorInput = { value, onblur: null, onkeydown: null };
+  const input = editorInput;
+  editorExports.openDelayEditor(modal, {}, item);
+  const valid = Number.isFinite(Number(value)) && Number(value) >= 0;
+  const beforeMessages = delayMessages.length;
+  const enter = input.onkeydown;
+  const blur = input.onblur;
+  enter({ key: 'Enter', preventDefault() {} });
+  if (!valid) {
+    assert.equal(delayMessages.length, beforeMessages + 1);
+    assert.equal(pendingDelaySaves.length, 0);
+    assert.equal(item.time, 4);
+    assert.equal(item.delayed, true);
+    assert.equal(input.onblur, blur);
+    assert.equal(input.onkeydown, enter);
+    input.value = '3';
+    enter({ key: 'Enter', preventDefault() {} });
+  }
+  blur(); // A blur already queued after Enter must not schedule a second save.
+  assert.equal(pendingDelaySaves.length, 1);
+  await pendingDelaySaves.shift()!();
+  assert.equal(item.time, valid ? Number(value) : 3);
+  assert.equal(item.delayed, item.time > 0);
+  assert.equal(modal.isDblClick, false);
+}
+assert.equal(delayRefreshes.length, 8);
+console.log('PASS 8 individual-delay validation/correction scenarios, single submit and actual storage (including decimals).');
+
+// Real interaction scheduler and touch handler with deterministic browser timers.
+const interactionCode = ts.transpileModule(source.statements.filter(node =>
+  ts.isFunctionDeclaration(node) && ['scheduleModalInteraction', 'clearModalInteractions', 'handleTouchStart'].includes(node.name?.text ?? '')
+).map(node => node.getText(source)).join('\n'), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
+}).outputText;
+const interactionExports: any = {};
+const tasks = new Map<number, () => void>();
+let nextTimer = 0;
+let singleTaps = 0;
+let doubleTaps = 0;
+new Function('exports', 'setTimeout', 'clearTimeout', 'handleClick', 'handleDblClick', interactionCode)(
+  interactionExports,
+  (callback: () => void) => { tasks.set(++nextTimer, callback); return nextTimer; },
+  (id: number) => tasks.delete(id),
+  async () => { singleTaps++; },
+  () => { doubleTaps++; }
+);
+function interactionModal(): any {
+  return { interactionTimers: new Set(), plugin: { isUnloading: () => false }, containerEl: { isConnected: true }, isDblClick: false };
+}
+const first = interactionModal();
+const second = interactionModal();
+interactionExports.handleTouchStart(touch, first);
+interactionExports.handleTouchStart(touch, second);
+assert.equal(doubleTaps, 0, 'different windows must not combine taps');
+assert.equal(tasks.size, 2);
+interactionExports.handleTouchStart(touch, first);
+assert.equal(doubleTaps, 1);
+assert.equal(first.interactionTimers.size, 0);
+assert.equal(second.interactionTimers.size, 1);
+interactionExports.clearModalInteractions(second);
+assert.equal(tasks.size, 0);
+assert.equal(second.touchState, undefined);
+for (const mode of ['open', 'closed', 'unloading', 'cleared']) {
+  const modal = interactionModal();
+  let ran = 0;
+  interactionExports.scheduleModalInteraction(modal, () => { ran++; }, 100);
+  const callback = tasks.get(nextTimer)!;
+  if (mode === 'closed') modal.containerEl.isConnected = false;
+  if (mode === 'unloading') modal.plugin.isUnloading = () => true;
+  if (mode === 'cleared') {
+    modal.isDblClick = true;
+    interactionExports.clearModalInteractions(modal);
+    assert.equal(modal.isDblClick, false);
+    assert.equal(tasks.has(nextTimer), false);
+  } else {
+    tasks.delete(nextTimer);
+    callback();
+  }
+  await new Promise<void>(resolve => setImmediate(resolve));
+  assert.equal(ran, mode === 'open' ? 1 : 0);
+  assert.equal(modal.interactionTimers.size, 0);
+}
+// Refresh/close hooks must both clear each window's actual interaction state.
+for (const filePath of ['src/main_modal.ts', 'src/community-plugins_modal.ts']) {
+  const file = ts.createSourceFile(filePath, fs.readFileSync(filePath, 'utf8'), ts.ScriptTarget.Latest, true);
+  const declaration = file.statements.find(ts.isClassDeclaration)!;
+  for (const method of ['onOpen', 'onClose']) {
+    assert.ok(declaration.members.find(member => member.name?.getText(file) === method)!.getText(file).includes('clearModalInteractions(this)'));
+  }
+}
+assert.equal(singleTaps, 0);
+console.log('PASS per-window touch isolation, tracked timers, close/refresh cancellation and unload guards.');

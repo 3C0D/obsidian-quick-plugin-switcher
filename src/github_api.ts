@@ -9,7 +9,7 @@ import {
 	normalizeGitHubRepository,
 	rankGitHubRepositoryCandidates,
 	type GitHubRepositoryCandidate
-} from './modal_utils.ts';
+} from './plugin_repository.ts';
 
 export type GitHubRequestResult<T> =
 	| { kind: 'success'; data: T }

@@ -50,6 +50,7 @@ const names = [
   'isPlatformMismatch',
   'isPlatformDependent',
   'syncEnabled',
+  'measureStartupStep',
   'handleDelayedPlugins'
 ];
 const methods = names

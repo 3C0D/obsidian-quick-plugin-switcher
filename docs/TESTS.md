@@ -264,3 +264,67 @@ L'ouverture d'une note absente n'ajoute plus son titre au fichier. Création du 
 ### Dossier des notes dans les réglages
 
 Le champ ne sauvegarde plus chaque frappe : au blur, `commitNotesFolder` valide et normalise le chemin, crée le dossier absent via `vault.createFolder` (chemins imbriqués autorisés), puis enregistre le réglage. Notice seulement si création ; un fichier au même emplacement ou une erreur de création conserve le choix précédent. Sélection d'un dossier existant via les suggestions : valeur du champ mise à jour, engagement au blur. Champ vide = racine, sans création. Le fichier Markdown reste créé uniquement au Save d'une note. Les essais automatisés exécutent la vraie méthode avec adaptateur simulé ; vérifier le sélecteur et les dossiers imbriqués dans Obsidian.
+
+
+## Titres de notes avec identifiant — vérification répétée, écriture conditionnelle
+
+Format : `# Nom du plugin (id: identifiant-du-plugin)`. Recherche prioritaire par ID exact ; repli par nom exact sur les titres historiques sans ID. Tous les H1 hors blocs de code restent des limites de section. L'éditeur indique `Community plugins notes.md`, le dossier configurable (racine par défaut), le modèle générique et la règle H2 ou suivants.
+
+Après affichage de la fenêtre communautaire, `updateNotes` est lancé en arrière-plan une fois par ouverture, lorsque le catalogue est disponible. Aucun traitement depuis la fenêtre installée. Aucun marqueur dans `data.json` : un ancien `notesIdMigrationDone` éventuel est ignoré. La vérification se répète à chaque nouvelle ouverture communautaire, pas à chaque recherche/filtre/reconstruction.
+
+Seuls les anciens titres reconnus sans ambiguïté sont enrichis avec leur ID. Titres inconnus/répétés, conflits d'ID et exemples dans les blocs de code restent inchangés. Si aucune conversion n'est nécessaire, aucun fichier n'est écrit. Sinon `Vault.process` refuse une transformation calculée sur un contenu qui a changé depuis sa lecture. Aucun backup, aucune notice de succès, aucune sauvegarde de réglages liée à la conversion.
+
+Une ligne explicative effaçable en tête du document présente le format après conversion ; elle n'est pas dupliquée si elle existe déjà. Si elle est effacée, elle ne revient qu'à l'occasion d'une nouvelle conversion effective. Les corps et fins de ligne sont conservés. Un fichier recréé, un changement de dossier ou de nouvelles sections anciennes peuvent ainsi être traités à l'ouverture suivante. Les anciens backups ne sont pas supprimés.
+
+`test:notes` couvre les deux formats, priorité ID, renommage, sauvegarde/suppression, LF/CRLF, clôtures, ambiguïtés, absence de backup et d'écriture inutile, fichier recréé, ajout d'une ancienne section après conversion, absence de doublon explicatif et conflits/erreurs. Les essais tiret/accolades n'ont pas de compatibilité spécifique.
+
+Essais Obsidian : ouvrir la fenêtre communautaire avec notes anciennes, vérifier les titres et la ligne effaçable sans notice ni nouveau backup. Rouvrir sans changement : pas de nouvelle écriture. Recréer le fichier avec un titre ancien puis rouvrir : nouvelle conversion. Vérifier With Note, aide de l'éditeur, Save et Delete. Tests simulés ; A2 reste différé pour les écritures ordinaires.
+
+
+### Règle H1 de l'éditeur, alignée sur le fichier
+
+Le message est “Stored in ‘Community plugins notes.md’. Do not use H1 headings.” Le contrôle Save ignore les H1 dans les blocs fermés avec au moins trois backticks ou tildes. Un backtick simple n'est pas une clôture. Les H1 extérieurs et les blocs non fermés sont refusés sans perdre le brouillon. Les tests notes exercent l'éditeur réel avec dépendances simulées ; vérifier également un collage de code dans Obsidian.
+
+
+## Interactions tactiles et minuteurs de fenêtre (I3)
+
+`test:mobile-actions` exerce l'ordonnanceur réel avec des minuteurs simulés : état tactile propre à chaque fenêtre, double tap local, annulation des tâches, gardes de connexion/déchargement et nettoyage lors de l'ouverture/reconstruction et fermeture. README mobile et délai individuel utilisent le même ordonnanceur. Les tâches en attente sont annulées ; les écritures déjà engagées ne sont pas interrompues. Tests physiques des gestes et fermetures rapides restant nécessaires.
+
+## Diagnostic de démarrage QPS — M2
+
+Pour une explication accessible du fonctionnement et des mesures, voir [Comprendre le démarrage de QPS](DEMARRAGE_QPS.md).
+
+Diagnostic temporaire, désactivé par défaut et sans nouveau réglage ni écriture de fichier :
+
+1. Ouvrir la console des outils de développement d'Obsidian desktop.
+2. Exécuter `window.qpsDebugStartup = true`.
+3. Désactiver puis réactiver QPS depuis les plugins communautaires des réglages **d'Obsidian**.
+4. Relever le tableau `step` / `milliseconds` affiché après l'initialisation.
+5. Désactiver le diagnostic avec `delete window.qpsDebugStartup`.
+
+Étapes : chargement/validation des réglages, attente du layout, nettoyage des anciennes entrées, wrappers, synchronisation, sauvegarde incluse dans la synchronisation et préparation des délais. **Ne pas additionner les lignes imbriquées** : la sauvegarde est incluse dans la synchronisation. L'attente du layout n'est pas du temps CPU QPS ; la préparation des délais ne mesure pas l'attente volontaire ni les activations futures. Migration du catalogue et préchauffage exécutés en arrière-plan non inclus dans ce tableau.
+
+Ce protocole mesure une réactivation dans une session existante, pas un véritable démarrage à froid. Le drapeau est en mémoire et ne survit pas à un redémarrage complet. Ne pas extrapoler ces résultats au coût à froid précédemment observé. Répéter plusieurs fois et relever séparément le premier essai et les suivants.
+
+`test:startup` vérifie la collecte optionnelle, les résultats des fonctions et la propagation des erreurs ; `test:platform` vérifie les chemins de synchronisation avec l'instrumentation désactivée. Aucun gain de performance réel n'est établi par les tests simulés.
+
+
+### M2 — vérifier la sauvegarde conditionnelle
+
+Après installation, la première réactivation peut encore sauvegarder version/réglages réparés. Sur une réactivation suivante sans changement, la ligne `Save settings inside state synchronization` doit être absente : la synchronisation reste exécutée, sans écriture. Reprendre le protocole `window.qpsDebugStartup = true` ci-dessus ; comparer plusieurs essais séparément, pas une seule valeur, et ne pas extrapoler au démarrage Windows à froid.
+
+Tests automatisés : `test:startup` exerce les méthodes réelles d'initialisation/nettoyage/synchronisation pour les cas inchangé, version, plugin supprimé, activation corrigée, réparation en attente et échec de sauvegarde (drapeau conservé). Vérifie aussi que les appels normaux à `syncEnabled()` sauvegardent toujours. `test:settings` contrôle les causes de persistance au chargement et l'absence d'effet de la clé `plugins` volontairement omise dans les réglages modernes. Les backups de réparation et les migrations restent en place.
+
+
+## Échec de sauvegarde du dossier des notes — M5
+
+`test:settings` exécute les vraies méthodes `persistSettings` et `commitNotesFolder` ensemble. Il vérifie l'erreur de sauvegarde pour un dossier créé, un dossier existant et le choix de la racine : ancien chemin conservé, pas de notice de réussite, puis nouvelle tentative possible. Le dossier éventuellement créé n'est pas supprimé ; aucun fichier de notes n'est créé par ce parcours. Les interrupteurs conservent une gestion sans rejet non capturé. Aucun essai de panne disque dans Obsidian réel.
+
+
+## Import externe — manifests invalides (M6)
+
+`test:vault-import` vérifie qu'un manifest JSON cassé, null, sans ID, à ID non sûr/numérique ou non lisible n'interrompt pas les dossiers suivants. Une entrée valide est toujours transmise à l'installation et une notice récapitule les dossiers ignorés. Une source entièrement invalide n'installe rien. Les tests utilisent de vrais dossiers temporaires mais des dialogues/installations simulés ; le manifest non lisible est représenté par un répertoire au lieu d'un fichier, pas une panne de permissions Windows.
+
+## Fonctions de dépôt directement importables
+
+`test:repository-history` importe les fonctions de `src/plugin_repository.ts` sans simuler Obsidian : normalisation des adresses GitHub, comptes, validation de manifests et classement/déduplication sans mutation. Le test du formulaire GitHub utilise également le vrai normaliseur. Les parcours d'installation et de mise à jour restent couverts par les suites existantes.

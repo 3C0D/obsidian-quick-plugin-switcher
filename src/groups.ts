@@ -100,31 +100,33 @@ export const addDelayToGroup = (
 		{ placement: 'top' }
 	);
 
-	input.onblur = async (): Promise<void> => {
-		await setDelay(input, settings, groupNumber, span, modal);
-	};
-
-	input.onkeydown = async (event): Promise<void> => {
-		if (event.key === 'Enter') {
-			await setDelay(input, settings, groupNumber, span, modal);
+	let saved = false;
+	const setDelay = async (): Promise<void> => {
+		if (saved) return;
+		const value = Number(input.value.trim());
+		if (!Number.isFinite(value) || value < 0) {
+			new Notice('Enter a positive delay in seconds, or 0 to cancel.', 4000);
+			return;
 		}
-	};
-
-	const setDelay = async (
-		input: HTMLInputElement,
-		settings: QPSSettings,
-		groupNumber: number,
-		span: HTMLElement,
-		modal: CPModal | QPSModal
-	): Promise<void> => {
-		// setTimeout to avoid input from being cleared before the input is set
-		const value = parseInt(input.value) || 0;
+		saved = true;
+		input.onblur = null;
+		input.onkeydown = null;
 		settings.groups[groupNumber].time = value;
 		span.textContent = `${value}`;
-		if (inGroup.length) {
+		try {
 			await applyGroupDelay(inGroup, groupNumber, modal);
+			await reOpenModal(modal);
+		} catch (error: unknown) {
+			console.warn('Quick Plugin Switcher could not save the group delay:', error);
+			new Notice('Could not save or refresh the group delay.', 4000);
 		}
-		await reOpenModal(modal);
+	};
+	input.onblur = setDelay;
+	input.onkeydown = async (event): Promise<void> => {
+		if (event.key === 'Enter') {
+			event.preventDefault();
+			await setDelay();
+		}
 	};
 };
 
@@ -140,18 +142,30 @@ const applyGroupDelay = async (
 	const { plugin } = modal;
 	const { settings } = plugin;
 	const { installed } = settings;
-	for (const id of inGroup) {
-		installed[id].time = settings.groups[groupNumber]?.time;
-		const condition = !!installed[id].time;
-		installed[id].delayed = condition;
-		settings.groups[groupNumber].applied = condition;
-		if (installed[id].enabled && !isPluginPlatformMismatch(installed[id], Platform.isMobile)) {
+	const time = settings.groups[groupNumber].time;
+	const delayed = time > 0;
+	settings.groups[groupNumber].applied = delayed;
+	const failed: string[] = [];
+	for (const id of new Set(inGroup)) {
+		const item = installed[id];
+		if (!item) continue;
+		item.time = time;
+		item.delayed = delayed;
+		if (!item.enabled || isPluginPlatformMismatch(item, Platform.isMobile)) continue;
+		try {
 			await modal.app.plugins.disablePluginAndSave(id);
-			condition
-				? await modal.app.plugins.enablePlugin(id)
-				: await modal.app.plugins.enablePluginAndSave(id);
-			installed[id].enabled = true;
+			if (delayed) await modal.app.plugins.enablePlugin(id);
+			else await modal.app.plugins.enablePluginAndSave(id);
+			item.enabled = true;
+		} catch (error: unknown) {
+			// A partial restart must not leave a false enabled indicator.
+			item.enabled = isEnabled(modal, id);
+			failed.push(item.name || id);
+			console.warn(`Quick Plugin Switcher could not apply the group delay to ${id}:`, error);
 		}
+	}
+	if (failed.length) {
+		new Notice(`Could not apply the group delay to: ${failed.join(', ')}.`, 6000);
 	}
 };
 

@@ -1,9 +1,10 @@
+import { isValidPluginId } from './plugin_id.ts';
 import { normalizePath, Notice, type TFile } from 'obsidian';
 import type { CPModal } from './community-plugins_modal.ts';
 import type QuickPluginSwitcher from './main.ts';
 import { type ReadMeModal, SeeNoteModal } from './secondary_modals.ts';
 
-export async function updateNotes(plugin: QuickPluginSwitcher): Promise<void> {
+export async function updateNotes(plugin: QuickPluginSwitcher): Promise<boolean> {
 	const name = 'Community plugins notes';
 	const dir = plugin.settings.commPluginsNotesFolder;
 	const path = normalizePath(dir ? `${dir}/${name}.md` : `${name}.md`);
@@ -12,24 +13,44 @@ export async function updateNotes(plugin: QuickPluginSwitcher): Promise<void> {
 	// hasNote flags are stored per community plugin: make sure the catalog is in memory.
 	await plugin.ensureCatalog();
 	const { commPlugins } = plugin.settings;
+	let changed = false;
 
 	if (note) {
 		// The note file exists, we update the hasNote values according to the content
-		const content = await plugin.app.vault.read(note);
-		const h1Titles: string[] = content
-			.split('\n')
-			.filter((line: string) => line.startsWith('# '))
-			.map((line: string) => line.substring(2).trim());
+		let content = await plugin.app.vault.read(note);
+		try {
+			const converted = convertLegacyNoteHeadings(content, Object.values(commPlugins));
+			if (converted !== content) {
+				const original = content;
+				const newline = content.includes('\r\n') ? '\r\n' : '\n';
+				const explanation = '> QPS: This file was converted to the new heading format: `# Plugin name (id: plugin-id)`. You can delete this line.';
+				content = await plugin.app.vault.process(note, (current) => {
+					if (current !== original) throw new Error('Notes changed during conversion; conversion postponed.');
+					return converted.includes(explanation) ? converted : explanation + newline + newline + converted;
+				});
+			}
+		} catch (error: unknown) {
+			console.warn('Quick Plugin Switcher could not convert note headings:', error);
+			new Notice('Could not convert note headings. Existing notes remain readable.', 5000);
+			content = await plugin.app.vault.read(note);
+		}
+		const headings = noteHeadings(content);
+		const ids = new Set(headings.flatMap((heading) => heading.id ? [heading.id] : []));
+		const legacyNames = new Set(headings.filter((heading) => !heading.id).map((heading) => heading.name));
 
-		for (const plugin of Object.values(commPlugins)) {
-			plugin.hasNote = h1Titles.includes(plugin.name);
+		for (const item of Object.values(commPlugins)) {
+			const hasNote = ids.has(item.id) || legacyNames.has(item.name);
+			if (item.hasNote !== hasNote) changed = true;
+			item.hasNote = hasNote;
 		}
 	} else {
 		// The note file does not exist, we set all hasNote values to false
 		for (const item of Object.values(commPlugins)) {
+			if (item.hasNote !== false) changed = true;
 			item.hasNote = false;
 		}
 	}
+	return changed;
 }
 
 /**
@@ -54,7 +75,7 @@ export async function handleNote(
 		new Notice('Could not open notes file.', 5000);
 		return;
 	}
-	const section = findNoteSection(content, pluginItem.name);
+	const section = findNoteSection(content, pluginItem.name, pluginItem.id);
 	const sectionContent = section ? content.slice(section.bodyStart, section.end) : '';
 
 	new SeeNoteModal(
@@ -72,7 +93,7 @@ export async function handleNote(
 					await modal.app.vault.createFolder(dir);
 				}
 				if (!targetNote) targetNote = await modal.app.vault.create(path, '');
-				savedContent += (savedContent && !savedContent.endsWith('\n') ? '\n\n' : savedContent ? '\n' : '') + '# ' + pluginItem.name + '\n\n';
+				savedContent += (savedContent && !savedContent.endsWith('\n') ? '\n\n' : savedContent ? '\n' : '') + '# ' + noteTitle(pluginItem) + '\n\n';
 			}
 			await cb(
 				result,
@@ -97,7 +118,7 @@ export async function deletePluginNote(modal: CPModal, pluginItem: PluginCommInf
 		const note = modal.app.vault.getFileByPath(path);
 		if (note) {
 			const content = await modal.app.vault.read(note);
-			const section = findNoteSection(content, pluginItem.name);
+			const section = findNoteSection(content, pluginItem.name, pluginItem.id);
 			if (section) {
 				await modal.app.vault.modify(note, formatNoteSections(content.slice(0, section.start) + content.slice(section.end)));
 			}
@@ -124,7 +145,7 @@ async function cb(
 	// Cancellation or rejected input must never modify the existing note.
 	if (result === null) return;
 
-	const section = findNoteSection(content, pluginItem.name);
+	const section = findNoteSection(content, pluginItem.name, pluginItem.id);
 	if (!section) return;
 
 	if (deleteNote) {
@@ -172,8 +193,8 @@ function reopenModals(modal: CPModal, _this?: ReadMeModal): void {
 }
 
 /** Locate exact H1 sections by offsets; headings inside fenced examples are ignored. */
-function noteHeadings(content: string): { name: string; start: number; bodyStart: number }[] {
-	const headings: { name: string; start: number; bodyStart: number }[] = [];
+function noteHeadings(content: string): { name: string; id?: string; start: number; bodyStart: number }[] {
+	const headings: { name: string; id?: string; start: number; bodyStart: number }[] = [];
 	let offset = 0;
 	let fence: { char: string; length: number } | undefined;
 	for (const line of content.match(/[^\n]*\n|[^\n]+$/g) ?? []) {
@@ -189,7 +210,7 @@ function noteHeadings(content: string): { name: string; start: number; bodyStart
 				let bodyStart = offset + line.length;
 				const blank = /^(?:\r?\n)/.exec(content.slice(bodyStart));
 				if (blank) bodyStart += blank[0].length;
-				headings.push({ name: heading[1].trim(), start: offset, bodyStart });
+				headings.push({ ...parseNoteTitle(heading[1].trim()), start: offset, bodyStart });
 			}
 		}
 		offset += line.length;
@@ -197,9 +218,10 @@ function noteHeadings(content: string): { name: string; start: number; bodyStart
 	return headings;
 }
 
-export function findNoteSection(content: string, name: string): { start: number; bodyStart: number; end: number } | undefined {
+export function findNoteSection(content: string, name: string, id?: string): { start: number; bodyStart: number; end: number } | undefined {
 	const headings = noteHeadings(content);
-	const index = headings.findIndex((heading) => heading.name === name);
+	let index = id ? headings.findIndex((heading) => heading.id === id) : -1;
+	if (index < 0) index = headings.findIndex((heading) => !heading.id && heading.name === name);
 	if (index < 0) return undefined;
 	return { ...headings[index], end: headings[index + 1]?.start ?? content.length };
 }
@@ -221,4 +243,46 @@ export function formatNoteSections(content: string): string {
 	});
 	sections.sort((a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base', numeric: true }));
 	return prefix + sections.map((section) => section.text).join(newline + newline) + newline;
+}
+
+/** The explicit suffix identifies new sections; ordinary H1s remain legacy boundaries. */
+function parseNoteTitle(title: string): { name: string; id?: string } {
+	const match = /^(.*?) \(id: ([A-Za-z0-9._-]+)\)$/.exec(title);
+	return match && isValidPluginId(match[2])
+		? { name: match[1], id: match[2] }
+		: { name: title };
+}
+
+function noteTitle(item: { name: string; id?: string }): string {
+	return isValidPluginId(item.id) ? `${item.name} (id: ${item.id})` : item.name;
+}
+
+/** Change heading text only: preserve bodies, fences, line endings and unknown titles. */
+export function convertLegacyNoteHeadings(content: string, plugins: { name: string; id?: string }[]): string {
+	const byName = new Map<string, Set<string>>();
+	for (const item of plugins) {
+		if (!isValidPluginId(item.id)) continue;
+		const ids = byName.get(item.name) ?? new Set<string>();
+		ids.add(item.id);
+		byName.set(item.name, ids);
+	}
+	const headings = noteHeadings(content);
+	const existingIds = new Set(headings.flatMap((heading) => heading.id ? [heading.id] : []));
+	const counts = new Map<string, number>();
+	for (const heading of headings) {
+		if (!heading.id) counts.set(heading.name, (counts.get(heading.name) ?? 0) + 1);
+	}
+	for (const heading of [...headings].reverse()) {
+		if (heading.id || counts.get(heading.name) !== 1) continue;
+		const ids = byName.get(heading.name);
+		if (!ids || ids.size !== 1) continue;
+		const id = [...ids][0];
+		if (existingIds.has(id)) continue;
+		const lineEnd = content.indexOf('\n', heading.start);
+		const end = lineEnd < 0 ? content.length : lineEnd;
+		const textEnd = content[end - 1] === '\r' ? end - 1 : end;
+		content = content.slice(0, heading.start) + '# ' + noteTitle({ name: heading.name, id }) + content.slice(textEnd);
+		existingIds.add(id);
+	}
+	return content;
 }

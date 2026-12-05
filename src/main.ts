@@ -1,4 +1,4 @@
-import { normalizeSettingsData } from './settings_normalization.ts';
+import { normalizeSettingsData, sameSettingValue } from './settings_normalization.ts';
 import { normalizeRepositoryHistory } from './repository_history.ts';
 import { isPluginPlatformMismatch, isPluginPlatformDependent } from './platform_policy.ts';
 import { Platform, Plugin, type Modal, normalizePath } from 'obsidian';
@@ -7,7 +7,6 @@ import { QPSModal } from './main_modal.ts';
 import { isEnabled } from './utils.ts';
 import { QPSSettingTab } from './settings.ts';
 import { CPModal } from './community-plugins_modal.ts';
-import { updateNotes } from './community_notes.ts';
 import { fetchData } from './github_api.ts';
 import {
 	COMMPLUGINS,
@@ -120,7 +119,22 @@ export default class QuickPluginSwitcher extends Plugin implements CommunityCata
 		this.activeModals.delete(modal);
 	}
 
+	private startupSettingsChanged = false;
+	private startupTimings?: { step: string; milliseconds: number }[];
+
+	/** Session-only diagnostics: no settings, disk writes or production logging. */
+	private async measureStartupStep<T>(step: string, task: () => Promise<T>): Promise<T> {
+		if (!this.startupTimings) return task();
+		const start = performance.now();
+		try {
+			return await task();
+		} finally {
+			this.startupTimings.push({ step, milliseconds: performance.now() - start });
+		}
+	}
+
 	async onload(): Promise<void> {
+		this.startupTimings = (globalThis as typeof globalThis & { qpsDebugStartup?: boolean }).qpsDebugStartup === true ? [] : undefined;
 		this.unloading = false;
 		this.register(() => {
 			this.unloading = true;
@@ -139,7 +153,7 @@ export default class QuickPluginSwitcher extends Plugin implements CommunityCata
 			this.delayedPluginTimeouts.clear();
 			this.catalogManager?.reset();
 		});
-		await this.loadSettings();
+		await this.measureStartupStep('Load and validate settings', () => this.loadSettings());
 		// A legacy inline catalog is moved to the cache file in the background. data.json
 		// keeps its full content until that write has been verified.
 		void this.catalog.migrateLegacyCatalog().catch((error: unknown) => {
@@ -148,10 +162,15 @@ export default class QuickPluginSwitcher extends Plugin implements CommunityCata
 				error
 			);
 		});
+		const layoutWaitStart = this.startupTimings ? performance.now() : 0;
 		this.app.workspace.onLayoutReady(() => {
+			this.startupTimings?.push({ step: 'Wait for workspace layout (not QPS CPU time)', milliseconds: performance.now() - layoutWaitStart });
 			if (this.unloading) return;
 			this.initializationPromise = this.initializePlugin().catch((error: unknown) => {
 				console.error('Quick Plugin Switcher failed to initialize:', error);
+			}).finally(() => {
+				if (this.startupTimings) console.table(this.startupTimings);
+				this.startupTimings = undefined;
 			});
 		});
 		this.addSettingTab(new QPSSettingTab(this.app, this));
@@ -160,11 +179,12 @@ export default class QuickPluginSwitcher extends Plugin implements CommunityCata
 
 	/** Initializes the plugin on startup */
 	private async initializePlugin(): Promise<void> {
+		if (this.settings.savedVersion !== this.manifest.version) this.startupSettingsChanged = true;
 		this.settings.savedVersion = this.manifest.version;
-		await this.updateInstalledPlugins();
-		await this.setupPluginWrappers();
-		await this.syncEnabled();
-		await this.handleDelayedPlugins();
+		await this.measureStartupStep('Remove uninstalled plugin entries', () => this.updateInstalledPlugins());
+		await this.measureStartupStep('Install plugin manager wrappers', () => this.setupPluginWrappers());
+		await this.measureStartupStep('Synchronize enabled states (save only when changed)', () => this.syncEnabled(true));
+		await this.measureStartupStep('Prepare delayed plugins (not delay countdown)', () => this.handleDelayedPlugins());
 		this.scheduleCatalogWarmup();
 	}
 
@@ -182,6 +202,7 @@ export default class QuickPluginSwitcher extends Plugin implements CommunityCata
 				delete this.settings.unofficialPluginRepos[pluginId];
 				delete this.settings.unofficialPluginZipMode[pluginId];
 				delete installed[pluginId];
+				this.startupSettingsChanged = true;
 			}
 		}
 	}
@@ -197,7 +218,7 @@ export default class QuickPluginSwitcher extends Plugin implements CommunityCata
 	}
 
 	/** Ensures our enabled state matches Obsidian's for non-delayed, non-platform-dependent plugins. */
-	async syncEnabled(): Promise<void> {
+	async syncEnabled(onlyIfChanged = false): Promise<void> {
 		const installed = this.settings.installed;
 		// plugin has been toggled from obsidian UI ? or if is delayed unabled
 		for (const id of Object.keys(installed)) {
@@ -212,9 +233,13 @@ export default class QuickPluginSwitcher extends Plugin implements CommunityCata
 				) //because if delayed isEnabled false
 			) {
 				installed[id].enabled = !installed[id].enabled;
+				this.startupSettingsChanged = true;
 			}
 		}
-		await this.saveSettings();
+		if (!onlyIfChanged || this.startupSettingsChanged) {
+			await this.measureStartupStep('Save settings inside state synchronization', () => this.saveSettings());
+			this.startupSettingsChanged = false;
+		}
 	}
 
 	/** Returns true if the plugin is configured for a platform other than the current one. */
@@ -388,9 +413,6 @@ export default class QuickPluginSwitcher extends Plugin implements CommunityCata
 		if (this.unloading) return;
 		const modal = this.openInstalledModal();
 		focusSearchInput(10);
-		this.scheduleTimeout(async () => {
-			await updateNotes(this);
-		}, 700);
 		void this.exeAfterDelay(this.pluginsCommInfo.bind(this))
 			.then(async (communityInfoUpdated) => {
 				if (
@@ -612,6 +634,11 @@ export default class QuickPluginSwitcher extends Plugin implements CommunityCata
 		};
 		this.settings.unofficialPluginRepos ??= {};
 		this.settings.repositoryHistory = normalizeRepositoryHistory(this.settings.repositoryHistory);
+		// Only small user-setting branches are compared; never serialize/traverse the catalog.
+		this.startupSettingsChanged = normalized.repaired ||
+			Object.keys(DEFAULT_SETTINGS).some((key) => key !== 'plugins' && !Object.hasOwn(saved, key)) ||
+			saved.catalogFormatVersion !== DEFAULT_SETTINGS.catalogFormatVersion ||
+			!sameSettingValue(saved.repositoryHistory, this.settings.repositoryHistory);
 		this.settings.unofficialPluginZipMode ??= {};
 
 		// Community catalog data lives outside data.json: keep the user part in memory and

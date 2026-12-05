@@ -5,6 +5,8 @@ import { Groups, GroupsComm, Filters, CommFilters } from '../src/types/variables
 
 const Platform = { isDesktop: true, isMobile: false };
 let refreshes = 0;
+let delayInput: any;
+const delayNotices: string[] = [];
 let dropdown: any;
 class DropdownComponent {
   options: any;
@@ -31,10 +33,12 @@ const code = ts.transpileModule(fs.readFileSync('src/groups.ts', 'utf8'), {
 }).outputText;
 const exports: any = {};
 new Function('exports', 'require', code)(exports, (id: string) => {
-  if (id === 'obsidian') return { Platform, DropdownComponent, Notice: class {} };
+  if (id === 'obsidian') return { Platform, DropdownComponent, Notice: class { constructor(message: string) { delayNotices.push(message); } }, setTooltip: () => {} };
   if (id === './types/variables.ts') return { Groups, GroupsComm, Filters, CommFilters };
+  if (id === './platform_policy.ts') return { isPluginPlatformMismatch: (item: any, mobile: boolean) => item.isDesktopOnly && mobile };
   if (id === './utils.ts')
     return {
+      isEnabled: (modal: any, id: string) => modal.app.plugins.getPlugin(id) !== null,
       withHint: (text: string) => text,
       removeItem: (items: number[], value: number) => {
         const index = items.indexOf(value);
@@ -43,6 +47,7 @@ new Function('exports', 'require', code)(exports, (id: string) => {
     };
   if (id === './modal_utils.ts')
     return {
+      createInput: () => delayInput,
       reOpenModal: async () => {
         refreshes++;
       }
@@ -416,3 +421,128 @@ for (const community of [false, true]) {
   }
 }
 console.log('4 settings group-reduction selection scenarios passed.');
+
+// Reduction must derive visibility from the surviving memberships in this window only.
+for (const community of [false, true]) {
+  const infoKey = community ? 'groupCommInfo' : 'groupInfo';
+  const cases = [
+    { id: 'removedOnly', indices: [3], hidden: true, expected: [], expectedHidden: false },
+    { id: 'visibleRemaining', indices: [1, 3], hidden: true, expected: [1], expectedHidden: false },
+    { id: 'hiddenRemaining', indices: [2, 3], hidden: true, expected: [2], expectedHidden: true },
+    { id: 'alreadyVisible', indices: [1], hidden: false, expected: [1], expectedHidden: false },
+    { id: 'alreadyHidden', indices: [2], hidden: true, expected: [2], expectedHidden: true },
+    { id: 'noMembership', indices: [], hidden: true, expected: [], expectedHidden: false }
+  ];
+  const entries = Object.fromEntries(cases.map(test => [test.id, {
+    [infoKey]: { groupIndices: [...test.indices], hidden: test.hidden },
+    enabled: true, time: 7, marker: test.id
+  }]));
+  const untouched = { other: { groupInfo: { groupIndices: [3], hidden: true },
+    groupCommInfo: { groupIndices: [3], hidden: true } } };
+  const settings = {
+    numberOfGroups: 3, numberOfGroupsComm: 3,
+    selectedGroup: 'Group3', selectedGroupComm: 'Group3',
+    groups: { 1: { hidden: community }, 2: { hidden: !community }, 3: { hidden: true } },
+    groupsComm: { 1: { hidden: !community }, 2: { hidden: community }, 3: { hidden: true } },
+    installed: community ? untouched : entries,
+    commPlugins: community ? entries : untouched
+  };
+  const originalOther = JSON.stringify(untouched);
+  const originalGroups = JSON.stringify([settings.groups, settings.groupsComm]);
+  const tab = new Reduction();
+  tab.plugin = { settings };
+  let saves = 0;
+  tab.persistSettings = async () => { saves++; };
+  const key = community ? 'numberOfGroupsComm' : 'numberOfGroups';
+  await tab.handleGroupReduction(key, 2);
+  for (const test of cases) {
+    const info = entries[test.id][infoKey] as { groupIndices: number[]; hidden: boolean };
+    assert.deepEqual(info.groupIndices, test.expected, test.id);
+    assert.equal(info.hidden, test.expectedHidden, test.id);
+    assert.equal(entries[test.id].enabled, true);
+    assert.equal(entries[test.id].time, 7);
+    assert.equal(entries[test.id].marker, test.id);
+  }
+  assert.equal(JSON.stringify(untouched), originalOther);
+  assert.equal(JSON.stringify([settings.groups, settings.groupsComm]), originalGroups);
+  assert.equal(settings[key], 2);
+  assert.equal(settings[community ? 'numberOfGroups' : 'numberOfGroupsComm'], 3);
+  assert.equal(settings[community ? 'selectedGroup' : 'selectedGroupComm'], 'Group3');
+  assert.equal(saves, 1);
+}
+console.log('12 group-reduction visibility cases passed, including cross-window isolation and unchanged preferences.');
+
+
+// Exercise the real group-delay editor and its application loop through DOM callbacks.
+function delayFixture(value: string, failure = '', mobile = false) {
+  const calls: string[] = [];
+  const loaded = new Set(['a', 'b', 'desktop']);
+  const installed: any = Object.fromEntries(['a', 'b', 'off', 'desktop'].map(id =>
+    [id, { name: id, enabled: id !== 'off', time: 4, delayed: true, isDesktopOnly: id === 'desktop' }]));
+  const settings = { groups: { 1: { time: 4, applied: true } }, installed };
+  const modal = { plugin: { settings }, app: { plugins: {
+    getPlugin: (id: string) => loaded.has(id) ? {} : null,
+    disablePluginAndSave: async (id: string) => {
+      calls.push('disable:' + id);
+      if (failure === 'disable:' + id) throw new Error('expected disable failure');
+      loaded.delete(id);
+    },
+    enablePlugin: async (id: string) => {
+      calls.push('runtime:' + id);
+      if (failure === 'enable:' + id) throw new Error('expected enable failure');
+      loaded.add(id);
+    },
+    enablePluginAndSave: async (id: string) => { calls.push('saved:' + id); loaded.add(id); }
+  } } };
+  Platform.isMobile = mobile;
+  delayInput = { value, onblur: null, onkeydown: null };
+  const input = delayInput;
+  const span = { textContent: '4' };
+  exports.addDelayToGroup(modal, 1, span, ['a', 'b', 'off', 'desktop', 'missing', 'a']);
+  return { input, settings, calls, span };
+}
+for (const value of ['-2', 'Infinity', 'NaN', '12abc']) {
+  const f = delayFixture(value);
+  await f.input.onblur();
+  assert.equal(f.settings.groups[1].time, 4);
+  assert.equal(f.span.textContent, '4');
+  assert.deepEqual(f.calls, []);
+  f.input.value = '3';
+  await f.input.onblur();
+  assert.equal(f.settings.groups[1].time, 3);
+}
+for (const value of ['', '0', '2.5']) {
+  const f = delayFixture(value);
+  const blur = f.input.onblur;
+  const enter = f.input.onkeydown;
+  const before: number = refreshes;
+  let prevented = false;
+  await Promise.all([enter({ key: 'Enter', preventDefault: () => { prevented = true; } }), blur()]);
+  const seconds = Number(value);
+  assert.equal(prevented, true);
+  assert.equal(f.settings.groups[1].time, seconds);
+  assert.equal(f.settings.groups[1].applied, seconds > 0);
+  assert.equal(f.settings.installed.off.time, seconds);
+  assert.equal(f.calls.filter(c => c === 'disable:a').length, 1);
+  assert.equal(f.calls.some(c => c.endsWith(':off')), false);
+  assert.equal(f.calls.includes((seconds > 0 ? 'runtime:' : 'saved:') + 'a'), true);
+  assert.equal(refreshes, before + 1);
+}
+for (const failure of ['disable:a', 'enable:a']) {
+  const f = delayFixture('5', failure);
+  const originalWarn = console.warn;
+  console.warn = () => {};
+  try { await f.input.onblur(); } finally { console.warn = originalWarn; }
+  assert.equal(f.settings.installed.a.enabled, failure === 'disable:a');
+  assert.equal(f.calls.includes('runtime:b'), true);
+  assert.equal(delayNotices.at(-1)?.includes('a'), true);
+}
+{
+  const f = delayFixture('5', '', true);
+  await f.input.onblur();
+  assert.equal(f.calls.some(c => c.endsWith(':desktop')), false);
+  assert.equal(f.settings.installed.desktop.enabled, true);
+  assert.equal(f.settings.installed.desktop.time, 5);
+  Platform.isMobile = false;
+}
+console.log('10 group-delay scenarios passed (validation, single submit, partial failures, platform).');

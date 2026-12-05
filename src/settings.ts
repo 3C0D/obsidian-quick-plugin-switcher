@@ -138,8 +138,12 @@ export class QPSSettingTab extends PluginSettingTab {
 					created = true;
 				}
 			}
+			const previousFolder = this.plugin.settings.commPluginsNotesFolder;
 			this.plugin.settings.commPluginsNotesFolder = folder;
-			await this.persistSettings();
+			if (!await this.persistSettings()) {
+				this.plugin.settings.commPluginsNotesFolder = previousFolder;
+				return;
+			}
 			if (created) new Notice(`Folder created: ${folder}`, 3500);
 		} catch (error: unknown) {
 			console.warn('Could not create notes folder:', error);
@@ -151,12 +155,14 @@ export class QPSSettingTab extends PluginSettingTab {
 	 * Saves the settings and reports a failure instead of leaving an unhandled rejection
 	 * (the toggles cannot await, so this is the only place the error would surface).
 	 */
-	private async persistSettings(): Promise<void> {
+	private async persistSettings(): Promise<boolean> {
 		try {
 			await this.plugin.saveSettings();
+			return true;
 		} catch (error: unknown) {
 			console.error('Quick Plugin Switcher could not save the settings:', error);
 			new Notice('Could not save the settings.', 4000);
+			return false;
 		}
 	}
 
@@ -210,7 +216,7 @@ export class QPSSettingTab extends PluginSettingTab {
 		true
 	);
 
-	/** Strips group indices above the new value from all plugins to avoid orphaned group references. */
+	/** Removes deleted memberships and derives visibility from the remaining groups. */
 	private async handleGroupReduction(
 		key: 'numberOfGroups' | 'numberOfGroupsComm',
 		value: number
@@ -218,6 +224,7 @@ export class QPSSettingTab extends PluginSettingTab {
 		const { settings } = this.plugin;
 		const targetGroup =
 			key === 'numberOfGroups' ? settings.installed : settings.commPlugins;
+		const groups = key === 'numberOfGroups' ? settings.groups : settings.groupsComm;
 
 		// Use Object.keys() instead of for...in to avoid iterating over prototype properties
 		for (const pluginKey of Object.keys(targetGroup)) {
@@ -230,6 +237,9 @@ export class QPSSettingTab extends PluginSettingTab {
 			if (groupInfo && groupInfo.groupIndices) {
 				groupInfo.groupIndices = groupInfo.groupIndices.filter(
 					(groupIndex: number) => groupIndex <= value
+				);
+				groupInfo.hidden = groupInfo.groupIndices.some(
+					(groupIndex) => groups[groupIndex]?.hidden === true
 				);
 			}
 		}

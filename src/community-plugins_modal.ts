@@ -29,6 +29,7 @@ import {
 import { handleContextMenu } from './context_menus.ts';
 import {
 	addSearch,
+	clearModalInteractions,
 	checkbox,
 	doSearchCPM,
 	findMatchingItem,
@@ -54,7 +55,7 @@ import {
 	tryAddGroupHotkey,
 	showRemoveGroupsMenu
 } from './groups.ts';
-import { handleNote } from './community_notes.ts';
+import { handleNote, updateNotes } from './community_notes.ts';
 import type { KeyToSettingsMapType } from './types/global.ts';
 import { translation } from './translate.ts';
 
@@ -98,10 +99,14 @@ export class CPModal extends Modal {
 	searchTyping = true;
 	groups: HTMLElement;
 	hotkeysDesc: HTMLElement;
+	interactionTimers = new Set<ReturnType<typeof setTimeout>>();
+	touchState?: { element: HTMLElement; timer: ReturnType<typeof setTimeout> };
 	isDblClick = false;
 	pressed = false;
 	mousePosition: { x: number; y: number };
 	searchInit = true;
+	private notesRefreshStarted = false;
+	private notesRefreshToken = 0;
 	private itemRenderToken = 0;
 	private itemRenderObserver: IntersectionObserver | null = null;
 	private searchDebounceCancel: (() => void) | null = null;
@@ -210,6 +215,7 @@ export class CPModal extends Modal {
 
 	async onOpen(): Promise<void> {
 		if (!this.plugin.trackModal(this)) return;
+		clearModalInteractions(this);
 		this.cancelPendingCommunityWork();
 		this.removeListeners();
 		const { plugin, contentEl } = this;
@@ -229,6 +235,7 @@ export class CPModal extends Modal {
 		if (settings.showHotKeys && !this.app.isMobile) this.setHotKeysdesc();
 		await this.addItems(settings.search);
 		if (plugin.isUnloading() || !this.containerEl.isConnected) return;
+		this.refreshNotesAfterRender();
 		if (!isCommunityPluginCatalogLoaded(settings)) {
 			// No usable cache: fetch the official registry and refresh once it arrives.
 			void plugin
@@ -246,6 +253,21 @@ export class CPModal extends Modal {
 					console.error('Failed to refresh community plugins info:', error);
 				});
 		}
+	}
+
+	/** Refresh notes only after rendering the community window, never the installed list. */
+	private refreshNotesAfterRender(): void {
+		if (this.notesRefreshStarted || !isCommunityPluginCatalogLoaded(this.plugin.settings)) return;
+		this.notesRefreshStarted = true;
+		const token = this.notesRefreshToken;
+		void updateNotes(this.plugin)
+			.then(async (changed) => {
+				if (!changed || token !== this.notesRefreshToken || this.plugin.isUnloading() || !this.containerEl.isConnected) return;
+				await reOpenModal(this, false, false, true);
+			})
+			.catch((error: unknown) => {
+				console.warn('Quick Plugin Switcher could not refresh notes:', error);
+			});
 	}
 
 	addHeader = (contentEl: HTMLElement): void => {
@@ -640,6 +662,9 @@ export class CPModal extends Modal {
 	}
 
 	async onClose(): Promise<void> {
+		clearModalInteractions(this);
+		this.notesRefreshToken++;
+		this.notesRefreshStarted = false;
 		this.plugin.untrackModal(this);
 		this.cancelPendingCommunityWork();
 		const { contentEl } = this;
