@@ -239,6 +239,7 @@ Une case n’est cochée qu’après modification, vérifications automatiques e
 - [x] **6.** Mises à jour officielles séquentielles (`B3`).
 - [x] **6 bis.** Préservation de l’état en mémoire et des bascules temporaires lors des mises à jour (ZIP, non officielles, officielles), remplacements de dépôt et changements de délai (`R8`).
 - [x] **7.** Import/export JSON & autre coffre : `ensureCatalog()` + notice catalogue absent, `Notice` d’erreur d’export desktop, et passage complet de *Save & install plugins* (import **et** export) en desktop-only (masqué sur mobile + suppression de la branche `vault.create` + note `README.md`) (`B4`, `R2`).
+- [ ] **7 bis.** Renommer les sous-menus de `⋮` (*Toggle plugins*, *Save & install plugins* → titre explicite migration/import-export), auto-détecter `.obsidian` côté **import** depuis un autre coffre (`src/community_sync.ts`, comme pour l’export), et clarifier les explications/options des imports par liste JSON & autre coffre (absence de copie des `data.json`, activation directe ou non).
 - [ ] **8.** Sauvegardes protégées avec restauration dans `AddGitHubPluginModal` et `ConfigureGitHubRepoModal` (`B14`).
 - [ ] **9.** Command Palette : relire `settings.installed[id]` à l’exécution + lien avec `temporary_switch.ts` (`B13`).
 - [ ] **10.** Onglet Réglages : rafraîchir `lastConfirmedValues`, un `debounce` par curseur, nettoyage `hide()` (`B10`).
