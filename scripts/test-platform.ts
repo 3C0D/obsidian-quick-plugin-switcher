@@ -52,6 +52,7 @@ const names = [
   'syncEnabled',
   'measureStartupStep',
   'handleDelayedPlugins',
+  'updateInstalledPlugins',
   'installedUpdate'
 ];
 const methods = names
@@ -180,7 +181,6 @@ for (const [previous, current] of [[true, undefined], [true, true], [undefined, 
   const subject = new Subject();
   const groupInfo = { hidden: true, groupIndices: [2], groupWasEnabled: false };
   subject.settings = { installed: { p: { enabled: true, isDesktopOnly: previous, groupInfo } } };
-  subject.updateInstalledPlugins = noop;
   subject.getLength = () => {};
   subject.saveSettings = noop;
   let disabled = 0;

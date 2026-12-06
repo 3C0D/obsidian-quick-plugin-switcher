@@ -192,13 +192,14 @@ console.log(`${passed} startup regression scenarios passed.`);
 console.log('PASS opt-in startup timing preserves values, errors and execution with no disabled collection.');
 
 
-for (const mode of ['unchanged', 'version', 'removed', 'enabled', 'repair', 'save-failure']) {
+for (const mode of ['unchanged', 'version', 'removed', 'enabled', 'repair', 'save-failure', 'desktop-flag-removed']) {
   const subject = new exports.Subject();
   subject.settings = {
     savedVersion: mode === 'version' ? 'old' : 'current',
     installed: { p: { id: 'p', enabled: false, delayed: false } },
     unofficialPluginRepos: { p: 'owner/repo' }, unofficialPluginZipMode: { p: true }
   };
+  if (mode === 'desktop-flag-removed') subject.settings.installed.p.isDesktopOnly = true;
   subject.manifest = { version: 'current' };
   subject.app = { plugins: { manifests: mode === 'removed' ? {} : { p: {} }, getPlugin: () => mode === 'enabled' ? {} : null } };
   subject.startupSettingsChanged = mode === 'repair' || mode === 'save-failure';
@@ -219,6 +220,9 @@ for (const mode of ['unchanged', 'version', 'removed', 'enabled', 'repair', 'sav
       assert.deepEqual(subject.settings.unofficialPluginZipMode, {});
     }
     if (mode === 'enabled') assert.equal(subject.settings.installed.p.enabled, true);
+    if (mode === 'desktop-flag-removed') {
+      assert.equal(Object.hasOwn(subject.settings.installed.p, 'isDesktopOnly'), false);
+    }
     const before = saves;
     await subject.syncEnabled(true);
     assert.equal(saves, before);

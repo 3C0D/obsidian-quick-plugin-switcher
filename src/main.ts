@@ -203,6 +203,14 @@ export default class QuickPluginSwitcher extends Plugin implements CommunityCata
 				delete this.settings.unofficialPluginZipMode[pluginId];
 				delete installed[pluginId];
 				this.startupSettingsChanged = true;
+			} else {
+				const item = installed[pluginId];
+				const { isDesktopOnly } = manifests[pluginId];
+				if (item.isDesktopOnly !== isDesktopOnly) {
+					if (isDesktopOnly === undefined) delete item.isDesktopOnly;
+					else item.isDesktopOnly = isDesktopOnly;
+					this.startupSettingsChanged = true;
+				}
 			}
 		}
 	}
@@ -511,11 +519,6 @@ export default class QuickPluginSwitcher extends Plugin implements CommunityCata
 		for (const key of Object.keys(manifests)) {
 			// plugin has been toggled from obsidian UI ? or if is delayed unabled
 			if (stillInstalled.has(key)) {
-				// Reconcile with the current manifest, including removal of the optional flag.
-				const { isDesktopOnly } = manifests[key];
-				if (isDesktopOnly === undefined) delete installed[key].isDesktopOnly;
-				else installed[key].isDesktopOnly = isDesktopOnly;
-
 				if (this.isPlatformMismatch(installed[key])) {
 					if (isEnabled(this, key)) await this.app.plugins.disablePlugin(key);
 				} else if (
