@@ -48,6 +48,8 @@ Le rouge signale un écart avec l’état enregistré, pas une erreur : la posit
 
 Le commutateur ordinaire quitte le mode temporaire et effectue une bascule sauvegardée. Les actions de lot effacent les marqueurs des plugins concernés. **Ctrl + clic sur le switch** bascule temporairement. **Suppr / Delete au survol du switch** restaure l’état enregistré, comme Clear (sans marqueur temporaire, cette touche ne fait rien sur le switch) ; au survol du nom, la touche garde son rôle de retrait des groupes. Échap garde son rôle de fermeture. L’état effectif est utilisé pour l’affichage, les filtres et les compteurs ; le marqueur reste uniquement en mémoire.
 
+Les commandes de la palette (`⇔ switch …`, liables à un raccourci Obsidian) font **exactement** le même Temporary Switch : l’état de départ affiché dans QPS pour le plugin ne varie pas — l’interrupteur passera seulement au rouge, signe du passage d’un état stable à un état temporaire — et **l’état enregistré sur le disque ne change pas** : au prochain démarrage d’Obsidian, c’est lui qui est appliqué. Relancer la commande rétablit l’état enregistré tout de suite. Sans marqueur, rien à signaler : la notice annonce simplement « Plugin enabled » / « Plugin disabled ».
+
 La persistance après une sauvegarde ultérieure d’un autre plugin doit être contrôlée dans Obsidian selon la [procédure manuelle](TESTS.md#vérification-manuelle-dans-obsidian) : les tests simulés ne valident pas la sérialisation réelle d’Obsidian.
 
 ### Groupes, délais et bascules globales

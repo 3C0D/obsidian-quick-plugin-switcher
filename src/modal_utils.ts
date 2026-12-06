@@ -54,16 +54,11 @@ export const togglePlugin = async (
 	await reOpenModal(modal, false, true, true);
 };
 
-/** Notice shared by the Temporary Switch and the command palette. */
+/** Simple notice shared by the Temporary Switch and the command palette (details were a debug aid). */
 export const temporarySwitchNotice = (
 	pluginItem: PluginInstalled,
-	runtimeEnabled: boolean,
-	desiredEnabled: boolean
-): string =>
-	runtimeEnabled === pluginItem.enabled
-		? `${pluginItem.name}: saved state restored (${runtimeEnabled ? 'enabled' : 'disabled'}).`
-		: `${pluginItem.name} temporarily ${desiredEnabled ? 'enabled' : 'disabled'}; ` +
-			`${pluginItem.enabled ? 'enabled' : 'disabled'} at next startup.`;
+	runtimeEnabled: boolean
+): string => `${pluginItem.name} ${runtimeEnabled ? 'enabled' : 'disabled'}`;
 
 export interface TemporarySwitchResult {
 	/** False when the platform policy blocks the toggle (nothing was attempted). */
@@ -123,7 +118,7 @@ export const temporarySwitchPlugin = async (
 	if (!applied.attempted) return;
 	await reOpenModal(modal, false, false, true);
 	if (!applied.failed && applied.runtimeEnabled === desiredEnabled) {
-		new Notice(temporarySwitchNotice(pluginItem, applied.runtimeEnabled, desiredEnabled), 4000);
+		new Notice(temporarySwitchNotice(pluginItem, applied.runtimeEnabled), 4000);
 	}
 };
 

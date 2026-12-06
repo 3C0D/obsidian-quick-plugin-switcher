@@ -46,11 +46,8 @@ const commands = evaluate(
     isPluginPlatformMismatch,
     console: { warn: (...args: unknown[]) => warnings.push(args) },
     getEffectivePluginEnabled: (_plugin: unknown, item: { enabled: boolean }) => item.enabled,
-    temporarySwitchNotice: (item: { name: string; enabled: boolean }, runtimeEnabled: boolean, desiredEnabled: boolean) =>
-      runtimeEnabled === item.enabled
-        ? `${item.name}: saved state restored (${runtimeEnabled ? 'enabled' : 'disabled'}).`
-        : `${item.name} temporarily ${desiredEnabled ? 'enabled' : 'disabled'}; ` +
-          `${item.enabled ? 'enabled' : 'disabled'} at next startup.`,
+    temporarySwitchNotice: (item: { name: string; enabled: boolean }, runtimeEnabled: boolean) =>
+      `${item.name} ${runtimeEnabled ? 'enabled' : 'disabled'}`,
     applyTemporarySwitch: async (
       app: { plugins: { enablePlugin(id: string): Promise<void>; disablePlugin(id: string): Promise<void>; getPlugin(id: string): unknown } },
       _plugin: unknown,
@@ -115,7 +112,7 @@ for (const initiallyLoaded of [false, true])
     await pending;
     const expectedNotice =
       outcome === 'success'
-        ? `P temporarily ${!initiallyLoaded ? 'enabled' : 'disabled'}; ${initiallyLoaded ? 'enabled' : 'disabled'} at next startup.`
+        ? `P ${!initiallyLoaded ? 'enabled' : 'disabled'}`
         : outcome === 'reject'
           ? `Could not temporarily ${!initiallyLoaded ? 'enable' : 'disable'} P.`
           : `Could not ${!initiallyLoaded ? 'enable' : 'disable'} P. See console for details.`;

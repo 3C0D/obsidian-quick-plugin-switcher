@@ -64,7 +64,7 @@ export async function addCommandToPlugin(
 				);
 				if (applied.attempted && !applied.failed) {
 					if (applied.runtimeEnabled === desiredEnabled) {
-						new Notice(temporarySwitchNotice(current, applied.runtimeEnabled, desiredEnabled), 4000);
+						new Notice(temporarySwitchNotice(current, applied.runtimeEnabled), 4000);
 					} else {
 						new Notice(`Could not ${desiredEnabled ? 'enable' : 'disable'} ${current.name}. See console for details.`, 5000);
 					}
