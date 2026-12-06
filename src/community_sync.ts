@@ -666,6 +666,13 @@ class ImportFromVaultModal extends Modal {
 			);
 			this.close();
 			if (!plugin.isUnloading()) {
+				// Sync settings.installed with the manifests just reloaded, so the
+				// imported plugins appear right away.
+				try {
+					await plugin.installedUpdate();
+				} catch (error: unknown) {
+					console.warn('Could not refresh the installed plugins after import:', error);
+				}
 				await reOpenModal(this.config.parentModal, false, false);
 			}
 		} else {
