@@ -180,12 +180,13 @@ Platform.isDesktop = false;
 for (const [previous, current] of [[true, undefined], [true, true], [undefined, true]] as const) {
   const subject = new Subject();
   const groupInfo = { hidden: true, groupIndices: [2], groupWasEnabled: false };
-  subject.settings = { installed: { p: { enabled: true, isDesktopOnly: previous, groupInfo } } };
+  const authorUrl = current ? 'https://example.com/new' : undefined;
+  subject.settings = { installed: { p: { enabled: true, isDesktopOnly: previous, groupInfo, authorUrl: 'https://example.com/old' } } };
   subject.getLength = () => {};
   subject.saveSettings = noop;
   let disabled = 0;
   subject.app = { plugins: {
-    manifests: { p: current === undefined ? { id: 'p' } : { id: 'p', isDesktopOnly: current } },
+    manifests: { p: current === undefined ? { id: 'p' } : { id: 'p', isDesktopOnly: current, authorUrl } },
     getPlugin: () => ({}),
     disablePlugin: async () => { disabled++; }
   } };
@@ -193,5 +194,7 @@ for (const [previous, current] of [[true, undefined], [true, true], [undefined, 
   assert.equal(disabled, current ? 1 : 0, 'Mobile reconciliation must use the current manifest');
   assert.equal(subject.settings.installed.p.isDesktopOnly, current);
   assert.equal(Object.hasOwn(subject.settings.installed.p, 'isDesktopOnly'), current !== undefined);
+  assert.equal(subject.settings.installed.p.authorUrl, authorUrl);
+  assert.equal(Object.hasOwn(subject.settings.installed.p, 'authorUrl'), authorUrl !== undefined);
   assert.deepEqual(subject.settings.installed.p.groupInfo, groupInfo);
 }

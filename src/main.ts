@@ -550,6 +550,7 @@ export default class QuickPluginSwitcher extends Plugin implements CommunityCata
 					...installed[key],
 					...manifests[key]
 				};
+				if (manifests[key].authorUrl === undefined) delete installed[key].authorUrl;
 			} else {
 				const complement = {
 					enabled: isEnabled(this, key) || false,
