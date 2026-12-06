@@ -98,9 +98,16 @@ L'export, lui, ne transmet pas ce délai vers le coffre cible : c'est une réduc
 2. parcourir les plugins exportés qui ont un `delayed`/`time` côté source ;
 3. fusionner `installed[id].delayed`/`time` dans le `data.json` cible **en préservant tous les autres champs** ; décider explicitement du cas d'une entrée `installed[id]` absente (créer un complément complet vs. ignorer) ;
 4. écriture atomique (tmp + rename), comme pour `community-plugins.json` ;
-5. décider du comportement si le coffre cible est ouvert (avertir et écrire malgré tout ? refuser ? l'écriture peut être écrasée par l'instance QPS cible) ;
+5. décider du comportement si le coffre cible est ouvert (avertir et écrire malgré tout ? refuser ? l'écriture peut être écrasée par l'instance QPS cible) — deux options à trancher (voir ci-dessous) ;
 6. décider quoi faire si QPS est absent du coffre cible ;
 7. vérifier que la normalisation au chargement de QPS côté cible préserve bien `delayed`/`time` ;
 8. traiter de la même façon le mode *Export only QPS* si cela a un sens.
+
+### Si le coffre cible est ouvert : deux options à trancher
+
+- **Option A — exiger la fermeture du coffre cible avant de continuer.** Si le vault cible est détecté ouvert, interrompre l'export (au minimum la partie « délai », au pire l'export entier) et prévenir l'utilisateur de le fermer puis relancer. Avantage : aucune écriture QPS tant qu'une autre instance tourne, zéro risque d'écrasement. Inconvénient : bloque l'utilisateur même s'il veut juste les plugins.
+- **Option B — prévenir, mais ne pas transmettre les délais.** Continuer l'export normal (copie des dossiers + `community-plugins.json`), et simplement ne pas écrire les `delayed`/`time` côté cible ; l'utilisateur voit une notice « coffre cible ouvert, délais de démarrage non transmis ». Avantage : l'export garde son comportement actuel et l'information perdue est explicite. Inconvénient : résultat silencieusement (mais clairement annoncé) sans délais.
+
+Constat sur la détection actuelle : `isKnownVaultOpen()` (`src/vault_chooser.ts`) s'appuie sur le registre `obsidian.json` d'Obsidian (`open: true`) — c'est une estimation *best-effort* qui ne vaut que pour les vaults connus d'Obsidian ; un dossier **parcouru manuellement** ne peut pas être détecté ouvert. L'export actuel ne refuse jamais : il affiche le bandeau « ⚠ Target vault is open… » et ajoute « Restart the target vault. » à la notice finale. Si l'Option A est retenue, décider aussi de ce que faire pour un cible parcourue à la main (ex. exiger une confirmation explicite « je confirme que le coffre cible est fermé »).
 
 `readVaultDelayedPluginIds()` existe déjà côté source ; tout le reste est à concevoir. Ce chantier n'est pas commencé et n'est pas planifié.
