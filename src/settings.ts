@@ -49,7 +49,10 @@ export class QPSSettingTab extends PluginSettingTab {
 	display(): void {
 		const { containerEl } = this;
 		containerEl.empty();
-		// Display may re-run without hide(): drop any previous folder suggester first.
+		// Display may re-run without hide(): cancel pending slider callbacks and drop
+		// any previous folder suggester first, so nothing fires on detached elements.
+		this.debouncedGroupChange.numberOfGroups.cancel();
+		this.debouncedGroupChange.numberOfGroupsComm.cancel();
 		this.folderSuggest?.close();
 		this.folderSuggest = undefined;
 		// Re-read the persisted values: the settings may have changed since construction.
@@ -222,23 +225,23 @@ export class QPSSettingTab extends PluginSettingTab {
 	): Debouncer<[number, SliderComponent], Promise<void>> {
 		return debounce(
 			async (value: number, slider: SliderComponent) => {
-			if (value < this.lastConfirmedValues[key]) {
-				const confirmReset = await confirm(
-					this.app,
-					'Reducing number of groups, higher groups info will be lost',
-					350, undefined, { plugin: this.plugin }
-				);
-				if (confirmReset) {
-					await this.handleGroupReduction(key, value);
-					this.lastConfirmedValues[key] = value;
+				if (value < this.lastConfirmedValues[key]) {
+					const confirmReset = await confirm(
+						this.app,
+						'Reducing number of groups, higher groups info will be lost',
+						350, undefined, { plugin: this.plugin }
+					);
+					if (confirmReset) {
+						await this.handleGroupReduction(key, value);
+						this.lastConfirmedValues[key] = value;
+					} else {
+						slider.setValue(this.lastConfirmedValues[key]);
+					}
 				} else {
-					slider.setValue(this.lastConfirmedValues[key]);
+					this.plugin.settings[key] = value;
+					this.lastConfirmedValues[key] = value;
+					await this.persistSettings();
 				}
-			} else {
-				this.plugin.settings[key] = value;
-				this.lastConfirmedValues[key] = value;
-				await this.persistSettings();
-			}
 			},
 			600,
 			true
