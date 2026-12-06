@@ -92,7 +92,7 @@ Search for an installed plugin by name or ID, select it, and click **`+`**, or u
 
 > On an incompatible platform target, running a QPS switch command shows a notice instead of toggling the plugin.
 >
-> A switch command is a [temporary switch](#temporary-switch-session-only): the saved startup state shown by default in QPS does not change, the toggle turns red while the override lasts, and the saved state is restored at the next Obsidian startup.
+> A switch command is a [temporary switch](#temporary-switch-session-only): the saved startup state shown by default in QPS does not change, the toggle is red only while the override differs from the saved state, and the saved state is restored at the next Obsidian startup.
 
 #### Install Unofficial Plugin from GitHub
 
@@ -183,13 +183,13 @@ Starting from a plugin with no temporary override:
 
 ![Annotated temporary state: red toggle, Disable temporarily and Clear temporary state](img/temporary_switch_active.png)
 
-- **Red toggle**: temporary state; its position shows whether the plugin is currently enabled.
+- **Red toggle**: temporary state that differs from the saved one; its position shows whether the plugin is currently enabled.
 - **Clear temporary state**: return to the saved state.
 - Using the regular toggle returns to normal, saved control.
 
 Desktop shortcuts: **Ctrl+click the switch** to toggle temporarily; hover the switch and press **Delete** to restore the saved state.
 
-> **Command Palette switch commands are the same Temporary Switch.** Running `Quick Plugin Switcher: ⇔ switch [plugin]` (also bindable as an Obsidian hotkey) does not change the plugin's saved startup preference: QPS shows the red toggle while the temporary state is in effect, and at the next Obsidian startup the saved state takes over again. Run the command a second time to return to the saved state immediately. The switch's starting position after Obsidian loads is not altered by the palette command.
+> **Command Palette switch commands are the same Temporary Switch.** Running `Quick Plugin Switcher: ⇔ switch [plugin]` (also bindable as an Obsidian hotkey) does not change the plugin's saved startup preference: QPS shows the red toggle only while the temporary state differs from the saved one, and at the next Obsidian startup the saved state takes over again. Run the command a second time to return to the saved state immediately. The switch's starting position after Obsidian loads is not altered by the palette command.
 
 
 ### Startup Delays
