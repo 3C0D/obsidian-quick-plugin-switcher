@@ -38,7 +38,7 @@ Fiche de référence pour **Export plugins to another Vault** / **Export only QP
 
 - la colonne **Source** (`●` vert = activé dans le coffre source, `○` gris = désactivé), incluant les plugins différés ou ciblés Desktop/Mobile lus dans le `data.json` de QPS du coffre source ;
 - un switch **Enable** individuel par ligne (modifiable indépendamment du toggle global) ;
-- le toggle **Sync enabled state** pré-remplit les switches : activé = reprend l’état d’activation du coffre **source** ; désactivé = conserve l’état du coffre **local** (local activé ⇒ activé, local désactivé ⇒ désactivé, nouveaux plugins importés désactivés) ;
+- le toggle **Sync enabled state** pré-remplit les switches : activé = reprend l’état d’activation du coffre **source** (et son **délai au démarrage**, s’il y en a un — la valeur `time` du `data.json` QPS source) ; désactivé = conserve l’état du coffre **local** (local activé ⇒ activé, local désactivé ⇒ désactivé, nouveaux plugins importés désactivés, aucun délai importé) ;
 - le rechargement à chaud des manifests (`loadManifests()`) et une notice avec l’icône fusée (`rocket`) pour lancer la recherche de mises à jour.
 
 ![Fenêtre Import plugins from another vault](../img/import_vault_modal.png)

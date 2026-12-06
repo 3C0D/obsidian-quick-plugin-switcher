@@ -402,6 +402,38 @@ export function readVaultEnabledPluginIds(
 	return enabled;
 }
 
+/** Reads the source QPS settings and returns Map<id, delay in seconds> for plugins with an active startup delay. */
+export function readVaultDelayedPluginIds(
+	fs: ExportFs,
+	path: ExportPath,
+	configPath: string
+): Map<string, number> {
+	const delayed = new Map<string, number>();
+	const qpsDataPath = path.join(configPath, 'plugins', SELF_PLUGIN_ID, 'data.json');
+	try {
+		if (fs.existsSync(qpsDataPath)) {
+			const parsed: unknown = JSON.parse(fs.readFileSync(qpsDataPath, 'utf-8'));
+			const installed =
+				parsed && typeof parsed === 'object' && 'installed' in parsed
+					? parsed.installed
+					: null;
+			if (installed && typeof installed === 'object' && !Array.isArray(installed)) {
+				for (const [id, rawItem] of Object.entries(installed as Record<string, unknown>)) {
+					if (!rawItem || typeof rawItem !== 'object') continue;
+					const item = rawItem as { delayed?: unknown; time?: unknown };
+					if (item.delayed !== true) continue;
+					if (typeof item.time !== 'number') continue;
+					if (!Number.isFinite(item.time) || item.time <= 0) continue;
+					delayed.set(id, item.time);
+				}
+			}
+		}
+	} catch {
+		// Ignore unreadable source QPS data.json.
+	}
+	return delayed;
+}
+
 function copyDirectoryContents(
 	fs: ExportFs,
 	path: ExportPath,

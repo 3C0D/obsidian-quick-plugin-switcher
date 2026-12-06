@@ -34,7 +34,8 @@ import {
 	type ExportVersionStatus,
 	findVaultConfigFolders,
 	formatStatusBadge,
-	readVaultEnabledPluginIds
+	readVaultEnabledPluginIds,
+	readVaultDelayedPluginIds
 } from './vault_export.ts';
 
 export interface ImportPluginCandidate {
@@ -47,6 +48,8 @@ export interface ImportPluginCandidate {
 	origin: ExportPluginOrigin;
 	sourceDir: string;
 	sourceEnabled: boolean;
+	/** Startup delay (seconds) read from the source QPS data.json, if any. */
+	sourceDelay?: number;
 }
 
 export interface InspectImportResult {
@@ -170,6 +173,7 @@ export function inspectImportCandidates(
 	targetPluginsDir: string,
 	targetManifests: Record<string, PluginManifest>,
 	sourceEnabledIds: ReadonlySet<string>,
+	sourceDelayedIds?: ReadonlyMap<string, number>,
 	checkDevFolder: (dir: string) => boolean = isDevelopmentFolder,
 	classifyOrigin: (pluginId: string) => ExportPluginOrigin = () => 'unknown'
 ): InspectImportResult {
@@ -263,7 +267,8 @@ export function inspectImportCandidates(
 				status,
 				origin: classifyOrigin(id),
 				sourceDir: pluginFolderPath,
-				sourceEnabled: sourceEnabledIds.has(id)
+				sourceEnabled: sourceEnabledIds.has(id),
+				sourceDelay: sourceDelayedIds?.get(id)
 			});
 		} catch (error: unknown) {
 			skippedFolders.push(pluginFolder);
@@ -690,6 +695,25 @@ class ImportFromVaultModal extends Modal {
 				} catch (error: unknown) {
 					console.warn('Could not refresh the installed plugins after import:', error);
 				}
+				// Sync enabled state also carries the source startup delay (only when set there).
+				if (this.syncEnabledState) {
+					let delayedApplied = 0;
+					for (const candidate of copied) {
+						const time = candidate.sourceDelay;
+						const entry = plugin.settings.installed[candidate.id];
+						if (time === undefined || !entry) continue;
+						entry.delayed = true;
+						entry.time = time;
+						delayedApplied++;
+					}
+					if (delayedApplied > 0) {
+						try {
+							await plugin.saveSettings();
+						} catch (error: unknown) {
+							console.warn('Could not save the imported startup delays:', error);
+						}
+					}
+				}
 				await reOpenModal(this.config.parentModal, false, false);
 			}
 		} else {
@@ -833,6 +857,7 @@ export async function installPluginFromOtherVault(
 	};
 
 	const sourceEnabledIds = readVaultEnabledPluginIds(fs, path, sourceConfigPath);
+	const sourceDelayedIds = readVaultDelayedPluginIds(fs, path, sourceConfigPath);
 	const targetPluginsDir = path.join(currentVaultPath, app.vault.configDir, 'plugins');
 
 	let scan: InspectImportResult;
@@ -844,6 +869,7 @@ export async function installPluginFromOtherVault(
 			targetPluginsDir,
 			app.plugins?.manifests ?? {},
 			sourceEnabledIds,
+			sourceDelayedIds,
 			isDevelopmentFolder,
 			classifyOrigin
 		);

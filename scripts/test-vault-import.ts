@@ -245,7 +245,12 @@ const modal: any = {
     settings: {
       plugins: [] as string[],
       commPlugins: {} as Record<string, unknown>,
-      installed: {} as Record<string, { enabled: boolean }>
+      installed: {} as Record<string, { enabled: boolean; delayed?: boolean; time?: number }>
+    },
+    installedUpdate: async () => {
+      for (const id of runningInCurrent) {
+        modal.plugin.settings.installed[id] ??= { enabled: true };
+      }
     }
   }
 };
@@ -278,7 +283,15 @@ try {
   assert.equal(openedImportModal.enabledStates.get('p'), true);
   assert.equal(openedImportModal.enabledStates.get('u-unofficial'), false);
 
-  // Toggling syncEnabledState off turns all switches off; turning back on restores sourceEnabled; per-row override works.
+  // Sync off pre-fills the switches from the local vault state (unknown plugins stay off); turning
+  // back on restores the source state; per-row override works.
+  enabledInCurrent.add('p');
+  modal.plugin.settings.installed['p'] = { enabled: true };
+  openedImportModal.applySyncEnabledState(false);
+  assert.equal(openedImportModal.enabledStates.get('p'), true);
+  assert.equal(openedImportModal.enabledStates.get('u-unofficial'), false);
+  delete modal.plugin.settings.installed['p'];
+  enabledInCurrent.delete('p');
   openedImportModal.applySyncEnabledState(false);
   assert.equal(openedImportModal.enabledStates.get('p'), false);
   openedImportModal.applySyncEnabledState(true);
@@ -338,6 +351,50 @@ try {
     [...detectedEnabled].sort(),
     ['delayed-on', 'desktop-only-on', 'normal-on', 'target-desktop-on']
   );
+
+  // readVaultDelayedPluginIds reports delay seconds for delayed entries, even disabled ones.
+  const detectedDelays = sharedExportMod.readVaultDelayedPluginIds(fs, path, qpsCfg);
+  assert.deepEqual(
+    [...detectedDelays.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
+    [['delayed-off', 3], ['delayed-on', 3]]
+  );
+
+  // An active startup delay in the source QPS data.json travels with the imported plugin when sync is on.
+  const sourceQpsCustom = path.join(source, '.custom', 'plugins', 'quick-plugin-switcher');
+  fs.writeFileSync(
+    path.join(sourceQpsCustom, 'data.json'),
+    JSON.stringify({
+      installed: {
+        p: { enabled: true, delayed: true, time: 3 },
+        'u-unofficial': { enabled: false, delayed: true, time: 7 }
+      }
+    })
+  );
+  delete modal.plugin.settings.installed['p'];
+  enabledInCurrent.delete('p');
+  runningInCurrent.delete('p');
+  await run([[source]], path.join(source, '.custom'));
+  const delayImport = openedImportModal;
+  assert.equal(delayImport.config.candidates.find((c: any) => c.id === 'p').sourceDelay, 3);
+  assert.equal(delayImport.config.candidates.find((c: any) => c.id === 'u-unofficial').sourceDelay, 7);
+  assert.equal(delayImport.syncEnabledState, true);
+  delayImport.selectedIds.add('p');
+  await delayImport.runImport();
+  assert.equal(modal.plugin.settings.installed['p']?.delayed, true);
+  assert.equal(modal.plugin.settings.installed['p']?.time, 3);
+  // Not selected for import: its source delay is not applied.
+  assert.equal(modal.plugin.settings.installed['u-unofficial']?.delayed ?? false, false);
+
+  // Sync off keeps the source startup delay out of the local settings.
+  delete modal.plugin.settings.installed['p'];
+  enabledInCurrent.delete('p');
+  runningInCurrent.delete('p');
+  enabledInCurrent.add('p');
+  await run([[source]], path.join(source, '.custom'));
+  openedImportModal.applySyncEnabledState(false);
+  openedImportModal.selectedIds.add('p');
+  await openedImportModal.runImport();
+  assert.equal(modal.plugin.settings.installed['p']?.delayed ?? false, false);
 
   // Clean up installed test plugins for remaining identity/error checks.
   fs.rmSync(curPlugins, { recursive: true, force: true });
