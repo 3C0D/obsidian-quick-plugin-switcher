@@ -7,19 +7,22 @@ import {
 	createInput,
 	finishPluginBatch,
 	reOpenModal,
+	capturePluginRuntimeState,
 	runPluginBatchForModal,
 	showPluginBatchNotice,
 	conditionalEnable,
 	installPluginFromRepository,
 	isInstalled,
 	isInstalledDevelopmentPlugin,
+	restorePluginRuntimeState,
+	SELF_PLUGIN_ID,
 	uninstallPluginAndClearSource
 } from './modal_utils.ts';
-import { confirmDevelopmentPluginUninstall } from './secondary_modals.ts';
+import { confirm, confirmDevelopmentPluginUninstall } from './secondary_modals.ts';
 import { Filters, Groups, CommFilters, GroupsComm } from './types/variables.ts';
 import { isEnabled, removeItem, withHint } from './utils.ts';
 import { createClearGroupsMenuItem } from './context_menus.ts';
-import { hideOnCLick } from './modal_components.ts';
+import { hideOnCLick, pushInlineEscapeScope } from './modal_components.ts';
 import { withPluginBatchLock } from './plugin_batch.ts';
 import type { PluginBatchResult } from './plugin_batch.ts';
 
@@ -94,6 +97,8 @@ export const addDelayToGroup = (
 	const currentValue = (settings.groups[groupNumber]?.time || 0).toString();
 	const input = createInput(span, currentValue);
 	if (!input) return;
+	input.classList.add('qps-group-delay-input');
+	input.inputMode = 'decimal';
 	setTooltip(
 		input,
 		'Delay in seconds. 0 or empty cancels.',
@@ -101,6 +106,7 @@ export const addDelayToGroup = (
 	);
 
 	let saved = false;
+	let releaseEscape = (): void => {};
 	const setDelay = async (): Promise<void> => {
 		if (saved) return;
 		const value = Number(input.value.trim());
@@ -109,6 +115,7 @@ export const addDelayToGroup = (
 			return;
 		}
 		saved = true;
+		releaseEscape();
 		input.onblur = null;
 		input.onkeydown = null;
 		settings.groups[groupNumber].time = value;
@@ -121,11 +128,24 @@ export const addDelayToGroup = (
 			new Notice('Could not save or refresh the group delay.', 4000);
 		}
 	};
+	const cancelEdit = (): void => {
+		if (saved) return;
+		saved = true;
+		releaseEscape();
+		input.onblur = null;
+		input.onkeydown = null;
+		input.replaceWith(span);
+	};
+	releaseEscape = pushInlineEscapeScope(modal, cancelEdit);
 	input.onblur = setDelay;
 	input.onkeydown = async (event): Promise<void> => {
 		if (event.key === 'Enter') {
 			event.preventDefault();
 			await setDelay();
+		} else if (event.key === 'Escape') {
+			event.preventDefault();
+			event.stopPropagation();
+			cancelEdit();
 		}
 	};
 };
@@ -153,10 +173,18 @@ const applyGroupDelay = async (
 		item.delayed = delayed;
 		if (!item.enabled || isPluginPlatformMismatch(item, Platform.isMobile)) continue;
 		try {
+			const runtimeSnapshot = capturePluginRuntimeState(
+				modal.app,
+				plugin,
+				id,
+				item.enabled
+			);
 			await modal.app.plugins.disablePluginAndSave(id);
-			if (delayed) await modal.app.plugins.enablePlugin(id);
-			else await modal.app.plugins.enablePluginAndSave(id);
+			if (!delayed) await modal.app.plugins.enablePluginAndSave(id);
 			item.enabled = true;
+			await restorePluginRuntimeState(modal.app, plugin, id, runtimeSnapshot, {
+				rethrow: true
+			});
 		} catch (error: unknown) {
 			// A partial restart must not leave a false enabled indicator.
 			item.enabled = isEnabled(modal, id);
@@ -192,7 +220,7 @@ const groupMenuQPS = (
 	evt: MouseEvent,
 	modal: QPSModal,
 	groupNumber: number,
-	span: HTMLSpanElement
+	span?: HTMLSpanElement
 ): void => {
 	const { plugin } = modal;
 	const { settings } = plugin;
@@ -200,17 +228,33 @@ const groupMenuQPS = (
 	const inGroup = getPluginsInGroup(modal, groupNumber);
 	const menu = new Menu();
 	addRenameGroupOption(menu, modal, groupNumber);
+	const delayTarget =
+		span ??
+		modal.groups
+			?.querySelectorAll('.qps-group-span-container')
+			[groupNumber - 1]?.querySelector<HTMLSpanElement>('.qps-circle-title-group') ??
+		undefined;
 	menu.addItem((item) =>
-		item.setTitle(modal.app.isMobile ? 'Set group delay (dbl-tap color circle)' : 'Set group delay (dbl-click color circle)').onClick(() => {
-			addDelayToGroup(modal, groupNumber, span, inGroup);
-		})
+		item
+			.setTitle(
+				modal.app.isMobile
+					? 'Set group delay (dbl-tap color circle)'
+					: 'Set group delay (dbl-click color circle)'
+			)
+			.setDisabled(!delayTarget)
+			.onClick(() => {
+				if (delayTarget) addDelayToGroup(modal, groupNumber, delayTarget, inGroup);
+			})
 	);
 
 	menu.addSeparator();
 	menu.addItem((item) =>
-		item.setTitle('Show/hide group content').onClick(async () => {
-			await hideOnCLick(modal, groupNumber, inGroup);
-		})
+		item
+			.setTitle('Show/hide group content')
+			.setDisabled(!inGroup.length && !settings.groups[groupNumber]?.hidden)
+			.onClick(async () => {
+				await hideOnCLick(modal, groupNumber, inGroup);
+			})
 	);
 	menu.addSeparator();
 	const hasDisabledPlugins = inGroup.some((id) => !isEnabled(modal, id));
@@ -297,39 +341,53 @@ const groupMenuCPM = async (
 	modal: CPModal,
 	groupNumber: number
 ): Promise<void> => {
+	const { settings } = modal.plugin;
+	const inGroup = getPluginsInGroup(modal, groupNumber);
+	const hasInstallablePlugins = inGroup.some(
+		(id) => id !== SELF_PLUGIN_ID && !isInstalled(modal.app, id)
+	);
+	const hasUninstallablePlugins = inGroup.some(
+		(id) => id !== SELF_PLUGIN_ID && isInstalled(modal.app, id)
+	);
 	const menu = new Menu();
 	addRenameGroupOption(menu, modal, groupNumber);
 	menu.addItem((item) => {
-		item.setTitle('Install & enable in group');
-		item.onClick(async () => {
-			const inGroup = getPluginsInGroup(modal, groupNumber);
-
-			if (!inGroup.length) return;
-			await installAllPluginsInGroup(modal, inGroup, true);
-		});
+		item
+			.setTitle('Install & enable in group')
+			.setDisabled(!hasInstallablePlugins)
+			.onClick(async () => {
+				if (!hasInstallablePlugins) return;
+				await installAllPluginsInGroup(modal, inGroup, true);
+			});
 	});
 	menu.addItem((item) => {
-		item.setTitle('Install plugins in group');
-		item.onClick(async () => {
-			const inGroup = getPluginsInGroup(modal, groupNumber);
-
-			if (!inGroup.length) return;
-			await installAllPluginsInGroup(modal, inGroup);
-		});
+		item
+			.setTitle('Install plugins in group')
+			.setDisabled(!hasInstallablePlugins)
+			.onClick(async () => {
+				if (!hasInstallablePlugins) return;
+				await installAllPluginsInGroup(modal, inGroup);
+			});
 	});
 	menu.addItem((item) => {
-		item.setTitle('Uninstall plugins in group');
-		item.onClick(async () => {
-			await uninstallAllPluginsInGroup(modal, groupNumber);
-		});
+		item
+			.setTitle('Uninstall plugins in group')
+			.setDisabled(!hasUninstallablePlugins)
+			.setWarning(true)
+			.onClick(async () => {
+				if (!hasUninstallablePlugins) return;
+				await uninstallAllPluginsInGroup(modal, groupNumber);
+			});
 	});
 	if (modal.app.isMobile) {
 		menu.addSeparator();
-		const inGroup = getPluginsInGroup(modal, groupNumber);
 		menu.addItem((item) =>
-			item.setTitle('Show/hide group content').onClick(async () => {
-				await hideOnCLick(modal, groupNumber, inGroup);
-			})
+			item
+				.setTitle('Show/hide group content')
+				.setDisabled(!inGroup.length && !settings.groupsComm[groupNumber]?.hidden)
+				.onClick(async () => {
+					await hideOnCLick(modal, groupNumber, inGroup);
+				})
 		);
 	}
 
@@ -345,8 +403,8 @@ export const groupMenu = async (
 	groupNumber: number,
 	span?: HTMLSpanElement
 ): Promise<void> => {
-	if (modal.modalKind === 'installed' && span) {
-		groupMenuQPS(evt, modal, groupNumber, span);
+	if (modal.modalKind === 'installed') {
+		groupMenuQPS(evt, modal as QPSModal, groupNumber, span);
 	} else {
 		await groupMenuCPM(evt, modal as CPModal, groupNumber);
 	}
@@ -362,8 +420,17 @@ export async function uninstallAllPluginsInGroup(
 	const { plugin } = modal;
 	const { settings } = plugin;
 	const { commPlugins } = settings;
-	const installedIds = inGroup.filter((id) => isInstalled(modal.app, id));
-	if (!installedIds.length) return;
+	const skippedSelf =
+		inGroup.includes(SELF_PLUGIN_ID) && isInstalled(modal.app, SELF_PLUGIN_ID);
+	const installedIds = inGroup.filter(
+		(id) => id !== SELF_PLUGIN_ID && isInstalled(modal.app, id)
+	);
+	if (!installedIds.length) {
+		if (skippedSelf) {
+			new Notice('Quick Plugin Switcher cannot uninstall itself from a group.', 4000);
+		}
+		return;
+	}
 
 	const devPlugins = installedIds
 		.filter((id) => isInstalledDevelopmentPlugin(modal.app, id, settings))
@@ -380,6 +447,18 @@ export async function uninstallAllPluginsInGroup(
 				settings
 			}
 		);
+		if (plugin.isUnloading()) return;
+	} else {
+		const groupLabel =
+			settings.groupsComm?.[groupNumber]?.name || `Group ${groupNumber}`;
+		const confirmed = await confirm(
+			modal.app,
+			`Uninstall ${installedIds.length} plugin${installedIds.length === 1 ? '' : 's'} from ${groupLabel}?`,
+			360,
+			undefined,
+			{ destructive: true, plugin }
+		);
+		if (!confirmed || plugin.isUnloading()) return;
 	}
 
 	let uninstalledAny = false;
@@ -398,6 +477,9 @@ export async function uninstallAllPluginsInGroup(
 			const message = error instanceof Error ? error.message : String(error);
 			new Notice(`Failed to uninstall ${pluginName}: ${message}`, 5000);
 		}
+	}
+	if (skippedSelf) {
+		new Notice('Quick Plugin Switcher was skipped and cannot uninstall itself.', 4000);
 	}
 	if (devPlugins.length > 0 && !allowDevUninstall) {
 		new Notice(
@@ -426,7 +508,7 @@ export async function installAllPluginsInGroup(
 		const name = commPlugins[id]?.name || id;
 		let installed = false;
 		try {
-			if (isInstalled(modal.app, id)) continue;
+			if (id === SELF_PLUGIN_ID || isInstalled(modal.app, id)) continue;
 			const manifestResult = await getManifestResult(modal, id);
 			if (manifestResult.kind !== 'success') {
 				throw new Error(formatManifestFetchFailure(manifestResult, id));
@@ -526,8 +608,6 @@ export function addRemoveItemGroupMenuItems(
 	submenu: Menu,
 	pluginItem: PluginInstalled | PluginCommInfo
 ): void {
-	const { plugin } = modal;
-	const { settings } = plugin;
 	const menuGroups = modal.modalKind === 'installed' ? Groups : GroupsComm;
 	Object.keys(menuGroups).forEach((groupKey) => {
 		const { lengthGroup, groupIndex, groupValue } = getGroupIndexLength(
@@ -546,15 +626,7 @@ export function addRemoveItemGroupMenuItems(
 			const value = `Remove from ${groupValue}`;
 			submenu.addItem((subitem) => {
 				subitem.setTitle(value).onClick(async () => {
-					const indexes = isQPS
-						? (pluginItem as PluginInstalled).groupInfo?.groupIndices
-						: (pluginItem as PluginCommInfo).groupCommInfo?.groupIndices;
-					removeItem(indexes, groupIndex);
-					const info = isQPS ? (pluginItem as PluginInstalled).groupInfo : (pluginItem as PluginCommInfo).groupCommInfo;
-					const groupSettings = isQPS ? settings.groups : settings.groupsComm;
-					if (info) info.hidden = info.groupIndices.some((index) => groupSettings[index]?.hidden === true);
-					normalizeGroupSelection(modal);
-					await reOpenModal(modal);
+					await rmvGroupFromPlugin(modal, pluginItem, groupIndex);
 				});
 			});
 		}
@@ -707,10 +779,12 @@ export const editGroupName = (
 	const input = createInput(span, currentValue);
 	if (!input) return;
 	let finished = false;
+	let releaseEscape = (): void => {};
 	const handleBlurOrEnter = (): void => {
 		setTimeout(async () => {
 			if (finished || modal.isDblClick) return;
 			finished = true;
+			releaseEscape();
 			const value = input.value || `Group${groupNumber}`;
 			if (value === (currentValue || `Group${groupNumber}`)) {
 				// Restore the original node without rebuilding the list or moving its scroll.
@@ -722,11 +796,24 @@ export const editGroupName = (
 		}, 100);
 	};
 
+	const cancelEdit = (): void => {
+		if (finished) return;
+		finished = true;
+		releaseEscape();
+		input.onblur = null;
+		input.onkeydown = null;
+		input.replaceWith(span);
+	};
+	releaseEscape = pushInlineEscapeScope(modal, cancelEdit);
 	input.onblur = handleBlurOrEnter;
 	input.onkeydown = (event): void => {
 		if (event.key === 'Enter') {
 			event.preventDefault();
 			handleBlurOrEnter();
+		} else if (event.key === 'Escape') {
+			event.preventDefault();
+			event.stopPropagation();
+			cancelEdit();
 		}
 	};
 };
@@ -788,6 +875,29 @@ export function getIndexFromSelectedGroup(str: string): number {
 }
 
 // removing groups ---------------
+/** Removes one group from a plugin, recomputes its hidden flag, and refreshes the modal. */
+export async function rmvGroupFromPlugin(
+	modal: QPSModal | CPModal,
+	pluginItem: PluginInstalled | PluginCommInfo,
+	groupIndex: number
+): Promise<void> {
+	const isInstalled = modal.modalKind === 'installed';
+	const info = isInstalled
+		? (pluginItem as PluginInstalled).groupInfo
+		: (pluginItem as PluginCommInfo).groupCommInfo;
+	if (info) {
+		removeItem(info.groupIndices, groupIndex);
+		const groupSettings = isInstalled
+			? modal.plugin.settings.groups
+			: modal.plugin.settings.groupsComm;
+		info.hidden = info.groupIndices.some(
+			(index) => groupSettings[index]?.hidden === true
+		);
+	}
+	normalizeGroupSelection(modal);
+	await reOpenModal(modal);
+}
+
 /** Detects which plugin (installed or community) by checking for 'repo' field. */
 export async function rmvAllGroupsFromPlugin(
 	modal: QPSModal | CPModal,

@@ -2,6 +2,8 @@ import { isPluginPlatformMismatch } from './platform_policy.ts';
 import { Notice, Platform } from 'obsidian';
 import type QuickPluginSwitcher from './main.ts';
 import type { QPSModal } from './main_modal.ts';
+import { applyTemporarySwitch, temporarySwitchNotice } from './modal_utils.ts';
+import { getEffectivePluginEnabled } from './temporary_switch.ts';
 
 /** Returns the command identifier registered with Obsidian for an installed plugin. */
 export function getPluginCommandId(pluginItem: PluginInstalled): string {
@@ -38,23 +40,38 @@ export async function addCommandToPlugin(
 		name: getPluginCommandName(pluginItem),
 		callback: async () => {
 			if (running) return;
-			if (isPluginPlatformMismatch(pluginItem, Platform.isMobile)) {
-				new Notice(`${pluginItem.name} not available on this platform`, 2500);
-				return;
-			}
 			running = true;
-			const desiredEnabled = !modal.app.plugins.getPlugin(pluginItem.id);
 			try {
-				// Palette switches remain runtime-only, as before.
-				if (desiredEnabled) await modal.app.plugins.enablePlugin(pluginItem.id);
-				else await modal.app.plugins.disablePlugin(pluginItem.id);
-				if (!!modal.app.plugins.getPlugin(pluginItem.id) !== desiredEnabled) {
-					throw new Error('The plugin did not reach the requested state.');
+				// Re-read the entry: installedUpdate() replaces it, so the captured object can be stale.
+				const current = plugin.settings.installed[pluginItem.id];
+				if (!current) {
+					await removeCommandFromPlugin(plugin, pluginItem);
+					new Notice(`${pluginItem.name} is no longer installed.`, 2500);
+					return;
 				}
-				new Notice(`${pluginItem.name} ${desiredEnabled ? 'enabled' : 'disabled'}`, 2500);
+				if (isPluginPlatformMismatch(current, Platform.isMobile)) {
+					new Notice(`${current.name} not available on this platform`, 2500);
+					return;
+				}
+				// Exactly what Ctrl+click on the switch does: a runtime-only
+				// temporary toggle, never saved, red until restored.
+				const desiredEnabled = !getEffectivePluginEnabled(plugin, current);
+				const applied = await applyTemporarySwitch(
+					plugin.app,
+					plugin,
+					current,
+					desiredEnabled
+				);
+				if (applied.attempted && !applied.failed) {
+					if (applied.runtimeEnabled === desiredEnabled) {
+						new Notice(temporarySwitchNotice(current, applied.runtimeEnabled), 4000);
+					} else {
+						new Notice(`Could not ${desiredEnabled ? 'enable' : 'disable'} ${current.name}. See console for details.`, 5000);
+					}
+				}
 			} catch (error: unknown) {
 				console.warn(`Quick Plugin Switcher could not switch ${pluginItem.id}:`, error);
-				new Notice(`Could not ${desiredEnabled ? 'enable' : 'disable'} ${pluginItem.name}. See console for details.`, 5000);
+				new Notice(`Could not switch ${pluginItem.name}. See console for details.`, 5000);
 			} finally {
 				running = false;
 			}

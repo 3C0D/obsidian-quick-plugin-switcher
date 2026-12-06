@@ -58,14 +58,13 @@ import { TargetPlatform } from './types/variables.ts';
 import { getSelectedContent, withHint } from './utils.ts';
 
 /** Submenu items for info, github, settings and hotkeys — shared between desktop context menu and mobile. */
-const pluginFeatureSubmenu = async (
+/** Populates plugin-level actions synchronously; callers must call ensureCatalog() first. */
+const pluginFeatureSubmenu = (
 	evt: MouseEvent | TouchEvent,
 	submenu: Menu,
 	pluginItem: PluginInstalled,
 	modal: QPSModal
-): Promise<void> => {
-	// Community page / update entries depend on the catalog: no-op once it is in memory.
-	await modal.plugin.ensureCatalog();
+): void => {
 	const { settings } = modal.plugin;
 	const { installed } = settings;
 	const id = pluginItem.id;
@@ -111,7 +110,7 @@ const pluginFeatureSubmenu = async (
 	);
 
 	// helped by hotkey-helper code, even if it is extremly simplified
-	const condition = await getHkeyCondition(modal, pluginItem);
+	const condition = getHkeyCondition(modal, pluginItem);
 	submenu.addItem((item) =>
 		item
 			.setTitle(withHint('Modify hotkeys', 'h'))
@@ -131,13 +130,15 @@ export async function handleContextMenu(
 	const elementFromPoint = getElementFromMousePosition(modal);
 	let targetBlock;
 
-	const targetGroup = elementFromPoint?.closest('.qps-groups-name') as HTMLElement;
-
-	const groupName = targetGroup?.textContent;
-	const groupNumber = groupNbFromGrpName(groupName as string);
+	const targetGroup = elementFromPoint?.closest('.qps-groups-name') as HTMLElement | null;
 
 	if (targetGroup) {
-		await groupMenu(evt, modal, groupNumber, targetGroup);
+		const groupNumber = groupNbFromGrpName(targetGroup.textContent ?? undefined);
+		const circle =
+			targetGroup
+				.closest('.qps-group-span-container')
+				?.querySelector<HTMLSpanElement>('.qps-circle-title-group') ?? undefined;
+		await groupMenu(evt, modal, groupNumber, circle);
 		return;
 	}
 
@@ -178,7 +179,7 @@ export function contextMenuCPM(
 		);
 		menu.addItem((item) =>
 			item.setTitle(withHint('Translate', 't')).onClick(async () => {
-				await translation(modal.app, selectedContent);
+				await translation(modal.app, modal.plugin, selectedContent);
 			})
 		);
 		menu.addSeparator();
@@ -273,7 +274,7 @@ export function contextMenuCPM(
 		});
 		menu.addItem((item) => {
 			item
-				.setTitle(withHint('Remove from group', '0'))
+				.setTitle(withHint('Remove from group', 'Del'))
 				.setIcon('user-minus')
 				.setDisabled(matchingItem.groupCommInfo.groupIndices.length === 0);
 			const submenu = (item as MenuItem).setSubmenu() as Menu;
@@ -345,13 +346,13 @@ export async function contextMenuQPS(
 	const menu = new Menu();
 
 	if (!modal.app.isMobile) {
-		menu.addItem(async (item) => {
+		menu.addItem((item) => {
 			item.setTitle('Plugin features').setIcon('package-plus');
 			const submenu = (item as MenuItem).setSubmenu() as Menu;
-			await pluginFeatureSubmenu(evt, submenu, matchingItem, modal);
+			pluginFeatureSubmenu(evt, submenu, matchingItem, modal);
 		});
 	} else {
-		await pluginFeatureSubmenu(evt, menu, matchingItem, modal);
+		pluginFeatureSubmenu(evt, menu, matchingItem, modal);
 	}
 	if (!modal.app.isMobile) {
 		menu.addItem((item) =>
@@ -592,7 +593,7 @@ export async function contextMenuQPS(
 		if (!modal.app.isMobile) {
 			menu.addItem((item) => {
 				item
-					.setTitle(withHint('Remove from group', '0'))
+					.setTitle(withHint('Remove from group', 'Del'))
 					.setIcon('user-minus')
 					.setDisabled(matchingItem.groupInfo.groupIndices.length === 0);
 				const submenu = (item as MenuItem).setSubmenu() as Menu;
@@ -666,35 +667,69 @@ export async function contextMenuQPS(
 }
 
 
+function hasAnyGroupedPlugins(modal: QPSModal | CPModal): boolean {
+	const { installed, commPlugins } = modal.plugin.settings;
+	if (modal.modalKind === 'installed') {
+		return Object.values(installed).some((item) => item.groupInfo.groupIndices.length > 0);
+	}
+	return Object.values(commPlugins).some((item) => item.groupCommInfo.groupIndices.length > 0);
+}
+
+function hasPluginsInGroup(modal: QPSModal | CPModal, groupNumber: number): boolean {
+	const { installed, commPlugins } = modal.plugin.settings;
+	if (modal.modalKind === 'installed') {
+		return Object.values(installed).some((item) =>
+			item.groupInfo.groupIndices.includes(groupNumber)
+		);
+	}
+	return Object.values(commPlugins).some((item) =>
+		item.groupCommInfo.groupIndices.includes(groupNumber)
+	);
+}
+
 export const createClearGroupsMenuItem = (
 	modal: QPSModal | CPModal,
 	menu: Menu,
 	groupNumber: number
 ): void => {
+	const anyGrouped = hasAnyGroupedPlugins(modal);
 	if (!modal.app.isMobile) {
 		menu.addItem((item) => {
-			item.setTitle('Clear group(s)').setIcon('user-minus');
+			item
+				.setTitle('Clear group(s)')
+				.setIcon('user-minus')
+				.setDisabled(!anyGrouped);
+			if (!anyGrouped) return;
 
 			const submenu = (item as MenuItem).setSubmenu() as Menu;
 			addRemoveGroupMenuItems(modal, submenu, groupNumber);
-			submenu.addSeparator();
-			clearAllGroups(submenu, modal);
+			if (hasPluginsInGroup(modal, groupNumber)) {
+				submenu.addSeparator();
+			}
+			clearAllGroups(submenu, modal, anyGrouped);
 		});
 	} else {
 		menu.addItem((item) => {
-			item.setTitle('Clear group(s)').setIcon('user-minus');
+			item.setTitle('Clear group(s)').setIcon('user-minus').setDisabled(true);
 		});
 		addRemoveGroupMenuItems(modal, menu, groupNumber);
-		clearAllGroups(menu, modal);
+		clearAllGroups(menu, modal, anyGrouped);
 	}
 };
 
-export function clearAllGroups(submenu: Menu, modal: CPModal | QPSModal): void {
+export function clearAllGroups(
+	submenu: Menu,
+	modal: CPModal | QPSModal,
+	anyGrouped = hasAnyGroupedPlugins(modal)
+): void {
 	const { plugin } = modal;
 	const { settings } = plugin;
 	const { installed, commPlugins, groups, groupsComm } = settings;
 	submenu.addItem((subitem) => {
-		subitem.setTitle('All groups').onClick(async () => {
+		subitem
+			.setTitle('All groups')
+			.setDisabled(!anyGrouped)
+			.onClick(async () => {
 			const confirmReset = await confirm(
 				modal.app,
 				'Detach all groups from all plugins?',

@@ -1,5 +1,11 @@
 import type { App } from 'obsidian';
-import { Notice, Modal } from 'obsidian';
+import { Modal, Notice } from 'obsidian';
+
+/** Minimal slice of the QPS plugin needed to tie modals to the plugin lifecycle. */
+export interface ModalTracker {
+	trackModal(modal: Modal): boolean;
+	untrackModal(modal: Modal): void;
+}
 
 interface TranslatePluginSettings {
 	target_language_preference?: string;
@@ -47,7 +53,7 @@ async function translate(app: App, text: string, from: string): Promise<unknown>
 		new Notice('translator not valid. check your settings', 4000);
 		return;
 	}
-	const loadedSettings = await plugin.loadData();
+	const loadedSettings = await plugin.loadData() ?? {};
 
 	if (loadedSettings.target_language_preference === 'last') {
 		to = loadedSettings.last_used_target_languages?.[0] ?? '';
@@ -65,7 +71,11 @@ async function translate(app: App, text: string, from: string): Promise<unknown>
 	return translator.translate(text, from, to);
 }
 
-export async function translation(app: App, selectedContent: string): Promise<void> {
+export async function translation(
+	app: App,
+	tracker: ModalTracker,
+	selectedContent: string
+): Promise<void> {
 	if (!selectedContent) {
 		new Notice('no content selected', 2000);
 		return;
@@ -77,13 +87,14 @@ export async function translation(app: App, selectedContent: string): Promise<vo
 		new Notice('translator not valid. check your settings', 4000);
 		return;
 	}
-	new TranslateModal(app, translation).open();
+	new TranslateModal(app, tracker, translation).open();
 }
 
 /** Displays the translated text in a modal, split by line breaks. */
 export class TranslateModal extends Modal {
 	constructor(
 		app: App,
+		private readonly tracker: ModalTracker,
 		public message: string
 	) {
 		super(app);
@@ -91,6 +102,7 @@ export class TranslateModal extends Modal {
 	}
 
 	onOpen(): void {
+		if (!this.tracker.trackModal(this)) return;
 		const { contentEl } = this;
 		contentEl.empty();
 		const lines = this.message.split('\n');
@@ -98,6 +110,7 @@ export class TranslateModal extends Modal {
 	}
 
 	onClose(): void {
+		this.tracker.untrackModal(this);
 		const { contentEl } = this;
 		contentEl.empty();
 	}

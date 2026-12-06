@@ -61,6 +61,20 @@ import {
 import { translation } from './translate.ts';
 import { TargetPlatform } from './types/variables.ts';
 
+/** Restores a previous optional value in a settings record, or removes the key if it was absent. */
+function restoreRecordEntry<T>(
+	record: Record<string, T> | undefined,
+	key: string,
+	previous: T | undefined
+): void {
+	if (!record) return;
+	if (previous === undefined) {
+		delete record[key];
+		return;
+	}
+	record[key] = previous;
+}
+
 /** Modal showing a short description of an installed plugin (name, version, author, description). */
 export class DescriptionModal extends Modal {
 	constructor(
@@ -125,6 +139,9 @@ export class PluginCommandAddedModal extends Modal {
 		contentEl.createEl('p', {
 			text: 'This command enables or disables the plugin from Obsidian’s Command Palette.'
 		});
+		contentEl.createEl('p', {
+			text: 'It only switches the plugin for the current session — the saved state is restored at the next restart. A red switch in QPS means a temporary state, shown only when it differs from the saved one.'
+		});
 		contentEl.createEl('p', { text: 'Search for this command in the Command Palette:' });
 		contentEl.createEl('p').createEl('code', { text: this.commandName });
 		contentEl.createEl('p', {
@@ -170,10 +187,7 @@ export class PluginCommandsModal extends Modal {
 		this.selectedPluginId = '';
 
 		contentEl.createEl('p', {
-			text: 'A switch command lets you enable or disable an installed plugin directly from Obsidian’s Command Palette.'
-		});
-		contentEl.createEl('p', {
-			text: 'Choose any installed plugin below and press +. You can also add or remove its switch command from that plugin’s context menu in the main Quick Plugin Switcher window.'
+			text: 'Temporarily switch a plugin from the Command Palette or a hotkey, like Ctrl+click on its switch in QPS. The saved state is restored at the next restart. A red switch means the current state differs from the saved one.'
 		});
 
 		const selectedPlugin = (): PluginInstalled | undefined =>
@@ -212,8 +226,8 @@ export class PluginCommandsModal extends Modal {
 			`${pluginItem.name} (${pluginItem.id})`;
 
 		const addSetting = new Setting(contentEl)
-			.setName('Add a switch command')
-			.setDesc('The command appears in the palette as “Quick Plugin Switcher: ⇔ switch [plugin name]”.');
+			.setName('Add a command')
+			.setDesc('Appears in the palette as "Quick Plugin Switcher: ⇔ switch [plugin name]".');
 		addSetting.addButton((button) => {
 			addButton = button
 				.setIcon('plus')
@@ -239,7 +253,7 @@ export class PluginCommandsModal extends Modal {
 			text
 				.setPlaceholder(
 					installedPlugins.length
-						? 'Search plugin by name or id...'
+						? 'Search plugin by name or ID'
 						: 'No installed plugins'
 				)
 				.setValue('')
@@ -284,26 +298,24 @@ export class PluginCommandsModal extends Modal {
 			});
 		}
 
-		contentEl.createEl('h3', { text: 'Commands in the Command Palette' });
+		contentEl.createEl('h3', { text: 'Commands' });
 		const commandifiedPlugins = installedPlugins.filter(
 			(pluginItem) => pluginItem.commandified
 		);
 		if (!commandifiedPlugins.length) {
 			contentEl.createEl('p', {
-				text: 'No switch commands have been added yet. Use + above or the plugin’s context menu in the main window.'
+				text: 'No commands yet. Use + above or the plugin’s context menu.'
 			});
 			return;
 		}
 
 		for (const pluginItem of commandifiedPlugins) {
-			const commandName = getCommandPaletteName(this.plugin, pluginItem);
 			new Setting(contentEl)
 				.setName(pluginItem.name)
-				.setDesc(`${commandName} — enables or disables this plugin.`)
 				.addExtraButton((button) =>
 					button
 						.setIcon('trash')
-						.setTooltip('Remove switch command from Obsidian’s Command Palette')
+						.setTooltip('Remove command')
 						.onClick(async () => {
 							try {
 								await setPluginCommandifiedState(
@@ -459,6 +471,9 @@ export class AddGitHubPluginModal extends Modal {
 							pluginName,
 							useReleaseZip
 						);
+					} catch (error: unknown) {
+						console.warn('Unexpected error while installing the plugin:', error);
+						new Notice('Installation failed. Please try again.', 5000);
 					} finally {
 						button.setDisabled(false).setButtonText('Install plugin');
 					}
@@ -547,14 +562,25 @@ export class AddGitHubPluginModal extends Modal {
 				// User confirmed replacement: fall through to download and install the new repository.
 				replacingInstalled = true;
 			} else {
-				this.plugin.settings.unofficialPluginRepos[branchManifest.id] = repository;
+				const id = branchManifest.id;
+				const previousRepo = this.plugin.settings.unofficialPluginRepos[id];
+				const previousZipMode = this.plugin.settings.unofficialPluginZipMode?.[id];
+				this.plugin.settings.unofficialPluginRepos[id] = repository;
 				this.plugin.settings.unofficialPluginZipMode ??= {};
 				if (useReleaseZip) {
-					this.plugin.settings.unofficialPluginZipMode[branchManifest.id] = true;
+					this.plugin.settings.unofficialPluginZipMode[id] = true;
 				} else {
-					delete this.plugin.settings.unofficialPluginZipMode[branchManifest.id];
+					delete this.plugin.settings.unofficialPluginZipMode[id];
 				}
-				await this.plugin.saveSettings();
+				try {
+					await this.plugin.saveSettings();
+				} catch (error: unknown) {
+					restoreRecordEntry(this.plugin.settings.unofficialPluginRepos, id, previousRepo);
+					restoreRecordEntry(this.plugin.settings.unofficialPluginZipMode, id, previousZipMode);
+					console.warn('Could not link the GitHub repository:', error);
+					new Notice('Could not save the repository settings. Please try again.', 5000);
+					return;
+				}
 				await this.rememberSuccessfulRepository(repository, branchManifest);
 				this.close();
 				try {
@@ -719,11 +745,13 @@ export class AddGitHubPluginModal extends Modal {
 
 	private async rememberSuccessfulRepository(repository: string, manifest: { id: string; name: string }): Promise<void> {
 		if (this.plugin.isUnloading()) return;
+		const previousHistory = this.plugin.settings.repositoryHistory;
 		this.plugin.settings.repositoryHistory = rememberRepository(this.plugin.settings.repositoryHistory,
 			{ repository, id: manifest.id, name: manifest.name });
 		try {
 			await this.plugin.saveSettings();
 		} catch (error: unknown) {
+			this.plugin.settings.repositoryHistory = previousHistory;
 			console.warn('Could not save repository history:', error);
 			new Notice('Plugin operation succeeded, but repository history could not be saved.', 5000);
 		}
@@ -798,12 +826,25 @@ export class ConfigureGitHubRepoModal extends Modal {
 					.setButtonText('Clear')
 					.setWarning()
 					.onClick(async () => {
-						delete this.plugin.settings.unofficialPluginRepos[pluginItem.id];
+						const id = pluginItem.id;
+						const previousRepo = this.plugin.settings.unofficialPluginRepos[id];
+						const previousZipMode = this.plugin.settings.unofficialPluginZipMode?.[id];
+						const previousToUpdate = pluginItem.toUpdate;
+						delete this.plugin.settings.unofficialPluginRepos[id];
 						if (this.plugin.settings.unofficialPluginZipMode) {
-							delete this.plugin.settings.unofficialPluginZipMode[pluginItem.id];
+							delete this.plugin.settings.unofficialPluginZipMode[id];
 						}
 						pluginItem.toUpdate = false;
-						await this.plugin.saveSettings();
+						try {
+							await this.plugin.saveSettings();
+						} catch (error: unknown) {
+							restoreRecordEntry(this.plugin.settings.unofficialPluginRepos, id, previousRepo);
+							restoreRecordEntry(this.plugin.settings.unofficialPluginZipMode, id, previousZipMode);
+							pluginItem.toUpdate = previousToUpdate;
+							console.warn('Could not clear the GitHub repository:', error);
+							new Notice('Could not clear the GitHub repository. Please try again.', 5000);
+							return;
+						}
 						this.close();
 						try {
 							if (!this.plugin.isUnloading()) await this.onUpdated?.();
@@ -842,15 +883,26 @@ export class ConfigureGitHubRepoModal extends Modal {
 							return;
 						}
 
-						this.plugin.settings.unofficialPluginRepos[pluginItem.id] =
+						const id = pluginItem.id;
+						const previousRepo = this.plugin.settings.unofficialPluginRepos[id];
+						const previousZipMode = this.plugin.settings.unofficialPluginZipMode?.[id];
+						this.plugin.settings.unofficialPluginRepos[id] =
 							verification.repository;
 						this.plugin.settings.unofficialPluginZipMode ??= {};
 						if (useReleaseZip) {
-							this.plugin.settings.unofficialPluginZipMode[pluginItem.id] = true;
+							this.plugin.settings.unofficialPluginZipMode[id] = true;
 						} else {
-							delete this.plugin.settings.unofficialPluginZipMode[pluginItem.id];
+							delete this.plugin.settings.unofficialPluginZipMode[id];
 						}
-						await this.plugin.saveSettings();
+						try {
+							await this.plugin.saveSettings();
+						} catch (error: unknown) {
+							restoreRecordEntry(this.plugin.settings.unofficialPluginRepos, id, previousRepo);
+							restoreRecordEntry(this.plugin.settings.unofficialPluginZipMode, id, previousZipMode);
+							console.warn('Could not save the GitHub repository:', error);
+							new Notice('Could not save the repository settings. Please try again.', 5000);
+							return;
+						}
 						this.close();
 						try {
 							if (!this.plugin.isUnloading()) await this.onUpdated?.();
@@ -1087,7 +1139,7 @@ export class ReadMeModal extends Modal {
 					);
 					menu.addItem((item) =>
 						item.setTitle('translate (t)').onClick(async () => {
-							await translation(this.app, selectedContent);
+							await translation(this.app, this.modal.plugin, selectedContent);
 						})
 					);
 
@@ -1103,7 +1155,7 @@ export class ReadMeModal extends Modal {
 				new Notice('no selection', 4000);
 				return;
 			}
-			await translation(this.app, selectedContent);
+			await translation(this.app, this.modal.plugin, selectedContent);
 		});
 		this.scope.register(
 			[],
@@ -1186,7 +1238,7 @@ export class ReadMeModal extends Modal {
 				}
 
 				// Show Hotkeys only if the plugin has registered commands.
-				const condition = await getHkeyCondition(this.modal, pluginItem);
+				const condition = getHkeyCondition(this.modal, pluginItem);
 				if (this.modal.plugin.isUnloading() || !isCurrent()) return;
 				if (condition) {
 					new ButtonComponent(divButtons)

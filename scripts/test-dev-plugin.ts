@@ -55,7 +55,8 @@ try {
 			'src/plugin_zip.ts',
 			'src/secondary_modals.ts',
 			'src/groups.ts',
-			'src/temporary_switch.ts'
+			'src/temporary_switch.ts',
+			'src/plugin_updates.ts'
 		],
 		outdir: buildOutDir,
 		bundle: true,
@@ -217,6 +218,9 @@ export class Setting {
 	const groups = await import(pathToFileURL(path.join(buildOutDir, 'groups.js')).href);
 	const temporarySwitch = await import(
 		pathToFileURL(path.join(buildOutDir, 'temporary_switch.js')).href
+	);
+	const pluginUpdates = await import(
+		pathToFileURL(path.join(buildOutDir, 'plugin_updates.js')).href
 	);
 
 	// 1. Ordered dev-folder detection and short-circuiting (.git -> package.json -> node_modules)
@@ -602,6 +606,81 @@ export class Setting {
 		assert.equal(testGlobals.__qpsTestModalState.openedCount, 1);
 		assert.deepEqual(groupUninstalled, ['dev-git', 'dev-pkg', 'normal-plugin']);
 		assert.ok(!testGlobals.__qpsTestNotices.some((n) => n.includes('skipped')));
+
+		// 4c. Normal-only group (no dev plugins) must prompt destructive confirmation before uninstalling
+		const normalOnlyModal = {
+			...groupModal,
+			app: {
+				...groupApp,
+				plugins: {
+					...groupApp.plugins,
+					manifests: {
+						'normal-plugin': groupApp.plugins.manifests['normal-plugin'],
+						'quick-plugin-switcher': {
+							id: 'quick-plugin-switcher',
+							name: 'Quick Plugin Switcher',
+							dir: '.obsidian/plugins/quick-plugin-switcher',
+							author: '3C0D',
+							version: '9.5.0',
+							minAppVersion: '1.5.7',
+							description: 'd'
+						}
+					}
+				}
+			},
+			plugin: {
+				...groupModal.plugin,
+				settings: {
+					...groupModal.plugin.settings,
+					groupsComm: { 1: { name: 'Tools' }, 2: { name: 'Self only' } },
+					commPlugins: {
+						'normal-plugin': {
+							id: 'normal-plugin',
+							name: 'Normal Plugin',
+							groupCommInfo: { groupIndices: [1] }
+						},
+						'quick-plugin-switcher': {
+							id: 'quick-plugin-switcher',
+							name: 'Quick Plugin Switcher',
+							groupCommInfo: { groupIndices: [1, 2] }
+						}
+					}
+				}
+			}
+		};
+		groupUninstalled.length = 0;
+		testGlobals.__qpsTestNotices = [];
+		testGlobals.__qpsTestModalState.openedCount = 0;
+		testGlobals.__qpsTestModalState.autoAction = (state) => {
+			state.buttons[0].click?.(); // Cancel
+		};
+		await groups.uninstallAllPluginsInGroup(normalOnlyModal, 1);
+		assert.equal(testGlobals.__qpsTestModalState.openedCount, 1);
+		assert.match(testGlobals.__qpsTestModalState.lastMessage, /Uninstall 1 plugin from Tools\?/);
+		assert.deepEqual(groupUninstalled, [], 'canceling normal group uninstall must abort');
+
+		// Confirm uninstalls normal-plugin while skipping quick-plugin-switcher
+		testGlobals.__qpsTestModalState.openedCount = 0;
+		testGlobals.__qpsTestModalState.autoAction = (state) => {
+			state.buttons[1].click?.(); // Confirm
+		};
+		await groups.uninstallAllPluginsInGroup(normalOnlyModal, 1);
+		assert.equal(testGlobals.__qpsTestModalState.openedCount, 1);
+		assert.deepEqual(groupUninstalled, ['normal-plugin']);
+		assert.ok(
+			testGlobals.__qpsTestNotices.some((n) => n.includes('Quick Plugin Switcher was skipped'))
+		);
+
+		// 4d. Group containing only QPS itself refuses without prompting
+		groupUninstalled.length = 0;
+		testGlobals.__qpsTestNotices = [];
+		testGlobals.__qpsTestModalState.openedCount = 0;
+		await groups.uninstallAllPluginsInGroup(normalOnlyModal, 2);
+		assert.equal(testGlobals.__qpsTestModalState.openedCount, 0);
+		assert.deepEqual(groupUninstalled, []);
+		assert.ok(
+			testGlobals.__qpsTestNotices.some((n) => n.includes('cannot uninstall itself'))
+		);
 	}
 
 	// 5. Pre-install dev folder refusal, ZIP rollback unit check, and AddGitHubPluginModal rollback flows
@@ -1085,6 +1164,256 @@ export class Setting {
 			undefined,
 			'a regular toggle exits temporary mode and performs a classic saved toggle'
 		);
+	}
+
+	// 8. Temporary switch and runtime-only state preserved across updates, replacements, and delay updates.
+	{
+		const makeRuntimeHarness = (options: {
+			id: string;
+			savedEnabled: boolean;
+			runtimeEnabled: boolean;
+			tempState?: boolean;
+			version?: string;
+			useZip?: boolean;
+			repo?: string;
+			official?: boolean;
+			failLoadManifests?: boolean;
+			failInstall?: boolean;
+			failReload?: boolean;
+			obsidianEnablesOnInstall?: boolean;
+		}) => {
+			const { id } = options;
+			const dirRel = `.obsidian/plugins/${id}`;
+			const dirFull = path.join(vaultRoot, dirRel);
+			fs.mkdirSync(dirFull, { recursive: true });
+			fs.writeFileSync(
+				path.join(dirFull, 'manifest.json'),
+				JSON.stringify({ id, name: id, author: 'dev', version: options.version ?? '1.0.0', minAppVersion: '1.0.0', description: 'desc' })
+			);
+			fs.writeFileSync(path.join(dirFull, 'main.js'), 'module.exports = { v: 1 };');
+			const loaded = new Set<string>(options.runtimeEnabled ? [id] : []);
+			const events: string[] = [];
+			const item: any = {
+				id,
+				name: id,
+				author: 'dev',
+				version: options.version ?? '1.0.0',
+				dir: dirRel,
+				enabled: options.savedEnabled,
+				delayed: false,
+				time: 0,
+				toUpdate: true,
+				groupInfo: { hidden: false, groupIndices: [], groupWasEnabled: false }
+			};
+			const plugin: any = {
+				isUnloading: () => false,
+				saveSettings: async () => { events.push('saveSettings'); },
+				getLength: () => {},
+				settings: {
+					installed: { [id]: item },
+					commPlugins: options.official ? { [id]: { id, name: id, repo: options.repo ?? `owner/${id}` } } : {},
+					unofficialPluginRepos: options.official ? {} : { [id]: options.repo ?? `owner/${id}` },
+					unofficialPluginZipMode: options.useZip ? { [id]: true } : {}
+				},
+				installedUpdate: async () => {
+					events.push(`installedUpdate:loaded=${loaded.has(id)}:temp=${String(temporarySwitch.getTemporarySwitchState(plugin, id))}`);
+					// Mirror real main.ts drift check: must never flip saved enabled when temp state is intact or runtime restored!
+					if (temporarySwitch.getTemporarySwitchState(plugin, id) === undefined && loaded.has(id) !== item.enabled) {
+						item.enabled = loaded.has(id);
+					}
+				}
+			};
+			if (options.tempState !== undefined) {
+				temporarySwitch.setTemporarySwitchState(plugin, id, options.tempState);
+			}
+			const app: any = {
+				vault: { adapter: createAdapter() },
+				plugins: {
+					getPluginFolder: () => '.obsidian/plugins',
+					manifests: {
+						[id]: { id, name: id, author: 'dev', version: options.version ?? '1.0.0', minAppVersion: '1.0.0', description: 'desc', dir: dirRel }
+					},
+					getPlugin: (pluginId: string) => (loaded.has(pluginId) ? { pluginId } : null),
+					disablePlugin: async (pluginId: string) => {
+						events.push('disable');
+						loaded.delete(pluginId);
+					},
+					enablePlugin: async (pluginId: string) => {
+						events.push('enable');
+						if (options.failReload) throw new Error('simulated reload error');
+						loaded.add(pluginId);
+					},
+					disablePluginAndSave: async (pluginId: string) => {
+						events.push('disableAndSave');
+						temporarySwitch.clearTemporarySwitchState(plugin, pluginId);
+						loaded.delete(pluginId);
+					},
+					enablePluginAndSave: async (pluginId: string) => {
+						events.push('enableAndSave');
+						temporarySwitch.clearTemporarySwitchState(plugin, pluginId);
+						loaded.add(pluginId);
+					},
+					loadManifests: async () => {
+						events.push('loadManifests');
+						if (options.failLoadManifests) throw new Error('simulated loadManifests error');
+					},
+					installPlugin: async (_repo: string, version: string, manifest: any) => {
+						events.push(`installPlugin:${version}`);
+						if (options.failInstall) throw new Error('simulated install error');
+						app.plugins.manifests[id] = { ...manifest, dir: dirRel };
+						if (options.obsidianEnablesOnInstall) loaded.add(id);
+					}
+				}
+			};
+			const modal: any = {
+				app,
+				plugin,
+				containerEl: { isConnected: false },
+				contentEl: { empty() {} },
+				modalEl: { querySelector: () => null },
+				async onOpen() {},
+				close() {}
+			};
+			return { app, plugin, modal, item, loaded, events };
+		};
+
+		// 8a. Unofficial ZIP update on temporarily enabled plugin uses disable/enable (no *AndSave) and keeps temp state.
+		{
+			const nextManifest = { id: 'zip-temp-on', name: 'zip-temp-on', author: 'dev', version: '2.0.0', minAppVersion: '1.0.0', description: 'desc' };
+			setupGitHubMocks('owner/zip-temp-on', nextManifest);
+			const h = makeRuntimeHarness({ id: 'zip-temp-on', savedEnabled: false, runtimeEnabled: true, tempState: true, useZip: true });
+			await pluginUpdates.updateUnofficialPlugin(h.modal, h.item);
+			assert.equal(h.events.includes('disableAndSave'), false);
+			assert.equal(h.events.includes('enableAndSave'), false);
+			assert.deepEqual(h.events.slice(0, 4), ['disable', 'loadManifests', 'enable', 'installedUpdate:loaded=true:temp=true']);
+			assert.equal(h.loaded.has('zip-temp-on'), true);
+			assert.equal(h.item.enabled, false);
+			assert.equal(temporarySwitch.getTemporarySwitchState(h.plugin, 'zip-temp-on'), true);
+		}
+
+		// 8b. Unofficial ZIP update failure rollback restores temp-enabled plugin without *AndSave.
+		{
+			const nextManifest = { id: 'zip-temp-fail', name: 'zip-temp-fail', author: 'dev', version: '2.0.0', minAppVersion: '1.0.0', description: 'desc' };
+			setupGitHubMocks('owner/zip-temp-fail', nextManifest);
+			const h = makeRuntimeHarness({ id: 'zip-temp-fail', savedEnabled: false, runtimeEnabled: true, tempState: true, useZip: true, failLoadManifests: true });
+			await pluginUpdates.updateUnofficialPlugin(h.modal, h.item);
+			assert.equal(h.events.includes('disableAndSave'), false);
+			assert.equal(h.events.includes('enableAndSave'), false);
+			assert.deepEqual(h.events, ['disable', 'loadManifests', 'enable', 'saveSettings']);
+			assert.equal(h.loaded.has('zip-temp-fail'), true);
+			assert.equal(h.item.enabled, false);
+			assert.equal(temporarySwitch.getTemporarySwitchState(h.plugin, 'zip-temp-fail'), true);
+		}
+
+		// 8c. If reload fails on a temp-enabled plugin (falling back to saved disabled), temporary badge clears truthfully.
+		{
+			const nextManifest = { id: 'zip-reload-fail', name: 'zip-reload-fail', author: 'dev', version: '2.0.0', minAppVersion: '1.0.0', description: 'desc' };
+			setupGitHubMocks('owner/zip-reload-fail', nextManifest);
+			const h = makeRuntimeHarness({ id: 'zip-reload-fail', savedEnabled: false, runtimeEnabled: true, tempState: true, useZip: true, failReload: true });
+			const prevErr = console.error;
+			console.error = () => {};
+			try {
+				await pluginUpdates.updateUnofficialPlugin(h.modal, h.item);
+			} finally {
+				console.error = prevErr;
+			}
+			assert.equal(h.loaded.has('zip-reload-fail'), false);
+			assert.equal(h.item.enabled, false);
+			assert.equal(temporarySwitch.getTemporarySwitchState(h.plugin, 'zip-reload-fail'), undefined);
+		}
+
+		// 8d. Unofficial non-ZIP update on temporarily disabled plugin disables again if Obsidian re-enabled it during installPlugin.
+		{
+			const nextManifest = { id: 'nonzip-temp-off', name: 'nonzip-temp-off', author: 'dev', version: '2.0.0', minAppVersion: '1.0.0', description: 'desc' };
+			setupGitHubMocks('owner/nonzip-temp-off', nextManifest);
+			const h = makeRuntimeHarness({ id: 'nonzip-temp-off', savedEnabled: true, runtimeEnabled: false, tempState: false, useZip: false, obsidianEnablesOnInstall: true });
+			await pluginUpdates.updateUnofficialPlugin(h.modal, h.item);
+			assert.equal(h.events.includes('disableAndSave'), false);
+			assert.equal(h.events.includes('enableAndSave'), false);
+			assert.deepEqual(h.events.slice(0, 3), ['installPlugin:2.0.0', 'disable', 'installedUpdate:loaded=false:temp=false']);
+			assert.equal(h.loaded.has('nonzip-temp-off'), false);
+			assert.equal(h.item.enabled, true);
+			assert.equal(temporarySwitch.getTemporarySwitchState(h.plugin, 'nonzip-temp-off'), false);
+		}
+
+		// 8e. Official update (updatePlugin) reloads temp-enabled, keeps temp-disabled off, and restores before installedUpdate().
+		{
+			const setupOfficialMock = (id: string, version: string) => {
+				const repo = `owner/${id}`;
+				const manifestObj = { id, name: id, author: 'dev', version, minAppVersion: '1.0.0', description: 'desc' };
+				testGlobals.__qpsTestRequestUrl = async ({ url }) => {
+					if (url.includes(`/${repo}/HEAD/manifest.json`)) return { status: 200, json: manifestObj };
+					if (url.includes(`/${repo}/releases/tag/${version}`)) return { status: 200, json: {} };
+					return { status: 404, json: {} };
+				};
+			};
+			setupOfficialMock('off-temp-on', '2.0.0');
+			const hOn = makeRuntimeHarness({ id: 'off-temp-on', savedEnabled: false, runtimeEnabled: true, tempState: true, official: true });
+			await pluginUpdates.updatePlugin(hOn.modal, hOn.item, hOn.plugin.settings.commPlugins);
+			assert.deepEqual(hOn.events, ['disable', 'installPlugin:2.0.0', 'enable', 'installedUpdate:loaded=true:temp=true', 'saveSettings']);
+			assert.equal(hOn.item.enabled, false);
+			assert.equal(temporarySwitch.getTemporarySwitchState(hOn.plugin, 'off-temp-on'), true);
+
+			setupOfficialMock('off-temp-off', '2.0.0');
+			const hOff = makeRuntimeHarness({ id: 'off-temp-off', savedEnabled: true, runtimeEnabled: false, tempState: false, official: true, obsidianEnablesOnInstall: true });
+			await pluginUpdates.updatePlugin(hOff.modal, hOff.item, hOff.plugin.settings.commPlugins);
+			assert.deepEqual(hOff.events, ['installPlugin:2.0.0', 'disable', 'installedUpdate:loaded=false:temp=false', 'saveSettings']);
+			assert.equal(hOff.item.enabled, true);
+			assert.equal(temporarySwitch.getTemporarySwitchState(hOff.plugin, 'off-temp-off'), false);
+
+			setupOfficialMock('off-normal-fail', '2.0.0');
+			const hFail = makeRuntimeHarness({ id: 'off-normal-fail', savedEnabled: true, runtimeEnabled: true, official: true, failInstall: true });
+			await pluginUpdates.updatePlugin(hFail.modal, hFail.item, hFail.plugin.settings.commPlugins);
+			assert.deepEqual(hFail.events, ['disable', 'installPlugin:2.0.0', 'enable', 'saveSettings']);
+			assert.equal(hFail.item.enabled, true);
+			assert.equal(hFail.loaded.has('off-normal-fail'), true);
+		}
+
+		// 8f. installPluginFromRepository(allowReplace: true) unloads & reloads in memory without *AndSave (ZIP & failure rollback).
+		{
+			const h = makeRuntimeHarness({ id: 'replace-zip', savedEnabled: false, runtimeEnabled: true, tempState: true, useZip: true });
+			const nextManifest = { id: 'replace-zip', name: 'replace-zip', author: 'other', version: '2.0.0', minAppVersion: '1.0.0', description: 'desc' };
+			await modalUtils.installPluginFromRepository(
+				{ app: h.app, plugin: h.plugin },
+				'other/replace-zip',
+				nextManifest,
+				'unofficial',
+				{
+					allowReplace: true,
+					useReleaseZip: true,
+					installer: async () => { h.events.push('extractZip'); }
+				}
+			);
+			assert.deepEqual(h.events, ['saveSettings', 'disable', 'extractZip', 'enable', 'installedUpdate:loaded=true:temp=true']);
+			assert.equal(h.loaded.has('replace-zip'), true);
+			assert.equal(h.item.enabled, false);
+			assert.equal(temporarySwitch.getTemporarySwitchState(h.plugin, 'replace-zip'), true);
+
+			const hFail = makeRuntimeHarness({ id: 'replace-fail', savedEnabled: false, runtimeEnabled: true, tempState: true });
+			await assert.rejects(() =>
+				modalUtils.installPluginFromRepository(
+					{ app: hFail.app, plugin: hFail.plugin },
+					'other/replace-fail',
+					{ id: 'replace-fail', name: 'replace-fail', author: 'other', version: '2.0.0', minAppVersion: '1.0.0', description: 'desc' },
+					'unofficial',
+					{ allowReplace: true, installer: async () => { throw new Error('replace failed'); } }
+				)
+			);
+			assert.deepEqual(hFail.events, ['saveSettings', 'disable', 'enable']);
+			assert.equal(hFail.loaded.has('replace-fail'), true);
+			assert.equal(temporarySwitch.getTemporarySwitchState(hFail.plugin, 'replace-fail'), true);
+		}
+
+		// 8g. delayedReEnable does not wake a temporarily disabled plugin and keeps its temporary switch intact.
+		{
+			const h = makeRuntimeHarness({ id: 'delay-temp-off', savedEnabled: true, runtimeEnabled: false, tempState: false });
+			await modalUtils.delayedReEnable(h.modal, 'delay-temp-off');
+			assert.deepEqual(h.events, ['disableAndSave']);
+			assert.equal(h.loaded.has('delay-temp-off'), false);
+			assert.equal(h.item.enabled, true);
+			assert.equal(temporarySwitch.getTemporarySwitchState(h.plugin, 'delay-temp-off'), false);
+		}
+		console.log('9 runtime/temporary-switch preservation scenarios passed.');
 	}
 
 	// Electron returns an empty string on success, an error string on failure.

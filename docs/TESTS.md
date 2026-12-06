@@ -1,6 +1,6 @@
 # Tests — Quick Plugin Switcher
 
-Les six scripts de `scripts/` dont le nom commence par `test-` ou `check-` servent à vérifier le plugin sans ouvrir Obsidian. Chacun dure quelques secondes.
+Les dix-huit scripts de `scripts/` dont le nom commence par `test-` ou `check-` (17 suites `test:*` plus la vérification réseau `check:plugin-ids`) servent à vérifier le plugin sans ouvrir Obsidian. Chacun dure quelques secondes.
 
 ## Lancer les tests
 
@@ -12,10 +12,22 @@ yarn test:plugin-zip
 yarn test:dev-plugin
 yarn test:catalog
 yarn test:readme
+yarn test:vault-import
+yarn test:settings
+yarn test:modal-lifecycle
+yarn test:notes
+yarn test:startup
+yarn test:platform
+yarn test:mobile-load
+yarn test:mobile-actions
+yarn test:desktop-filter
+yarn test:repository-history
+yarn test:group-menus
+yarn test:action-errors
 yarn check:plugin-ids
 ```
 
-À chaque pull request, GitHub Actions exécute aussi `yarn build`, `yarn lint` et les cinq suites (`.github/workflows/ci.yml`). `yarn check:plugin-ids` en est exclu : il a besoin du réseau.
+À chaque pull request, GitHub Actions exécute aussi `yarn build`, `yarn lint` et les 17 suites `test:*` (`.github/workflows/ci.yml`). `yarn check:plugin-ids` en est exclu : il a besoin du réseau.
 
 ## Ce que teste chaque script
 
@@ -56,7 +68,7 @@ Fin normale : `Development plugin protection tests passed.`
 
 #### Vérification manuelle dans Obsidian
 
-Raccourcis du switch : vérifier **Ctrl + clic** depuis les deux états et confirmer qu’aucune bascule sauvegardée ne suit la bascule temporaire. **Suppr / Delete** au survol du switch doit restaurer l’état enregistré, sans retirer de groupe. Sans marqueur temporaire, Delete ne doit rien faire sur le switch. Sur le nom, Delete conserve le retrait des groupes et le double-clic édite toujours le délai. `i` ouvre la fiche depuis les deux zones ; Ctrl seul ne l’ouvre plus. Vérifier les protections QPS/plateforme et le tooltip. Lors du retour à l’état enregistré, la notice doit annoncer « saved state restored », pas « temporarily ». Ces interactions DOM restent à vérifier dans Obsidian.
+Raccourcis du switch : vérifier **Ctrl + clic** depuis les deux états et confirmer qu’aucune bascule sauvegardée ne suit la bascule temporaire. **Suppr / Delete** au survol du switch doit restaurer l’état enregistré, sans retirer de groupe. Sans marqueur temporaire, Delete ne doit rien faire sur le switch. Sur le nom, Delete conserve le retrait des groupes et le double-clic édite toujours le délai. `i` ouvre la fiche depuis les deux zones ; Ctrl seul ne l’ouvre plus. Vérifier les protections QPS/plateforme et le tooltip. La notice annonce simplement le nouvel état (« Plugin enabled » / « Plugin disabled »), sans verbeuse. Ces interactions DOM restent à vérifier dans Obsidian.
 
 Pour le parcours visuel, utiliser les [captures annotées du README](../README.md#temporary-switch-session-only) comme repères : vérifier la commande unique adaptée à l’état courant, le rouge dans les deux états temporaires, Clear et le retour au switch ordinaire. Contrôler aussi le menu d’actions sur mobile. Ces captures illustrent l’interface ; elles ne prouvent pas le résultat du test de persistance ci-dessous.
 
@@ -219,6 +231,8 @@ Les lots produisent désormais une notice récapitulative plutôt que des notice
 
 `yarn test:vault-import` : dix scénarios sur la vraie fonction, dialogues simulés et dossiers temporaires réels : deux vaults de même nom, configurations standard/personnalisée, exclusion du vault courant et d'un alias symbolique, annulation de chacun des deux dialogues, refus d'un dossier extérieur/inaccessible, suggestion issue de `configDir`, garde mobile. La sélection d'un dossier personnalisé reste possible même si `.obsidian` existe. Vérifier manuellement les dialogues natifs Electron (notamment affichage des dossiers cachés) et les chemins Windows.
 
+Le test couvre aussi le pré-remplissage des switches Enable (activé = source, désactivé = état local), la transmission du **délai de démarrage** lu dans le `data.json` QPS source lorsque « Sync enabled state » est activé (et non en mode désactivé, ni pour un plugin non sélectionné), et `readVaultDelayedPluginIds` (délais en secondes, y compris pour les plugins désactivés côté source).
+
 ### Choix parmi les vaults connus (desktop)
 
 `yarn test:vault-import` vérifie aussi la lecture défensive du registre `obsidian.json`, les entrées absentes/invalides, les chemins périmés, les doublons et liens symboliques, l'exclusion du vault courant et la conservation de vaults homonymes. Le sélecteur affiche nom et chemin ; le choix manuel reste toujours disponible. Tests de recherche, sélection, annulation et fermeture avant callback avec `SuggestModal` simulé. Le chemin de configuration global provient d'Electron `app.getPath('userData')`, avec repli sur les emplacements Windows/macOS/Linux usuels. Toute erreur de lecture laisse l'import manuel disponible. Aucun registre n'est écrit. Dialogue natif et rendu à vérifier dans Obsidian desktop.
@@ -323,7 +337,7 @@ Tests automatisés : `test:startup` exerce les méthodes réelles d'initialisati
 
 ## Import externe — manifests invalides (M6)
 
-`test:vault-import` vérifie qu'un manifest JSON cassé, null, sans ID, à ID non sûr/numérique ou non lisible n'interrompt pas les dossiers suivants. Une entrée valide est toujours transmise à l'installation et une notice récapitule les dossiers ignorés. Une source entièrement invalide n'installe rien. Les tests utilisent de vrais dossiers temporaires mais des dialogues/installations simulés ; le manifest non lisible est représenté par un répertoire au lieu d'un fichier, pas une panne de permissions Windows.
+`test:vault-import` vérifie qu'un manifest JSON cassé, null, sans ID, à ID non sûr/numérique ou non lisible n'interrompt pas les dossiers suivants. Les dossiers invalides sont exclus des candidats à l'import et listés dans une notice ; les valides deviennent des candidats (la copie de dossiers est testée par les scénarios d'import, dialogues simulés). Une source entièrement invalide n'importe rien. Les tests utilisent de vrais dossiers temporaires mais des dialogues/installations simulés ; le manifest non lisible est représenté par un répertoire au lieu d'un fichier, pas une panne de permissions Windows.
 
 ## Fonctions de dépôt directement importables
 

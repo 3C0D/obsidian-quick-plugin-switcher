@@ -208,7 +208,7 @@ Exécute automatiquement les vérifications sur les serveurs GitHub (`pull_reque
 4. **Installation des dépendances** (`yarn install --frozen-lockfile`) : échoue si `yarn.lock` n'est pas synchronisé avec `package.json`.
 5. **Build** (`yarn build`) : typecheck TypeScript + bundle esbuild.
 6. **Lint** (`yarn lint`) : vérification ESLint.
-7. **4 suites de tests** : plugin batch, ZIP, protection dev plugin, catalogue communautaire.
+7. **17 suites de tests (`yarn test:*`)** : liste complète dans [Tests](TESTS.md) (exécutées dans `.github/workflows/ci.yml`).
 
 Si une étape échoue, les suivantes sont annulées et le job est marqué ❌.
 

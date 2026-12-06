@@ -1,7 +1,7 @@
 import { normalizeSettingsData, sameSettingValue } from './settings_normalization.ts';
 import { normalizeRepositoryHistory } from './repository_history.ts';
 import { isPluginPlatformMismatch, isPluginPlatformDependent } from './platform_policy.ts';
-import { Platform, Plugin, type Modal, normalizePath } from 'obsidian';
+import { Notice, Platform, Plugin, type Modal, normalizePath } from 'obsidian';
 import { around } from 'monkey-around';
 import { QPSModal } from './main_modal.ts';
 import { isEnabled } from './utils.ts';
@@ -371,14 +371,22 @@ export default class QuickPluginSwitcher extends Plugin implements CommunityCata
 		this.addCommand({
 			id: 'quick-plugin-switcher-modal',
 			name: 'Open modal',
-			callback: () => this.openQuickPluginSwitcherModal()
+			callback: () => {
+				void this.openQuickPluginSwitcherModal().catch((error: unknown) => {
+					console.warn('Quick Plugin Switcher could not open the window:', error);
+					new Notice('Could not open Quick Plugin Switcher. See console for details.', 4000);
+				});
+			}
 		});
 
 		this.addRibbonIcon(
 			'toggle-right',
 			'Quick Plugin Switcher',
 			(_evt: MouseEvent): void => {
-				this.openQuickPluginSwitcherModal();
+				void this.openQuickPluginSwitcherModal().catch((error: unknown) => {
+					console.warn('Quick Plugin Switcher could not open the window:', error);
+					new Notice('Could not open Quick Plugin Switcher. See console for details.', 4000);
+				});
 			}
 		);
 	}
