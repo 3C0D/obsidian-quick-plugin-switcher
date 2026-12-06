@@ -356,6 +356,7 @@ class ImportFromVaultModal extends Modal {
 	private copyPluginData = true;
 	private syncEnabledState = true;
 	private importing = false;
+	private syncSetting: Setting | null = null;
 
 	constructor(private readonly config: ImportModalConfig) {
 		super(config.parentModal.app);
@@ -388,7 +389,7 @@ class ImportFromVaultModal extends Modal {
 			);
 		copyDataSetting.settingEl.addClass('qps-export-sync-toggle');
 
-		const syncSetting = new Setting(contentEl)
+		this.syncSetting = new Setting(contentEl)
 			.setName('Sync enabled state')
 			.setDesc('Match the enabled state from the source vault.')
 			.addToggle((toggle) =>
@@ -396,7 +397,7 @@ class ImportFromVaultModal extends Modal {
 					this.applySyncEnabledState(value);
 				})
 			);
-		syncSetting.settingEl.addClass('qps-export-sync-toggle');
+		this.syncSetting.settingEl.addClass('qps-export-sync-toggle');
 
 		const toolbar = contentEl.createDiv({ cls: 'qps-export-toolbar' });
 		const selectAllLabel = toolbar.createEl('label', { cls: 'qps-export-select-all' });
@@ -458,11 +459,27 @@ class ImportFromVaultModal extends Modal {
 
 	private applySyncEnabledState(sync: boolean): void {
 		this.syncEnabledState = sync;
+		// ON pre-fills the row switches with the source vault's enabled state;
+		// OFF keeps this vault's current enabled state (new plugins stay disabled).
 		for (const candidate of this.config.candidates) {
-			const next = sync ? candidate.sourceEnabled : false;
+			const next = sync ? candidate.sourceEnabled : this.localEnabled(candidate);
 			this.enabledStates.set(candidate.id, next);
 			this.toggles.get(candidate.id)?.component.setValue(next);
 		}
+		this.syncSetting?.setDesc(
+			sync
+				? 'Match the enabled state from the source vault.'
+				: "Keep this vault's enabled state (new plugins arrive disabled)."
+		);
+	}
+
+	private localEnabled(candidate: ImportPluginCandidate): boolean {
+		const id = candidate.id;
+		return Boolean(
+			this.app.plugins.getPlugin?.(id) ||
+				this.app.plugins.enabledPlugins?.has(id) ||
+				this.config.parentModal.plugin.settings.installed[id]?.enabled
+		);
 	}
 
 	private renderRow(container: HTMLElement, candidate: ImportPluginCandidate): void {

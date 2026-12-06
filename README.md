@@ -277,7 +277,7 @@ Open **`⋮` → Import / export plugins** in the Installed Plugins window to mi
 
 ![Import / export plugins submenu](img/import_export_menu.png)
 
-- **Import plugins from another Vault**: choose a known vault or browse for one (`.obsidian` auto-detected), pick official or unofficial plugins (works offline), toggle **Copy plugin data**, and sync or override each plugin's **Enable** switch. Green **`●`** / hollow **`○`** dots in the **Source** column show each plugin's state in the source vault (including QPS-delayed and platform-bound plugins). After import, a notice points to the rocket button to check for updates.
+- **Import plugins from another Vault**: choose a known vault or browse for one (`.obsidian` auto-detected), pick official or unofficial plugins (works offline), toggle **Copy plugin data**, and sync or override each plugin's **Enable** switch. The **Sync enabled state** toggle pre-fills the switches: on = match the source vault's enabled state, off = keep this vault's current enabled state (new plugins arrive disabled). Green **`●`** / hollow **`○`** dots in the **Source** column show each plugin's state in the source vault (including QPS-delayed and platform-bound plugins). After import, a notice points to the rocket button to check for updates.
 
 ![Import plugins from another vault modal with Official/Unofficial badges, Source status dots and per-plugin Enable switches](img/import_vault_modal.png)
 
