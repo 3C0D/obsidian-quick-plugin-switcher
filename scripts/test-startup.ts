@@ -10,6 +10,23 @@ const source = ts.createSourceFile(
   ts.ScriptTarget.Latest,
   true
 );
+const importsNoticeFromObsidian = source.statements.some(
+  (stmt) =>
+    ts.isImportDeclaration(stmt) &&
+    ts.isStringLiteral(stmt.moduleSpecifier) &&
+    stmt.moduleSpecifier.text === 'obsidian' &&
+    !stmt.importClause?.isTypeOnly &&
+    stmt.importClause?.namedBindings !== undefined &&
+    ts.isNamedImports(stmt.importClause.namedBindings) &&
+    stmt.importClause.namedBindings.elements.some(
+      (el) => !el.isTypeOnly && el.name.text === 'Notice'
+    )
+);
+assert.equal(
+  importsNoticeFromObsidian,
+  true,
+  'src/main.ts must import Notice from obsidian instead of relying on an implicit global'
+);
 const cls = source.statements.find(ts.isClassDeclaration)!;
 const methods = ['handleDelayedPlugins', 'initializePlugin', 'measureStartupStep', 'syncEnabled', 'updateInstalledPlugins']
   .map((name) =>

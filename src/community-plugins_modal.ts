@@ -2,6 +2,7 @@ import {
 	type App,
 	DropdownComponent,
 	Modal,
+	Notice,
 	Platform,
 	prepareSimpleSearch,
 	setIcon,
@@ -11,8 +12,7 @@ import type QuickPluginSwitcher from './main.ts';
 import {
 	calculateTimeElapsed,
 	formatNumber,
-	getSelectedContent,
-	removeItem
+	getSelectedContent
 } from './utils.ts';
 import {
 	pressDelay,
@@ -52,6 +52,7 @@ import {
 	addMobileGroupOptions,
 	getIndexFromSelectedGroup,
 	rmvAllGroupsFromPlugin,
+	rmvGroupFromPlugin,
 	tryAddGroupHotkey,
 	showRemoveGroupsMenu
 } from './groups.ts';
@@ -227,7 +228,7 @@ export class CPModal extends Modal {
 		// The community catalog is not loaded at startup: make sure it is available
 		// (local cache only, this never waits on the network) before rendering.
 		await plugin.ensureCatalog();
-		if (plugin.isUnloading()) return;
+		if (plugin.isUnloading() || !this.containerEl.isConnected) return;
 		setGroupTitle(this, GroupsComm, settings.numberOfGroupsComm);
 		this.addHeader(this.header);
 		await addSearch(this, this.search, 'Search community plugins');
@@ -475,7 +476,7 @@ export class CPModal extends Modal {
 				groupInfo.hidden = false;
 			}
 		}
-		if (filtersComm === CommFilters.all) {
+		if (filtersComm !== CommFilters.byGroup && filtersComm !== CommFilters.hidden) {
 			listItems = listItems.filter(
 				(id) => commPlugins[id].groupCommInfo?.hidden !== true
 			);
@@ -671,7 +672,12 @@ export class CPModal extends Modal {
 		contentEl.empty();
 		this.removeListeners();
 		if (this.plugin.isUnloading()) return;
-		await this.plugin.installedUpdate();
+		try {
+			await this.plugin.installedUpdate();
+		} catch (error: unknown) {
+			console.warn('Quick Plugin Switcher could not refresh installed plugins after closing the community window:', error);
+			new Notice('Could not refresh the installed plugins list.', 4000);
+		}
 		if (this.plugin.isUnloading()) return;
 		this.plugin.openInstalledModal();
 		focusSearchInput(100);
@@ -814,7 +820,7 @@ const handleHotkeysCPM = async (
 		i: () => openCommunityPage(pluginItem.id),
 		t: async () => {
 			const selectedContent = getSelectedContent();
-			if (selectedContent) await translation(modal.app, selectedContent);
+			if (selectedContent) await translation(modal.app, modal.plugin, selectedContent);
 		}
 	};
 
@@ -836,13 +842,14 @@ const handleHotkeysCPM = async (
 	) {
 		return;
 	} else if (keyPressed in KeyToSettingsMap) {
-		KeyToSettingsMap[keyPressed]();
+		void Promise.resolve(KeyToSettingsMap[keyPressed]()).catch((error: unknown) => {
+			console.warn('Quick Plugin Switcher could not run this shortcut:', error);
+		});
 	} else if (evt.metaKey || evt.ctrlKey) {
 		new ReadMeModal(plugin.app, modal, pluginItem).open();
 	} else if (keyPressed === 'Delete') {
 		if (groupIndices.length === 1) {
-			pluginItem.groupCommInfo.groupIndices = [];
-			await reOpenModal(modal);
+			await rmvGroupFromPlugin(modal, pluginItem, groupIndices[0]);
 		} else if (groupIndices.length > 1) {
 			showRemoveGroupsMenu(
 				modal,
@@ -851,11 +858,7 @@ const handleHotkeysCPM = async (
 					await rmvAllGroupsFromPlugin(modal, pluginItem);
 				},
 				async (groupIndex) => {
-					pluginItem.groupCommInfo.groupIndices = removeItem(
-						pluginItem.groupCommInfo.groupIndices,
-						groupIndex
-					);
-					await reOpenModal(modal);
+					await rmvGroupFromPlugin(modal, pluginItem, groupIndex);
 				}
 			);
 		}

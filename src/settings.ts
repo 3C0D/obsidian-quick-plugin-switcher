@@ -1,4 +1,4 @@
-import type { App, SliderComponent } from 'obsidian';
+import type { App, Debouncer, SliderComponent } from 'obsidian';
 import { debounce, Notice, PluginSettingTab, Setting, TFolder, normalizePath } from 'obsidian';
 import type QuickPluginSwitcher from './main.ts';
 import { confirm } from './secondary_modals.ts';
@@ -21,12 +21,26 @@ function isValidNotesFolderPath(value: string): boolean {
 
 export class QPSSettingTab extends PluginSettingTab {
 	plugin: QuickPluginSwitcher;
-	private lastConfirmedValues: { [key: string]: number };
+	private lastConfirmedValues: { numberOfGroups: number; numberOfGroupsComm: number };
+	/** One debounce per slider, so editing both quickly never drops the first change. */
+	private readonly debouncedGroupChange: Record<
+		'numberOfGroups' | 'numberOfGroupsComm',
+		Debouncer<[number, SliderComponent], Promise<void>>
+	>;
+	private folderSuggest: FolderSuggest | undefined;
 
 	constructor(app: App, plugin: QuickPluginSwitcher) {
 		super(app, plugin);
 		this.plugin = plugin;
-		this.lastConfirmedValues = {
+		this.lastConfirmedValues = this.snapshotGroupValues();
+		this.debouncedGroupChange = {
+			numberOfGroups: this.makeDebouncedGroupChange('numberOfGroups'),
+			numberOfGroupsComm: this.makeDebouncedGroupChange('numberOfGroupsComm')
+		};
+	}
+
+	private snapshotGroupValues(): { numberOfGroups: number; numberOfGroupsComm: number } {
+		return {
 			numberOfGroups: this.plugin.settings.numberOfGroups,
 			numberOfGroupsComm: this.plugin.settings.numberOfGroupsComm
 		};
@@ -35,6 +49,14 @@ export class QPSSettingTab extends PluginSettingTab {
 	display(): void {
 		const { containerEl } = this;
 		containerEl.empty();
+		// Display may re-run without hide(): cancel pending slider callbacks and drop
+		// any previous folder suggester first, so nothing fires on detached elements.
+		this.debouncedGroupChange.numberOfGroups.cancel();
+		this.debouncedGroupChange.numberOfGroupsComm.cancel();
+		this.folderSuggest?.close();
+		this.folderSuggest = undefined;
+		// Re-read the persisted values: the settings may have changed since construction.
+		this.lastConfirmedValues = this.snapshotGroupValues();
 
 		this.addGroupSlider('Number of plugins groups', 'numberOfGroups');
 		this.addGroupSlider('Number of community plugins groups', 'numberOfGroupsComm');
@@ -106,7 +128,8 @@ export class QPSSettingTab extends PluginSettingTab {
 						// Commit the path only on blur, after ensuring the folder exists.
 					});
 
-				const suggest = new FolderSuggest(this.app, inputEl);
+				this.folderSuggest = new FolderSuggest(this.app, inputEl);
+				const suggest = this.folderSuggest;
 				suggest.onSelect((folder) => {
 					clearInvalidState();
 					component.setValue(folder.path);
@@ -123,6 +146,15 @@ export class QPSSettingTab extends PluginSettingTab {
 					component.setValue(this.plugin.settings.commPluginsNotesFolder);
 				});
 			});
+	}
+
+	/** Cancels pending slider debounces and closes the folder suggester. */
+	hide(): void {
+		this.debouncedGroupChange.numberOfGroups.cancel();
+		this.debouncedGroupChange.numberOfGroupsComm.cancel();
+		this.folderSuggest?.close();
+		this.folderSuggest = undefined;
+		super.hide();
 	}
 
 	private async commitNotesFolder(value: string): Promise<void> {
@@ -179,42 +211,42 @@ export class QPSSettingTab extends PluginSettingTab {
 					.setValue(this.lastConfirmedValues[key])
 					.setDynamicTooltip()
 					.onChange((value) => {
-						this.debouncedHandleChange(key, value, slider);
+						void this.debouncedGroupChange[key](value, slider);
 					});
 			});
 	}
 
 	/**
-	 * Debounced to avoid firing on every slider tick.
+	 * Debounced to avoid firing on every slider tick; one instance per slider.
 	 * Asks for confirmation when reducing group count, since higher group assignments will be lost.
 	 */
-	private debouncedHandleChange = debounce(
-		async (
-			key: 'numberOfGroups' | 'numberOfGroupsComm',
-			value: number,
-			slider: SliderComponent
-		) => {
-			if (value < this.lastConfirmedValues[key]) {
-				const confirmReset = await confirm(
-					this.app,
-					'Reducing number of groups, higher groups info will be lost',
-					350, undefined, { plugin: this.plugin }
-				);
-				if (confirmReset) {
-					await this.handleGroupReduction(key, value);
-					this.lastConfirmedValues[key] = value;
+	private makeDebouncedGroupChange(
+		key: 'numberOfGroups' | 'numberOfGroupsComm'
+	): Debouncer<[number, SliderComponent], Promise<void>> {
+		return debounce(
+			async (value: number, slider: SliderComponent) => {
+				if (value < this.lastConfirmedValues[key]) {
+					const confirmReset = await confirm(
+						this.app,
+						'Reducing number of groups, higher groups info will be lost',
+						350, undefined, { plugin: this.plugin }
+					);
+					if (confirmReset) {
+						await this.handleGroupReduction(key, value);
+						this.lastConfirmedValues[key] = value;
+					} else {
+						slider.setValue(this.lastConfirmedValues[key]);
+					}
 				} else {
-					slider.setValue(this.lastConfirmedValues[key]);
+					this.plugin.settings[key] = value;
+					this.lastConfirmedValues[key] = value;
+					await this.persistSettings();
 				}
-			} else {
-				this.plugin.settings[key] = value;
-				this.lastConfirmedValues[key] = value;
-				await this.persistSettings();
-			}
-		},
-		600,
-		true
-	);
+			},
+			600,
+			true
+		);
+	}
 
 	/** Removes deleted memberships and derives visibility from the remaining groups. */
 	private async handleGroupReduction(

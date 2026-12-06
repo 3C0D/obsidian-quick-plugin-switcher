@@ -20,7 +20,7 @@ Open QPS at any time from the **ribbon icon** or via the command **`Quick Plugin
   - [Keyboard Shortcuts (Installed Plugins)](#keyboard-shortcuts-installed-plugins)
 - [Second Window — Community Plugins](#second-window--community-plugins)
   - [Filters & Sorting](#filters--sorting)
-  - [Vault & JSON Sync](#vault--json-sync)
+  - [Vault & JSON Sync (Desktop only)](#vault--json-sync-desktop-only)
   - [Community Groups](#community-groups)
   - [Plugin Cards, Notes & Built-in README](#plugin-cards-notes--built-in-readme)
   - [Keyboard Shortcuts (Community Plugins)](#keyboard-shortcuts-community-plugins)
@@ -68,17 +68,17 @@ QPS is built around two windows that share your current vault settings:
 
 - **Search plugins**: filters immediately by plugin name. Check **Author** to include author names in the search.
 - **Plugin tools (`⋮`)**: install an unofficial plugin from GitHub, save or install plugin lists, toggle plugins in bulk, manage Command Palette switch commands, or open Obsidian's **Startup time** breakdown.
-- **Toggle plugins** (inside `⋮`): disable all enabled plugins (except QPS itself) while remembering them for one-click restore, or disable enabled plugins in a specific group and restore them later.
+- **Toggle all plugins** (inside `⋮`): disable all enabled plugins (except QPS itself) while remembering them for one-click restore, or disable enabled plugins in a specific group and restore them later.
 - **Community Plugins button** (cloud icon): switch to the Community Plugins catalog window.
 - **Updates button** (rocket icon): check, cancel, or apply official and unofficial plugin updates.
 
 ### More Actions: Command Palette Switches & GitHub Install
 
-Clicking **`⋮`** (**Plugin tools**) in the top-right toolbar opens additional plugin management tools, including **Toggle plugins** and **Save & install plugins**:
+Clicking **`⋮`** (**Plugin tools**) in the top-right toolbar opens additional plugin management tools, including **Toggle all plugins** and **Import / export plugins**:
 
 ![Plugin tools menu](img/more_actions_menu.png)
 
-![Toggle plugins submenu with global and per-group actions](img/toggle_plugins_menu.png)
+![Toggle all plugins submenu with global and per-group actions](img/toggle_plugins_menu.png)
 
 #### Command Palette Switch Commands
 
@@ -91,6 +91,8 @@ Search for an installed plugin by name or ID, select it, and click **`+`**, or u
 ![Switch command in Obsidian Command Palette](img/command_in_palette.png)
 
 > On an incompatible platform target, running a QPS switch command shows a notice instead of toggling the plugin.
+>
+> A switch command is a [temporary switch](#temporary-switch-session-only): the saved startup state shown by default in QPS does not change, the toggle is red only while the override differs from the saved state, and the saved state is restored at the next Obsidian startup.
 
 #### Install Unofficial Plugin from GitHub
 
@@ -100,7 +102,19 @@ Install plugins from any public GitHub repository—even if they are not listed 
 
 - Paste a **Repository URL** (for example `https://github.com/owner/repo`) or enter the **Publisher / GitHub owner** and **Plugin name / repository** separately.
 - Paste a URL to fill the other fields automatically, or reuse a repository from the searchable history.
-- **Advanced mode: install the release ZIP** installs the release archive and remembers this choice for updates. Only install plugins from sources you trust.
+- **Advanced mode: install the release ZIP**: use for plugins that ship extra files, assets, or subfolders beyond the 3 standard release files (`main.js`, `manifest.json`, `styles.css`). QPS validates and extracts the archive (preserving existing `data.json`) and remembers this mode for future updates. Only install plugins from sources you trust.
+
+#### Configure GitHub repository
+
+Right-click any installed unofficial plugin to link it to a public GitHub repository for update checks—useful when QPS could not detect it automatically. **Edit GitHub repository** appears instead when one is already configured.
+
+![Context menu entry Set GitHub repository](img/github_repo_context_menu.png)
+
+![Configure GitHub repository modal](img/configure_github_repo_modal.png)
+
+- **Save & verify** checks that the repository exists and contains the plugin before saving.
+- **Clear** (shown only when a repository is configured) removes the link.
+- **Advanced mode: update via release ZIP** makes future updates download and extract the release ZIP instead of the standard release files. Only enable it for sources you trust.
 
 #### Show Startup Time
 
@@ -115,7 +129,7 @@ Click the **rocket icon** to manage updates separately for official community ca
 - **Search** checks for newer releases and marks plugins with pending updates (gold double border for official plugins, orange double border for unofficial plugins).
 - **Cancel pending** clears all pending update markers for that category (or right-click an individual marked plugin and choose **`Cancel pending update`** to exclude it from bulk apply).
 - **Apply** installs pending updates for that category. QPS updates itself last.
-- QPS tries to find the repository for installed unofficial plugins. Use **Set GitHub repository** in the context menu to choose it manually.
+- QPS tries to find the repository for installed unofficial plugins. Use **Set GitHub repository** in the context menu to choose it manually (see [Configure GitHub repository](#configure-github-repository)).
 - Local development plugins are protected from release updates and require confirmation before uninstalling.
 
 Pending updates use distinct border colors depending on plugin provenance—a **gold double border** for official catalog plugins and an **orange double border** for unofficial/GitHub plugins:
@@ -169,11 +183,14 @@ Starting from a plugin with no temporary override:
 
 ![Annotated temporary state: red toggle, Disable temporarily and Clear temporary state](img/temporary_switch_active.png)
 
-- **Red toggle**: temporary state; its position shows whether the plugin is currently enabled.
+- **Red toggle**: temporary state that differs from the saved one; its position shows whether the plugin is currently enabled.
 - **Clear temporary state**: return to the saved state.
 - Using the regular toggle returns to normal, saved control.
 
 Desktop shortcuts: **Ctrl+click the switch** to toggle temporarily; hover the switch and press **Delete** to restore the saved state.
+
+> **Command Palette switch commands are the same Temporary Switch.** Running `Quick Plugin Switcher: ⇔ switch [plugin]` (also bindable as an Obsidian hotkey) does not change the plugin's saved startup preference: QPS shows the red toggle only while the temporary state differs from the saved one, and at the next Obsidian startup the saved state takes over again. Run the command a second time to return to the saved state immediately. The switch's starting position after Obsidian loads is not altered by the palette command.
+
 
 ### Startup Delays
 
@@ -182,7 +199,7 @@ Delay specific plugins after Obsidian starts—either per plugin or for an entir
 ![Inline startup delay editor and active delay badge](img/delay_editor.png)
 
 - **Single plugin**: **double-click** the plugin name (or choose **`Set delay (dbl-click)`** in its context menu), type the delay in seconds, and press `Enter`. Enter **`0`** or leave empty to remove the delay.
-- **Whole group**: **double-click** a group's colored circle or right-click the group and select **`Delay group`** (this overrides individual delays for plugins in that group).
+- **Whole group**: **double-click** a group's colored circle or right-click the group and select **`Set group delay (dbl-click color circle)`** (this overrides individual delays for plugins in that group).
 - QPS itself cannot be delayed.
 
 > Delays start when QPS schedules activation after Obsidian’s interface is ready, not when Obsidian launches. Keep QPS enabled so it can start your delayed plugins.
@@ -193,7 +210,7 @@ Right-click any plugin card on desktop (or tap its action button on mobile) to a
 
 ![Installed plugin right-click context menu](img/contextmenu.png)
 
-- **Plugin features**: open quick info, official community page, GitHub repo, plugin settings, or Obsidian hotkeys.
+- **Plugin features**: open **Quick info** *(or hover a plugin name and press **`Ctrl` / `Cmd`**)*, official community page, GitHub repo, plugin settings, or Obsidian hotkeys.
 
 ![Quick plugin info with version, author and description](img/quick_info.png)
 
@@ -201,7 +218,7 @@ Right-click any plugin card on desktop (or tap its action button on mobile) to a
 - **All devices / Desktop only / Mobile only**: store a platform target in QPS settings without modifying the plugin's manifest. Useful when syncing a vault across desktop and mobile devices—at startup, QPS disables plugins that don't match the current device for the session and enables matching ones (immediately or after their delay).
 - **[Temporary Switch](#temporary-switch-session-only)**: enable or disable for this session without changing the saved startup preference.
 - **Set / Edit delay (dbl-click)**, **Remove delay** (when configured), **Update plugin**, **Cancel pending update** (when marked for update), **Set / Edit GitHub repository** (for unofficial plugins), **Add switch command to Command Palette**.
-- **Add to group (`1`–`6`)** / **Remove from group (`0`)**.
+- **Add to group (`1`–`6`)** / **Remove from group (`Del`)**.
 - **Uninstall plugin** (QPS protects itself from individual disable/uninstall actions).
 
 ### Floating Groups Bar
@@ -209,14 +226,17 @@ Right-click any plugin card on desktop (or tap its action button on mobile) to a
 ![Floating groups bar](img/groupbar.png)
 
 - Configure **1 to 6 groups** in settings (4 by default). Installed plugins and Community Plugins have separate group sets.
-- **Double-click a group name** to rename it.
+- **Double-click a group name** to rename it (`Esc` cancels).
 
 ![Renaming a group inline](img/group_rename.png)
 
-- **Double-click a group's colored circle** to set a shared startup delay for all plugins in that group.
-- Hover a group and press **`h`** (or use its context menu) to **hide or show** its plugins.
+- **Double-click a group's colored circle** to set a shared startup delay for all plugins in that group (`Esc` cancels).
 
-![Hidden group name and group tooltip](img/group_hidden.png)
+![Setting a shared startup delay inline for a group](img/group_delay.png)
+
+- Hover a group and press **`h`** (or use its context menu) to **hide or show** its plugins (struck-through when hidden).
+
+![Hidden group shown struck-through in the groups bar](img/group_hidden.png)
 
 - **Right-click a group** to open batch group actions:
 
@@ -256,19 +276,28 @@ Click the **cloud button** in the main window to open the Community Plugins brow
 - **Sort**: click the sort button for downloads, alphabetical, recently updated, or recently released—plus **`Inv`** to invert the sort direction.
 - **Search**: matches plugin **name**, **author**, and **description** with highlighted matches.
 
-### Vault & JSON Sync
+### Vault & JSON Sync (Desktop only)
 
-Open **`⋮` → Save & install plugins** in the Installed Plugins window to migrate or replicate plugin setups across vaults (desktop for imports):
+Open **`⋮` → Import / export plugins** in the Installed Plugins window to migrate or replicate plugin setups across vaults:
 
-![Save and install plugins submenu for vault imports and JSON lists](img/save_install_menu.png)
+![Import / export plugins submenu](img/import_export_menu.png)
 
-- **Install (or Install & enable) plugins based on another Vault**: choose a known vault or browse for one, then select its configuration folder to import matching community plugins.
-- **Save installed plugins to JSON list**: exports a JSON array of installed plugin IDs.
+- **Import plugins from another Vault**: choose a known vault or browse for one (`.obsidian` auto-detected), pick official or unofficial plugins (works offline), toggle **Copy plugin data**, and sync or override each plugin's **Enable** switch. The **Sync enabled state** toggle pre-fills the switches: on = match the source vault's enabled state and its **startup delay** (if any), off = keep this vault's current enabled state (new plugins arrive disabled, no delay imported). Green **`●`** / hollow **`○`** dots in the **Source** column show each plugin's state in the source vault (including QPS-delayed and platform-bound plugins). After import, a notice points to the rocket button to check for updates.
+
+![Import plugins from another vault modal with Official/Unofficial badges, Source status dots and per-plugin Enable switches](img/import_vault_modal.png)
+
+- **Export plugins (or Export only QPS) to another Vault**: copy full selected plugin folders (including ZIP subfolders/assets, excluding `.git` and QPS cache files) into another vault. Shows **Official / Unofficial** tags, version comparison badges (`New`, `Installed`, `Update`, downgrade warning), open-vault warning banner, and **Copy plugin data** / **Sync enabled state** toggles (both on by default; turning off *Copy plugin data* keeps any existing target `data.json`).
+
+![Export plugins to another vault modal with open-vault warning, Copy plugin data and Sync enabled state toggles](img/export_vault_modal.png)
+
+- **Save installed plugins to JSON list**: exports a JSON array of installed plugin IDs via the OS save dialog.
 - **Install (or Install & enable) plugins from a JSON list**: installs catalog plugins from an exported JSON ID list.
+
+*Note: This submenu is desktop-only and hidden on mobile, since OS file/folder pickers are unavailable on iOS and Android. For vaults synced between desktop and mobile, use the per-plugin **All devices / Desktop only / Mobile only** platform targets instead.*
 
 ### Community Groups
 
-Right-click any group in the Community Plugins bar to run catalog batch operations (install, install & enable, uninstall, or clear group memberships without uninstalling plugins):
+Right-click any group in the Community Plugins bar to rename it or run catalog batch operations (install & enable, install, uninstall, or clear group memberships without uninstalling plugins):
 
 ![Community plugins group context menu](img/commgroupcontext.png)
 
@@ -288,7 +317,7 @@ Use the **With Note** filter to show only plugins with saved notes. Click a card
 
 ![Alphabetically sorted plugin notes in the shared Markdown document](img/notes_document.png)
 
-- **Built-in GitHub README viewer**: **double-click** a card or press **`Ctrl`/`Cmd`** while hovering to read the plugin's GitHub README right inside Obsidian. Use it to read documentation, install plugins and access their notes or related actions:
+- **Built-in GitHub README viewer**: **double-click** a card or press **`Ctrl`/`Cmd`** while hovering to read the plugin's GitHub README right inside Obsidian. Includes a button to add or edit personal notes, and action buttons that adapt once the plugin is installed:
 
 ![Built-in GitHub README modal](img/readme.png)
 
@@ -329,7 +358,7 @@ QPS provides desktop and touch interfaces. Mobile improvements have been tested 
 
 - On mobile, the keyboard shortcut helper strip is hidden and touch menus / **`⋮` action buttons** / double-taps replace right-clicks and hotkeys.
 - Native desktop-only plugins (`ᴰ`) are hidden on mobile; their desktop settings are retained. Cross-platform plugins targeted to **Desktop only** remain visible on mobile with their toggle disabled.
-- OS file-system actions (open plugin folder, Vault/JSON import dialogs) and Command Palette switch-command creation are desktop-only.
+- OS file-system actions (open plugin folder, **Import / export plugins** vault/JSON submenu) and Command Palette switch-command creation are desktop-only and hidden on mobile.
 
 ---
 

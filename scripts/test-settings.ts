@@ -219,3 +219,125 @@ for (const mode of ['unchanged', 'missing-default', 'history', 'repair', 'catalo
   assert.equal(loader.startupSettingsChanged, mode !== 'unchanged', mode);
 }
 console.log('PASS load flags preserve repairs/defaults/history/catalog updates without catalog serialization.');
+
+
+// B10: per-slider debounce independence, hide() cancellation and display() refresh.
+const b10Source = fs.readFileSync('src/settings.ts', 'utf8');
+const b10File = ts.createSourceFile('settings.ts', b10Source, ts.ScriptTarget.Latest, true);
+const b10Class = b10File.statements.find(
+  (n) => ts.isClassDeclaration(n) && (n as ts.ClassDeclaration).name?.text === 'QPSSettingTab'
+) as ts.ClassDeclaration;
+const memberNames = ['constructor', 'snapshotGroupValues', 'display', 'hide', 'makeDebouncedGroupChange', 'handleGroupReduction', 'persistSettings'];
+const b10Members = b10Class.members
+  .filter(
+    (n) =>
+      ts.isConstructorDeclaration(n) ||
+      (ts.isMethodDeclaration(n) && memberNames.includes(n.name.getText(b10File)))
+  )
+  .map((n) => n.getText(b10File))
+  .join('\n');
+const b10Code = ts.transpileModule(
+  'class B10Tab extends PluginSettingTab {\n' +
+    "addGroupSlider(): void { this.recordedSliderValues.push({ ...this.lastConfirmedValues }); }\n" +
+    b10Members +
+    '\n}',
+  { compilerOptions: { target: ts.ScriptTarget.ES2022 } }
+).outputText;
+const makeFakeDebounce = () => {
+  const instances: Array<{ pending: Array<unknown[]>; cancelled: boolean; cb: (...args: unknown[]) => unknown }> = [];
+  const fakeDebounce = (cb: (...args: unknown[]) => unknown, _timeout?: number, _reset?: boolean) => {
+    const instance = { pending: [] as Array<unknown[]>, cancelled: false, cb };
+    const fn = (...args: unknown[]) => { if (!instance.cancelled) instance.pending.push(args); };
+    (fn as unknown as { cancel: () => void }).cancel = () => { instance.cancelled = true; instance.pending = []; };
+    instances.push(instance);
+    return fn as unknown as import('obsidian').Debouncer<unknown[], void>;
+  };
+  return { instances, fakeDebounce };
+};
+class FeedbackPluginSettingTab {
+  public app: unknown;
+  public containerEl: unknown;
+  public hidden = false;
+  constructor(app: unknown, plugin: unknown) {
+    this.app = app;
+    this.containerEl = {
+      empty: () => {},
+      createDiv: () => ({
+        appendText: () => {},
+        createEl: () => ({ appendText: () => {}, createEl: () => {} })
+      })
+    };
+  }
+  hide() {
+    this.hidden = true;
+  }
+}
+const buildTab = (settings: Record<string, unknown>) => {
+  const { instances, fakeDebounce } = makeFakeDebounce();
+  const notices: string[] = [];
+  const B10Tab = new Function(
+    'PluginSettingTab', 'debounce', 'Setting', 'Notice', 'console', 'DocumentFragment', 'FolderSuggest', 'Platform', 'confirm',
+    b10Code + ';return B10Tab;'
+  )(
+    FeedbackPluginSettingTab,
+    fakeDebounce,
+    class {
+      setName() { return this; }
+      setDesc() { return this; }
+      addToggle(cb: (toggle: { setValue: () => { onChange: () => void } }) => void) {
+        cb({ setValue: () => ({ onChange: () => {} }) });
+        return this;
+      }
+      addSlider() { return this; }
+      addText() { return this; }
+    },
+    class { constructor(message: string) { notices.push(message); } },
+    { warn: () => {}, error: () => {} },
+    class { createDiv(_opts: unknown, cb: (div: { appendText: () => void; createEl: () => unknown }) => void) { cb({ appendText: () => {}, createEl: () => ({}) }); } },
+    class { close() {} },
+    { isMobile: false, isDesktop: true },
+    async () => true
+  );
+  const plugin = {
+    settings,
+    saveSettings: async () => { savedGroupValues.push(settings.numberOfGroups as number); }
+  };
+  const tab = new (B10Tab as any)({ isMobile: false }, plugin);
+  tab.recordedSliderValues = [];
+  return { tab, instances, plugin, notices };
+};
+const savedGroupValues: number[] = [];
+// Constructor: two independent debounce instances and baseline from current settings.
+const base = buildTab({ numberOfGroups: 3, numberOfGroupsComm: 2, installed: {}, groups: {} });
+assert.equal(base.instances.length, 2);
+assert.notEqual(base.instances[0], base.instances[1]);
+assert.deepEqual(base.tab.lastConfirmedValues, { numberOfGroups: 3, numberOfGroupsComm: 2 });
+// display() re-reads persisted values (constructor may have been stale) before sliders render.
+base.plugin.settings.numberOfGroups = 6;
+base.tab.display();
+assert.deepEqual(base.tab.lastConfirmedValues, { numberOfGroups: 6, numberOfGroupsComm: 2 });
+assert.deepEqual(base.tab.recordedSliderValues, [
+  { numberOfGroups: 6, numberOfGroupsComm: 2 },
+  { numberOfGroups: 6, numberOfGroupsComm: 2 }
+]);
+// Both cursors moved within the same window: each debounce records its own arguments.
+const interactive = buildTab({ numberOfGroups: 3, numberOfGroupsComm: 2, installed: {}, groups: {} });
+const sliderA = { value: 0, setValue(v: number) { this.value = v; } };
+const sliderB = { value: 0, setValue(v: number) { this.value = v; } };
+(interactive.tab as any).debouncedGroupChange.numberOfGroups(5, sliderA);
+(interactive.tab as any).debouncedGroupChange.numberOfGroupsComm(4, sliderB);
+assert.deepEqual(interactive.instances[0].pending, [[5, sliderA]]);
+assert.deepEqual(interactive.instances[1].pending, [[4, sliderB]]);
+// Flushing one does not touch the other.
+await interactive.instances[0].cb(5, sliderA);
+assert.equal(interactive.plugin.settings.numberOfGroups, 5);
+assert.equal(interactive.plugin.settings.numberOfGroupsComm, 2);
+await interactive.instances[1].cb(4, sliderB);
+assert.equal(interactive.plugin.settings.numberOfGroupsComm, 4);
+// hide() cancels both pending debounces and marks the base tab hidden.
+(interactive.tab as any).debouncedGroupChange.numberOfGroups(6, sliderA);
+interactive.tab.hide();
+assert.equal(interactive.instances[0].cancelled, true);
+assert.equal(interactive.instances[1].cancelled, true);
+assert.equal((interactive.tab as any).hidden, true);
+console.log('PASS B10 settings tab: independent slider debounces, hide() cancellation, display() refresh.');

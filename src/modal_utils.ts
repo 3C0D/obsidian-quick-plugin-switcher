@@ -54,6 +54,59 @@ export const togglePlugin = async (
 	await reOpenModal(modal, false, true, true);
 };
 
+/** Simple notice shared by the Temporary Switch and the command palette (details were a debug aid). */
+export const temporarySwitchNotice = (
+	pluginItem: PluginInstalled,
+	runtimeEnabled: boolean
+): string => `${pluginItem.name} ${runtimeEnabled ? 'enabled' : 'disabled'}`;
+
+export interface TemporarySwitchResult {
+	/** False when the platform policy blocks the toggle (nothing was attempted). */
+	attempted: boolean;
+	/** Runtime state re-read from Obsidian after the toggle. */
+	runtimeEnabled: boolean;
+	/** True when Obsidian threw; the reconciliation still ran. */
+	failed: boolean;
+}
+
+/**
+ * Runtime-only switch shared by the Temporary Switch and the command palette:
+ * cancels any pending startup delay, toggles without saving, and records/clears
+ * the temporary state (red) against the saved next-startup baseline. Never persists.
+ */
+export const applyTemporarySwitch = async (
+	app: App,
+	plugin: Plugin,
+	pluginItem: PluginInstalled,
+	desiredEnabled: boolean
+): Promise<TemporarySwitchResult> => {
+	const { id } = pluginItem;
+	if (isPluginPlatformMismatch(pluginItem, Platform.isMobile)) {
+		return { attempted: false, runtimeEnabled: false, failed: false };
+	}
+	plugin.cancelDelayedPluginEnable(id);
+	let failed = false;
+
+	try {
+		if (desiredEnabled) await app.plugins.enablePlugin(id);
+		else await app.plugins.disablePlugin(id);
+	} catch (error: unknown) {
+		failed = true;
+		const action = desiredEnabled ? 'enable' : 'disable';
+		console.warn(`Quick Plugin Switcher could not temporarily ${action} ${id}:`, error);
+		new Notice(`Could not temporarily ${action} ${pluginItem.name}.`, 4000);
+	}
+
+	// Reconcile from Obsidian even after a partial failure. The red state exists exactly
+	// when the runtime state differs from the state saved for the next startup.
+	const runtimeEnabled = app.plugins.getPlugin(id) !== null;
+	if (runtimeEnabled === pluginItem.enabled) clearTemporarySwitchState(plugin, id);
+	else setTemporarySwitchState(plugin, id, runtimeEnabled);
+
+	plugin.getLength();
+	return { attempted: true, runtimeEnabled, failed };
+};
+
 /** Applies a runtime-only override without changing the saved next-startup state. */
 export const temporarySwitchPlugin = async (
 	modal: QPSModal,
@@ -61,40 +114,11 @@ export const temporarySwitchPlugin = async (
 	desiredEnabled: boolean
 ): Promise<void> => {
 	const { plugin } = modal;
-	const { id } = pluginItem;
-	if (isPluginPlatformMismatch(pluginItem, Platform.isMobile)) return;
-	plugin.cancelDelayedPluginEnable(id);
-	let failed = false;
-
-	try {
-		if (desiredEnabled) await modal.app.plugins.enablePlugin(id);
-		else await modal.app.plugins.disablePlugin(id);
-	} catch (error: unknown) {
-		failed = true;
-		const action = desiredEnabled ? 'enable' : 'disable';
-		console.warn(
-			`Quick Plugin Switcher could not temporarily ${action} ${id}:`,
-			error
-		);
-		new Notice(`Could not temporarily ${action} ${pluginItem.name}.`, 4000);
-	}
-
-	// Reconcile from Obsidian even after a partial failure. The red state exists exactly
-	// when the runtime state differs from the state saved for the next startup.
-	const runtimeEnabled = isPluginEnabled(modal, id);
-	if (runtimeEnabled === pluginItem.enabled) clearTemporarySwitchState(plugin, id);
-	else setTemporarySwitchState(plugin, id, runtimeEnabled);
-
-	plugin.getLength();
+	const applied = await applyTemporarySwitch(modal.app, plugin, pluginItem, desiredEnabled);
+	if (!applied.attempted) return;
 	await reOpenModal(modal, false, false, true);
-	if (!failed && runtimeEnabled === desiredEnabled) {
-		new Notice(
-			runtimeEnabled === pluginItem.enabled
-				? `${pluginItem.name}: saved state restored (${runtimeEnabled ? 'enabled' : 'disabled'}).`
-				: `${pluginItem.name} temporarily ${desiredEnabled ? 'enabled' : 'disabled'}; ` +
-					`${pluginItem.enabled ? 'enabled' : 'disabled'} at next startup.`,
-			4000
-		);
+	if (!applied.failed && applied.runtimeEnabled === desiredEnabled) {
+		new Notice(temporarySwitchNotice(pluginItem, applied.runtimeEnabled), 4000);
 	}
 };
 
@@ -149,18 +173,92 @@ export async function openDirectoryInFileManager(
 	}
 }
 
+export interface PluginRuntimeStateSnapshot {
+	wasEnabled: boolean;
+	savedEnabled: boolean | undefined;
+	temporaryState: boolean | undefined;
+}
+
+/** Captures a plugin's live runtime state and any active temporary-switch override. */
+export function capturePluginRuntimeState(
+	app: App,
+	plugin: Plugin,
+	pluginId: string,
+	fallbackSavedEnabled?: boolean
+): PluginRuntimeStateSnapshot {
+	const installedItem = plugin.settings.installed?.[pluginId];
+	return {
+		wasEnabled: Boolean(app.plugins.getPlugin(pluginId)),
+		savedEnabled: installedItem?.enabled ?? fallbackSavedEnabled,
+		temporaryState: getTemporarySwitchState(plugin, pluginId)
+	};
+}
+
 /**
- * Disables then immediately re-enables a plugin without saving between the two steps,
- * used to apply a delayed start without persisting the disabled state.
+ * Restores a plugin's in-memory enabled/disabled state without calling *AndSave,
+ * keeping Obsidian's saved startup list and any active temporary switch in sync.
  */
+export async function restorePluginRuntimeState(
+	app: App,
+	plugin: Plugin,
+	pluginId: string,
+	snapshot: PluginRuntimeStateSnapshot,
+	options: { rethrow?: boolean } = {}
+): Promise<void> {
+	const currentlyEnabled = Boolean(app.plugins.getPlugin(pluginId));
+	try {
+		if (snapshot.wasEnabled && !currentlyEnabled) {
+			try {
+				await app.plugins.enablePlugin(pluginId);
+			} catch (error) {
+				if (options.rethrow) throw error;
+				console.error(
+					`Could not restore the enabled state for ${pluginId}:`,
+					error
+				);
+			}
+		} else if (!snapshot.wasEnabled && currentlyEnabled) {
+			try {
+				await app.plugins.disablePlugin(pluginId);
+			} catch (error) {
+				if (options.rethrow) throw error;
+				console.error(
+					`Could not restore the disabled state for ${pluginId}:`,
+					error
+				);
+			}
+		}
+	} finally {
+		if (snapshot.temporaryState !== undefined) {
+			const runtimeEnabled = Boolean(app.plugins.getPlugin(pluginId));
+			const baselineEnabled =
+				snapshot.savedEnabled ?? plugin.settings.installed?.[pluginId]?.enabled;
+			if (baselineEnabled !== undefined) {
+				if (runtimeEnabled === baselineEnabled) {
+					clearTemporarySwitchState(plugin, pluginId);
+				} else {
+					setTemporarySwitchState(plugin, pluginId, runtimeEnabled);
+				}
+			}
+		}
+	}
+}
+
+/** Re-registers a plugin for delayed startup without overriding its temporary runtime state. */
 export const delayedReEnable = async (modal: QPSModal, id: string): Promise<void> => {
 	const { plugin } = modal;
 	const { settings } = plugin;
 	const { installed } = settings;
 	if (isPluginPlatformMismatch(installed[id], Platform.isMobile)) return;
+	const runtimeSnapshot = capturePluginRuntimeState(
+		modal.app,
+		plugin,
+		id,
+		installed[id].enabled
+	);
 	await modal.app.plugins.disablePluginAndSave(id);
-	await modal.app.plugins.enablePlugin(id);
 	installed[id].enabled = true;
+	await restorePluginRuntimeState(modal.app, plugin, id, runtimeSnapshot);
 };
 
 /**
@@ -647,7 +745,17 @@ export async function installPluginFromRepository(
 			throw error;
 		}
 
+		const isReplacing =
+			Boolean(options.allowReplace && context.app.plugins.manifests[manifest.id]) &&
+			manifest.id !== SELF_PLUGIN_ID;
+		const runtimeSnapshot = isReplacing
+			? capturePluginRuntimeState(context.app, context.plugin, manifest.id)
+			: null;
+
 		try {
+			if (runtimeSnapshot?.wasEnabled) {
+				await context.app.plugins.disablePlugin(manifest.id);
+			}
 			if (options.installer) {
 				await options.installer();
 			} else {
@@ -667,6 +775,15 @@ export async function installPluginFromRepository(
 				}
 			}
 			throw error;
+		} finally {
+			if (runtimeSnapshot && context.app.plugins.manifests[manifest.id]) {
+				await restorePluginRuntimeState(
+					context.app,
+					context.plugin,
+					manifest.id,
+					runtimeSnapshot
+				);
+			}
 		}
 
 		try {
@@ -869,23 +986,41 @@ export const showHotkeysFor = async function (
 		return;
 	}
 
-	const condition = await getHkeyCondition(modal, pluginItem);
+	const condition = getHkeyCondition(modal, pluginItem);
 	if (!condition) {
 		new Notice('No HotKeys on this plugin', 2500);
 		return;
 	}
 	await modal.app.setting.open();
-	await modal.app.setting.openTabById('hotkeys');
-	const tab = modal.app.setting.activeTab as HotkeysSettingTab | null;
-	// Defensive guard: setting tab activation is async and can fail silently.
+	const openedTab = await modal.app.setting.openTabById('hotkeys');
+	const tab = (openedTab ?? modal.app.setting.activeTab) as
+		| (HotkeysSettingTab & {
+				setQuery?: (query: string) => void;
+				updateHotkeyVisibility?: () => void;
+		  })
+		| null;
+	// Defensive guard: setting tab activation can fail silently or change internal methods across Obsidian versions.
 	if (!tab) return;
 	let name = pluginItem.name;
 	if (modal.modalKind === 'community') {
-		name = modal.plugin.settings.installed[pluginItem.id].name;
+		name = modal.plugin.settings.installed[pluginItem.id]?.name ?? pluginItem.name;
 	}
-	tab.searchComponent.inputEl.value = name + ':';
-	tab.updateHotkeyVisibility();
-	tab.searchComponent.inputEl.blur();
+	const query = `${name}:`;
+	if (typeof tab.setQuery === 'function') {
+		tab.setQuery(query);
+	} else if (tab.searchComponent) {
+		tab.searchComponent.setValue(query);
+		if (typeof tab.updateHotkeyVisibility === 'function') {
+			tab.updateHotkeyVisibility();
+		} else if (typeof tab.searchComponent.onChanged === 'function') {
+			tab.searchComponent.onChanged();
+		} else {
+			tab.searchComponent.inputEl?.dispatchEvent(
+				new Event('input', { bubbles: true })
+			);
+		}
+	}
+	tab.searchComponent?.inputEl?.blur();
 };
 
 /** Resolve README resources while retaining HTML blocks for Obsidian's renderer. */

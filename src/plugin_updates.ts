@@ -19,11 +19,14 @@ import {
 	isGitHubReleaseAssetUrl
 } from './github_api.ts';
 import {
+	capturePluginRuntimeState,
 	isCommunityPluginCatalogLoaded,
 	isDevelopmentPlugin,
 	isUnofficialPlugin,
 	orderUpdatesWithSelfLast,
+	type PluginRuntimeStateSnapshot,
 	reOpenModal,
+	restorePluginRuntimeState,
 	SELF_PLUGIN_ID,
 	withPluginOperation
 } from './modal_utils.ts';
@@ -330,9 +333,10 @@ export async function updateUnofficialPlugin(
 		const isSelfUpdate = pluginItem.id === SELF_PLUGIN_ID;
 		const app = modal.app;
 		const oldPlugin = modal.plugin;
-		const wasEnabled = isEnabled(modal, pluginItem.id);
 		let modalWasOpen = false;
 		let selfReloadHandled = false;
+		let runtimeSnapshot: PluginRuntimeStateSnapshot | null = null;
+		let runtimeStatePendingRestore = false;
 		const currentItem = oldPlugin.settings.installed[pluginItem.id];
 		if (currentItem) currentItem.toUpdate = false;
 		pluginItem.toUpdate = false;
@@ -456,29 +460,37 @@ export async function updateUnofficialPlugin(
 				}
 			}
 
+			const wasEnabled = isEnabled(modal, pluginItem.id);
 			if (isSelfUpdate) {
 				modalWasOpen = modal.containerEl.isConnected;
 				// Persist cleared update state before unloading and reloading this plugin.
 				await oldPlugin.saveSettings();
 				if (modalWasOpen) modal.close();
 				selfReloadHandled = true;
+			} else {
+				runtimeSnapshot = capturePluginRuntimeState(
+					app,
+					oldPlugin,
+					pluginItem.id,
+					currentItem?.enabled ?? pluginItem.enabled
+				);
+				runtimeStatePendingRestore = true;
 			}
 
 			// Always use the external release manifest for the version and tag metadata.
+			// Reload in memory only (without *AndSave) to preserve startup preferences and temporary switches.
 			if (useReleaseZip) {
 				if (!archiveFiles) throw new Error('The release ZIP was not prepared.');
-				if (isSelfUpdate) {
-					if (wasEnabled) await app.plugins.disablePlugin(pluginItem.id);
-					await extractPluginReleaseArchive(app, manifest, archiveFiles);
-					await app.plugins.loadManifests();
-					if (wasEnabled) await app.plugins.enablePlugin(pluginItem.id);
-				} else {
-					if (wasEnabled) await app.plugins.disablePluginAndSave(pluginItem.id);
-					await extractPluginReleaseArchive(app, manifest, archiveFiles);
-					await app.plugins.loadManifests();
-					if (wasEnabled) await app.plugins.enablePluginAndSave(pluginItem.id);
+				if (wasEnabled) await app.plugins.disablePlugin(pluginItem.id);
+				await extractPluginReleaseArchive(app, manifest, archiveFiles);
+				await app.plugins.loadManifests();
+				if (isSelfUpdate && wasEnabled) {
+					await app.plugins.enablePlugin(pluginItem.id);
 				}
 			} else {
+				if (!isSelfUpdate && runtimeSnapshot?.wasEnabled) {
+					await app.plugins.disablePlugin(pluginItem.id);
+				}
 				await app.plugins.installPlugin(repository, tagName, manifest);
 			}
 
@@ -489,6 +501,11 @@ export async function updateUnofficialPlugin(
 				);
 				await finishSelfPluginUpdate(app, oldPlugin, pluginItem.id, modalWasOpen);
 				return;
+			}
+
+			if (runtimeSnapshot) {
+				await restorePluginRuntimeState(app, oldPlugin, pluginItem.id, runtimeSnapshot);
+				runtimeStatePendingRestore = false;
 			}
 
 			try {
@@ -517,24 +534,8 @@ export async function updateUnofficialPlugin(
 			}
 		} finally {
 			if (!selfReloadHandled) {
-				if (wasEnabled && !isEnabled(modal, pluginItem.id)) {
-					try {
-						await app.plugins.enablePluginAndSave(pluginItem.id);
-					} catch (error) {
-						console.error(
-							`Could not restore the enabled state for ${pluginItem.id}:`,
-							error
-						);
-					}
-				} else if (!wasEnabled && isEnabled(modal, pluginItem.id)) {
-					try {
-						await app.plugins.disablePlugin(pluginItem.id);
-					} catch (error) {
-						console.error(
-							`Could not restore the disabled state for ${pluginItem.id}:`,
-							error
-						);
-					}
+				if (runtimeStatePendingRestore && runtimeSnapshot) {
+					await restorePluginRuntimeState(app, oldPlugin, pluginItem.id, runtimeSnapshot);
 				}
 				const latestItem = oldPlugin.settings.installed[pluginItem.id];
 				if (latestItem) latestItem.toUpdate = false;
@@ -679,22 +680,20 @@ async function searchUnofficialPluginUpdates(modal: QPSModal): Promise<void> {
 }
 
 async function applyOfficialPluginUpdates(modal: QPSModal): Promise<void> {
-	const orderedUpdates = orderUpdatesWithSelfLast(getPendingPluginUpdates(modal));
-	const otherUpdates = orderedUpdates.filter((item) => item.id !== SELF_PLUGIN_ID);
-	const selfUpdate = orderedUpdates.find((item) => item.id === SELF_PLUGIN_ID);
-
-	if (otherUpdates.length > 0) {
-		await Promise.allSettled(
-			otherUpdates.map((pluginItem) =>
-				updatePlugin(modal, pluginItem, modal.plugin.settings.commPlugins)
-			)
-		);
-	}
-
-	if (selfUpdate && !modal.plugin.isUnloading()) {
-		const latestSelf = modal.plugin.settings.installed[SELF_PLUGIN_ID];
-		if (latestSelf?.toUpdate) {
-			await updatePlugin(modal, latestSelf, modal.plugin.settings.commPlugins);
+	const updatesToApply = orderUpdatesWithSelfLast(
+		getPendingPluginUpdates(modal)
+	).map((item) => item.id);
+	for (const id of updatesToApply) {
+		if (modal.plugin.isUnloading()) break;
+		const pluginItem = modal.plugin.settings.installed[id];
+		if (!pluginItem?.toUpdate) continue;
+		try {
+			await updatePlugin(modal, pluginItem, modal.plugin.settings.commPlugins);
+		} catch (error) {
+			console.error(
+				`Quick Plugin Switcher could not finish updating ${id}:`,
+				error
+			);
 		}
 	}
 }
@@ -725,6 +724,8 @@ export async function updatePlugin(
 		const oldPlugin = modal.plugin;
 		let modalWasOpen = false;
 		let selfReloadHandled = false;
+		let runtimeSnapshot: PluginRuntimeStateSnapshot | null = null;
+		let runtimeStatePendingRestore = false;
 		const currentItem = oldPlugin.settings.installed[id];
 		if (currentItem) currentItem.toUpdate = false;
 		matchingItem.toUpdate = false;
@@ -795,6 +796,17 @@ export async function updatePlugin(
 				await oldPlugin.saveSettings();
 				if (modalWasOpen) modal.close();
 				selfReloadHandled = true;
+			} else {
+				runtimeSnapshot = capturePluginRuntimeState(
+					app,
+					oldPlugin,
+					id,
+					currentItem?.enabled ?? matchingItem.enabled
+				);
+				runtimeStatePendingRestore = true;
+				if (runtimeSnapshot.wasEnabled) {
+					await app.plugins.disablePlugin(id);
+				}
 			}
 
 			await app.plugins.installPlugin(repo, manifest.version, manifest);
@@ -806,6 +818,11 @@ export async function updatePlugin(
 				);
 				await finishSelfPluginUpdate(app, oldPlugin, id, modalWasOpen);
 				return;
+			}
+
+			if (runtimeSnapshot) {
+				await restorePluginRuntimeState(app, oldPlugin, id, runtimeSnapshot);
+				runtimeStatePendingRestore = false;
 			}
 
 			try {
@@ -822,6 +839,9 @@ export async function updatePlugin(
 			}
 		} finally {
 			if (!selfReloadHandled) {
+				if (runtimeStatePendingRestore && runtimeSnapshot) {
+					await restorePluginRuntimeState(app, oldPlugin, id, runtimeSnapshot);
+				}
 				const latestItem = oldPlugin.settings.installed[id];
 				if (latestItem) latestItem.toUpdate = false;
 				matchingItem.toUpdate = false;
