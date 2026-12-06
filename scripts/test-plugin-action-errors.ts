@@ -6,7 +6,7 @@ import { isPluginPlatformMismatch } from '../src/platform_policy.ts';
 const notices: string[] = [];
 const warnings: unknown[][] = [];
 class Notice {
-  constructor(message: string) {
+  constructor(message: string, _timeout?: number) {
     notices.push(message);
   }
 }
@@ -37,13 +37,38 @@ const commands = evaluate(
   functions('src/plugin_commands.ts', [
     'getPluginCommandId',
     'getPluginCommandName',
-    'addCommandToPlugin'
+    'addCommandToPlugin',
+    'removeCommandFromPlugin'
   ]),
   {
     Notice,
     Platform: { isMobile: false },
     isPluginPlatformMismatch,
-    console: { warn: (...args: unknown[]) => warnings.push(args) }
+    console: { warn: (...args: unknown[]) => warnings.push(args) },
+    getEffectivePluginEnabled: (_plugin: unknown, item: { enabled: boolean }) => item.enabled,
+    temporarySwitchNotice: (item: { name: string; enabled: boolean }, runtimeEnabled: boolean, desiredEnabled: boolean) =>
+      runtimeEnabled === item.enabled
+        ? `${item.name}: saved state restored (${runtimeEnabled ? 'enabled' : 'disabled'}).`
+        : `${item.name} temporarily ${desiredEnabled ? 'enabled' : 'disabled'}; ` +
+          `${item.enabled ? 'enabled' : 'disabled'} at next startup.`,
+    applyTemporarySwitch: async (
+      app: { plugins: { enablePlugin(id: string): Promise<void>; disablePlugin(id: string): Promise<void>; getPlugin(id: string): unknown } },
+      _plugin: unknown,
+      item: { id: string; name: string },
+      desiredEnabled: boolean
+    ) => {
+      let failed = false;
+      try {
+        if (desiredEnabled) await app.plugins.enablePlugin(item.id);
+        else await app.plugins.disablePlugin(item.id);
+      } catch (error: unknown) {
+        failed = true;
+        console.warn(`Quick Plugin Switcher could not temporarily ${desiredEnabled ? 'enable' : 'disable'} ${item.id}:`, error);
+        new Notice(`Could not temporarily ${desiredEnabled ? 'enable' : 'disable'} ${item.name}.`, 4000);
+        return { attempted: true, runtimeEnabled: app.plugins.getPlugin(item.id) !== null, failed };
+      }
+      return { attempted: true, runtimeEnabled: app.plugins.getPlugin(item.id) !== null, failed };
+    }
   }
 );
 let passed = 0;
@@ -71,6 +96,7 @@ for (const initiallyLoaded of [false, true])
           disablePlugin: operation
         }
       },
+      settings: { installed: { p: item } },
       addCommand: (value: unknown) => {
         command = value;
       }
@@ -87,11 +113,13 @@ for (const initiallyLoaded of [false, true])
     assert.equal(calls, 1); // Repeated invocation while pending is ignored.
     complete();
     await pending;
-    assert.deepEqual(notices, [
+    const expectedNotice =
       outcome === 'success'
-        ? `P ${initiallyLoaded ? 'disabled' : 'enabled'}`
-        : `Could not ${initiallyLoaded ? 'disable' : 'enable'} P. See console for details.`
-    ]);
+        ? `P temporarily ${!initiallyLoaded ? 'enabled' : 'disabled'}; ${initiallyLoaded ? 'enabled' : 'disabled'} at next startup.`
+        : outcome === 'reject'
+          ? `Could not temporarily ${!initiallyLoaded ? 'enable' : 'disable'} P.`
+          : `Could not ${!initiallyLoaded ? 'enable' : 'disable'} P. See console for details.`;
+    assert.deepEqual(notices, [expectedNotice]);
     assert.equal(item.enabled, initiallyLoaded); // Runtime-only semantics unchanged.
     passed++;
   }

@@ -54,6 +54,64 @@ export const togglePlugin = async (
 	await reOpenModal(modal, false, true, true);
 };
 
+/** Notice shared by the Temporary Switch and the command palette. */
+export const temporarySwitchNotice = (
+	pluginItem: PluginInstalled,
+	runtimeEnabled: boolean,
+	desiredEnabled: boolean
+): string =>
+	runtimeEnabled === pluginItem.enabled
+		? `${pluginItem.name}: saved state restored (${runtimeEnabled ? 'enabled' : 'disabled'}).`
+		: `${pluginItem.name} temporarily ${desiredEnabled ? 'enabled' : 'disabled'}; ` +
+			`${pluginItem.enabled ? 'enabled' : 'disabled'} at next startup.`;
+
+export interface TemporarySwitchResult {
+	/** False when the platform policy blocks the toggle (nothing was attempted). */
+	attempted: boolean;
+	/** Runtime state re-read from Obsidian after the toggle. */
+	runtimeEnabled: boolean;
+	/** True when Obsidian threw; the reconciliation still ran. */
+	failed: boolean;
+}
+
+/**
+ * Runtime-only switch shared by the Temporary Switch and the command palette:
+ * cancels any pending startup delay, toggles without saving, and records/clears
+ * the temporary state (red) against the saved next-startup baseline. Never persists.
+ */
+export const applyTemporarySwitch = async (
+	app: App,
+	plugin: Plugin,
+	pluginItem: PluginInstalled,
+	desiredEnabled: boolean
+): Promise<TemporarySwitchResult> => {
+	const { id } = pluginItem;
+	if (isPluginPlatformMismatch(pluginItem, Platform.isMobile)) {
+		return { attempted: false, runtimeEnabled: false, failed: false };
+	}
+	plugin.cancelDelayedPluginEnable(id);
+	let failed = false;
+
+	try {
+		if (desiredEnabled) await app.plugins.enablePlugin(id);
+		else await app.plugins.disablePlugin(id);
+	} catch (error: unknown) {
+		failed = true;
+		const action = desiredEnabled ? 'enable' : 'disable';
+		console.warn(`Quick Plugin Switcher could not temporarily ${action} ${id}:`, error);
+		new Notice(`Could not temporarily ${action} ${pluginItem.name}.`, 4000);
+	}
+
+	// Reconcile from Obsidian even after a partial failure. The red state exists exactly
+	// when the runtime state differs from the state saved for the next startup.
+	const runtimeEnabled = app.plugins.getPlugin(id) !== null;
+	if (runtimeEnabled === pluginItem.enabled) clearTemporarySwitchState(plugin, id);
+	else setTemporarySwitchState(plugin, id, runtimeEnabled);
+
+	plugin.getLength();
+	return { attempted: true, runtimeEnabled, failed };
+};
+
 /** Applies a runtime-only override without changing the saved next-startup state. */
 export const temporarySwitchPlugin = async (
 	modal: QPSModal,
@@ -61,40 +119,11 @@ export const temporarySwitchPlugin = async (
 	desiredEnabled: boolean
 ): Promise<void> => {
 	const { plugin } = modal;
-	const { id } = pluginItem;
-	if (isPluginPlatformMismatch(pluginItem, Platform.isMobile)) return;
-	plugin.cancelDelayedPluginEnable(id);
-	let failed = false;
-
-	try {
-		if (desiredEnabled) await modal.app.plugins.enablePlugin(id);
-		else await modal.app.plugins.disablePlugin(id);
-	} catch (error: unknown) {
-		failed = true;
-		const action = desiredEnabled ? 'enable' : 'disable';
-		console.warn(
-			`Quick Plugin Switcher could not temporarily ${action} ${id}:`,
-			error
-		);
-		new Notice(`Could not temporarily ${action} ${pluginItem.name}.`, 4000);
-	}
-
-	// Reconcile from Obsidian even after a partial failure. The red state exists exactly
-	// when the runtime state differs from the state saved for the next startup.
-	const runtimeEnabled = isPluginEnabled(modal, id);
-	if (runtimeEnabled === pluginItem.enabled) clearTemporarySwitchState(plugin, id);
-	else setTemporarySwitchState(plugin, id, runtimeEnabled);
-
-	plugin.getLength();
+	const applied = await applyTemporarySwitch(modal.app, plugin, pluginItem, desiredEnabled);
+	if (!applied.attempted) return;
 	await reOpenModal(modal, false, false, true);
-	if (!failed && runtimeEnabled === desiredEnabled) {
-		new Notice(
-			runtimeEnabled === pluginItem.enabled
-				? `${pluginItem.name}: saved state restored (${runtimeEnabled ? 'enabled' : 'disabled'}).`
-				: `${pluginItem.name} temporarily ${desiredEnabled ? 'enabled' : 'disabled'}; ` +
-					`${pluginItem.enabled ? 'enabled' : 'disabled'} at next startup.`,
-			4000
-		);
+	if (!applied.failed && applied.runtimeEnabled === desiredEnabled) {
+		new Notice(temporarySwitchNotice(pluginItem, applied.runtimeEnabled, desiredEnabled), 4000);
 	}
 };
 
