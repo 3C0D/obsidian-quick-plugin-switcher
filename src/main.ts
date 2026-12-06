@@ -511,6 +511,11 @@ export default class QuickPluginSwitcher extends Plugin implements CommunityCata
 		for (const key of Object.keys(manifests)) {
 			// plugin has been toggled from obsidian UI ? or if is delayed unabled
 			if (stillInstalled.has(key)) {
+				// Reconcile with the current manifest, including removal of the optional flag.
+				const { isDesktopOnly } = manifests[key];
+				if (isDesktopOnly === undefined) delete installed[key].isDesktopOnly;
+				else installed[key].isDesktopOnly = isDesktopOnly;
+
 				if (this.isPlatformMismatch(installed[key])) {
 					if (isEnabled(this, key)) await this.app.plugins.disablePlugin(key);
 				} else if (
