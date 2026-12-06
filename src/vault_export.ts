@@ -936,7 +936,7 @@ export async function exportPluginsToOtherVault(
 	const openPaths = new Set(entries.filter((entry) => entry.isOpen).map((entry) => entry.path));
 	const knownPaths = entries.map((entry) => entry.path);
 	const selected = knownPaths.length
-		? await chooseKnownVault(app, knownPaths, {
+		? await chooseKnownVault(app, plugin, knownPaths, {
 				placeholder: 'Choose a target vault or browse another folder',
 				openPaths
 			})

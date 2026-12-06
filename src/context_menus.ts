@@ -179,7 +179,7 @@ export function contextMenuCPM(
 		);
 		menu.addItem((item) =>
 			item.setTitle(withHint('Translate', 't')).onClick(async () => {
-				await translation(modal.app, selectedContent);
+				await translation(modal.app, modal.plugin, selectedContent);
 			})
 		);
 		menu.addSeparator();

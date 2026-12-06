@@ -632,8 +632,17 @@ try {
     }
     setPlaceholder(_value: string): void {}
     open(): void {}
+    onOpen(): void {}
     onClose(): void {}
   }
+  const tracker = {
+    tracked: [] as unknown[],
+    trackModal(modal: unknown) { this.tracked.push(modal); return true; },
+    untrackModal(modal: unknown) {
+      const index = this.tracked.indexOf(modal);
+      if (index >= 0) this.tracked.splice(index, 1);
+    }
+  };
   const module: any = {};
   const source = ts.transpileModule(fs.readFileSync('src/vault_chooser.ts', 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
@@ -684,7 +693,9 @@ try {
   }
   fs.unlinkSync(registry);
   assert.deepEqual(module.getKnownVaultPaths(app), []);
-  let pending = module.chooseKnownVault(app, [first, second]);
+  let pending = module.chooseKnownVault(app, tracker, [first, second]);
+  chooser.onOpen();
+  assert.deepEqual(tracker.tracked, [chooser]);
   assert.equal(chooser.getSuggestions('Notes').length, 3);
   assert.equal(chooser.getSuggestions('no-match').length, 1); // Browse always available.
   const rendered: any[] = [];
@@ -694,12 +705,13 @@ try {
   );
   assert.deepEqual(rendered, ['Notes', first]);
   chooser.onClose();
+  assert.deepEqual(tracker.tracked, []);
   chooser.onChooseSuggestion({ path: first });
   assert.equal(await pending, first); // Close-before-select ordering.
-  pending = module.chooseKnownVault(app, [first]);
+  pending = module.chooseKnownVault(app, tracker, [first]);
   chooser.onClose();
   assert.equal(await pending, undefined);
-  pending = module.chooseKnownVault(app, [first]);
+  pending = module.chooseKnownVault(app, tracker, [first]);
   chooser.onChooseSuggestion({ path: null });
   chooser.onClose();
   assert.equal(await pending, null);
@@ -721,7 +733,7 @@ try {
   assert.equal(module.isKnownVaultOpen(app, first), true);
   assert.equal(module.isKnownVaultOpen(app, alias), true);
   assert.equal(module.isKnownVaultOpen(app, second), false);
-  pending = module.chooseKnownVault(app, [first, second], {
+  pending = module.chooseKnownVault(app, tracker, [first, second], {
     placeholder: 'Pick target',
     openPaths: new Set([first])
   });

@@ -243,7 +243,7 @@ Une case n’est cochée qu’après modification, vérifications automatiques e
 - [x] **8.** Sauvegardes protégées avec restauration dans `AddGitHubPluginModal` et `ConfigureGitHubRepoModal` (`B14`).
 - [x] **9.** Command Palette : relire `settings.installed[id]` à l’exécution + lien avec `temporary_switch.ts` (`B13`).
 - [x] **10.** Onglet Réglages : rafraîchir `lastConfirmedValues`, un `debounce` par curseur, nettoyage `hide()` (`B10`).
-- [ ] **11.** Résilience fenêtres & erreurs async : `CPModal.onClose()`, garde `isConnected` après `ensureCatalog()`, bouton Communauté non bloquant, `KeyToSettingsMap` / commande / ruban, suivi `TranslateModal` / `VaultChooser` + garde `loadData()` null, `groups[i]?.hidden` (`B8`, `R1`, `R5`, `R14`).
+- [x] **11.** Résilience fenêtres & erreurs async : `CPModal.onClose()`, garde `isConnected` après `ensureCatalog()`, bouton Communauté non bloquant, `KeyToSettingsMap` / commande / ruban, suivi `TranslateModal` / `VaultChooser` + garde `loadData()` null, `groups[i]?.hidden` (`B8`, `R1`, `R5`, `R14`).
 - [ ] **12.** Petits angles morts : minuteurs restants (`editGroupName`, etc.), classe `qps-invert-button` hors `attr`, retrait de `isDesktopOnly` absent du manifest, vérification lecture seule d’onglet réglages (`R6`, `R7`, `R9`, `B11`), « Show/hide group content » sur `groupMenuCPM` desktop et compteur officiel `By Group` (`R3`).
 - [ ] **12 bis.** Cohérence des menus et boutons (`src/context_menus.ts`, `src/groups.ts`, `src/modal_components.ts`, `src/secondary_modals.ts`) :
   - vérifier les options actuellement masquées/supprimées qui gagneraient à être **grisées** (`setDisabled(true)`) selon leur disponibilité (comme dans les menus de groupes) ;

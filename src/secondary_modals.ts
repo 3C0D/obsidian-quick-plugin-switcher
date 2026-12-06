@@ -1139,7 +1139,7 @@ export class ReadMeModal extends Modal {
 					);
 					menu.addItem((item) =>
 						item.setTitle('translate (t)').onClick(async () => {
-							await translation(this.app, selectedContent);
+							await translation(this.app, this.modal.plugin, selectedContent);
 						})
 					);
 
@@ -1155,7 +1155,7 @@ export class ReadMeModal extends Modal {
 				new Notice('no selection', 4000);
 				return;
 			}
-			await translation(this.app, selectedContent);
+			await translation(this.app, this.modal.plugin, selectedContent);
 		});
 		this.scope.register(
 			[],

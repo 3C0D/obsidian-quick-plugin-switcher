@@ -751,6 +751,7 @@ export async function installPluginFromOtherVault(
 	const selected = knownEntries.length
 		? await chooseKnownVault(
 				app,
+				plugin,
 				knownEntries.map((entry) => entry.path),
 				{
 					placeholder: 'Choose a source vault to import plugins from',

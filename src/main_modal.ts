@@ -724,7 +724,9 @@ const handleHotkeysQPS = async (
 	) {
 		return;
 	} else if (keyPressed in KeyToSettingsMap) {
-		KeyToSettingsMap[keyPressed]();
+		void Promise.resolve(KeyToSettingsMap[keyPressed]()).catch((error: unknown) => {
+			console.warn('Quick Plugin Switcher could not run this shortcut:', error);
+		});
 	} else if (keyPressed === 'Delete' && !isSelfPlugin) {
 		if (!groupIndices.length) return;
 		if (groupIndices.length === 1) {

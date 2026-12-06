@@ -1,5 +1,11 @@
 import { FileSystemAdapter, Platform, SuggestModal } from 'obsidian';
-import type { App } from 'obsidian';
+import type { App, Modal } from 'obsidian';
+
+/** Minimal slice of the QPS plugin needed to tie the chooser to the plugin lifecycle. */
+export interface ModalTracker {
+	trackModal(modal: Modal): boolean;
+	untrackModal(modal: Modal): void;
+}
 
 export interface KnownVaultEntry {
 	path: string;
@@ -90,12 +96,21 @@ export interface ChooseKnownVaultOptions {
 /** null = browse manually; undefined = cancelled. */
 export function chooseKnownVault(
 	app: App,
+	tracker: ModalTracker,
 	paths: string[],
 	options: ChooseKnownVaultOptions = {}
 ): Promise<string | null | undefined> {
 	return new Promise((resolve) => {
 		class VaultChooser extends SuggestModal<VaultChoice> {
 			private selected = false;
+			constructor(app: App) {
+				super(app);
+			}
+			onOpen(): void {
+				// trackModal closes the chooser itself when the plugin is unloading.
+				if (!tracker.trackModal(this)) return;
+				super.onOpen();
+			}
 			getSuggestions(query: string): VaultChoice[] {
 				return [
 					{ path: null, label: 'Choose another folder…' },
@@ -116,6 +131,7 @@ export function chooseKnownVault(
 				resolve(choice.path);
 			}
 			onClose(): void {
+				tracker.untrackModal(this);
 				super.onClose();
 				// SuggestModal may close before dispatching onChooseSuggestion.
 				queueMicrotask(() => { if (!this.selected) resolve(undefined); });

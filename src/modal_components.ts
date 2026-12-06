@@ -222,11 +222,25 @@ export const commButton = (modal: QPSModal, el: HTMLSpanElement): void => {
 		.setCta()
 		.setClass('comm-button')
 		.setTooltip('Browse community plugins')
-		.buttonEl.addEventListener('click', async (_evt: MouseEvent) => {
-			await plugin.exeAfterDelay(plugin.pluginsCommInfo.bind(plugin));
+		.buttonEl.addEventListener('click', (_evt: MouseEvent) => {
+			// Open the community window from the local cache immediately; refresh the catalog in the background.
+			const communityModal = plugin.openCommunityModal();
 			modal.close();
-			plugin.openCommunityModal();
 			focusSearchInput(10);
+			void plugin
+				.exeAfterDelay(plugin.pluginsCommInfo.bind(plugin))
+				.then((communityInfoUpdated) => {
+					if (
+						communityInfoUpdated &&
+						!plugin.isUnloading() &&
+						communityModal.containerEl.isConnected
+					) {
+						void reOpenModal(communityModal, false, false);
+					}
+				})
+				.catch((error: unknown) => {
+					console.error('Failed to refresh community plugins info:', error);
+				});
 		});
 };
 
@@ -606,6 +620,7 @@ export const openGitHubRepo = async (
 ): Promise<void> => {
 	const key = plugin.id;
 	await modal.plugin.ensureCatalog();
+	if (!modal.containerEl.isConnected) return;
 	const { commPlugins, unofficialPluginRepos } = modal.plugin.settings;
 	let repo =
 		unofficialPluginRepos[key] ||
@@ -742,7 +757,7 @@ export async function hideOnCLick(
 			else {
 				let prevent = false;
 				for (const i of installed[id].groupInfo.groupIndices) {
-					if (groups[i].hidden) prevent = true;
+					if (groups[i]?.hidden) prevent = true;
 				}
 				if (!prevent) installed[id].groupInfo.hidden = false;
 			}
@@ -761,7 +776,7 @@ export async function hideOnCLick(
 			else {
 				let prevent = false;
 				for (const i of commPlugins[id].groupCommInfo.groupIndices) {
-					if (groupsComm[i].hidden) prevent = true;
+					if (groupsComm[i]?.hidden) prevent = true;
 				}
 				if (!prevent) {
 					commPlugins[id].groupCommInfo.hidden = false;

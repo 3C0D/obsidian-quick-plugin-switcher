@@ -371,14 +371,22 @@ export default class QuickPluginSwitcher extends Plugin implements CommunityCata
 		this.addCommand({
 			id: 'quick-plugin-switcher-modal',
 			name: 'Open modal',
-			callback: () => this.openQuickPluginSwitcherModal()
+			callback: () => {
+				void this.openQuickPluginSwitcherModal().catch((error: unknown) => {
+					console.warn('Quick Plugin Switcher could not open the window:', error);
+					new Notice('Could not open Quick Plugin Switcher. See console for details.', 4000);
+				});
+			}
 		});
 
 		this.addRibbonIcon(
 			'toggle-right',
 			'Quick Plugin Switcher',
 			(_evt: MouseEvent): void => {
-				this.openQuickPluginSwitcherModal();
+				void this.openQuickPluginSwitcherModal().catch((error: unknown) => {
+					console.warn('Quick Plugin Switcher could not open the window:', error);
+					new Notice('Could not open Quick Plugin Switcher. See console for details.', 4000);
+				});
 			}
 		);
 	}
