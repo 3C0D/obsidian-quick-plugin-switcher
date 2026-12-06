@@ -4,15 +4,42 @@
 
 **Légende :** « code » signifie mécanisme observé dans la référence, pas reproduction dans Obsidian. « À vérifier » désigne un effet non établi sur un hôte réel. Les coûts sont relatifs : faible = changement local ; moyen = plusieurs chemins ou validation importante.
 
-## Backlog, par ordre recommandé
+## Résumé
+
+- Cinq correctifs à examiner, **un par un** : publication, manifest périmé, classe CSS, notes partagées, export.
+- **REL-01** ouvre la marche : deux réglages du workflow, sans relancer toute la CI côté release.
+- **STATE-01** et **UI-01** sont indépendants et localisés.
+- **NOTE-01** protège des éditions concurrentes ; ce n’est pas un simple changement de méthode.
+- **EXP-01** reste une priorité produit, mais dans son propre lot, avec redémarrage du coffre cible.
+- Les points de veille ne sont pas à appliquer par défaut. Pas de refonte ni de migration d’API dans ces lots.
+- Build, lint et 17 suites ont réussi ; pas de recette dans Obsidian réel.
+
+## Backlog actif, dans l’ordre proposé
 
 | ID | Constat et preuve | Gravité / coût | Décision |
 |---|---|---|---|
-| EXP-01 | **Code.** `src/vault_export.ts`, `runExport`, `computeExportTargetEnabledState` : la présence du dossier QPS suffit à exclure de `community-plugins.json` un plugin source différé ou lié à une plateforme. Le dossier ne garantit ni activation ni règle cible. Voir volet séparé. | Haute / moyen | **corriger maintenant**, dans une PR dédiée |
-| NOTE-01 | **Code.** `src/community_notes.ts`, `cb`, `deletePluginNote` : `vault.modify()` réécrit la note à partir d’un contenu lu précédemment ; une édition intermédiaire dans la note partagée peut disparaître. `updateNotes` utilise déjà `process` pour sa migration, mais lit toujours le dossier sans `.trim()`, contrairement aux autres chemins. `reopenModals` appelle `onOpen()` sans traiter son rejet. | Haute pour l’écriture / moyen | **corriger maintenant**. Recalculer la section dans `Vault.process()` ; vérifier aussi le conflit sur la même section et éviter une réécriture si le texte n’a pas changé. Traiter le rejet de réouverture distinctement d’un échec d’écriture. |
-| REL-01 | **Code.** `.github/workflows/release.yml`, `jobs.build` : installation non gelée, build seul, publication avec `artifactErrorsFailBuild: false`. `scripts/release.ts`, `handleExistingTag` / `doNextSteps` : le processus sait supprimer et repousser un tag existant. Une CI verte sur master ne bloque pas ce chemin de publication. | Haute / faible à moyen | **corriger maintenant**, avant le prochain tag : installation gelée, échec sur artefact manquant et vérifications du commit tagué avant publication. Préférer un nouveau numéro à la réécriture d’un tag publié. |
+| REL-01 | **Code.** `.github/workflows/release.yml`, `jobs.build` : installation non gelée, build seul, publication avec `artifactErrorsFailBuild: false`. `scripts/release.ts`, `handleExistingTag` / `doNextSteps` : le processus sait supprimer et repousser un tag existant. Une CI verte sur master ne bloque pas ce chemin de publication. | Haute / faible à moyen | **corriger maintenant**, avant le prochain tag : installation gelée et échec sur erreur d’artefact. Ne pas dupliquer la CI ni changer la gestion des tags dans ce lot. |
 | STATE-01 | **Code.** `src/main.ts`, `installedUpdate` : la fusion du manifest peut conserver `isDesktopOnly: true` si le nouveau manifest omet le champ. `src/main_modal.ts` utilise ce champ pour le filtrage mobile. Tester une mise à jour `true` → champ absent, pas seulement un passage explicite à `false`. | Moyenne / faible | **corriger maintenant** |
-| UI-01 | **Code.** `src/modal_components.ts`, `checkbox` : `cls` dans `attr` produit un attribut, pas une classe. **À vérifier** : effet visible, ainsi que le contraste de `.qps-official-plugin input` dans `src/styles.css` en thème clair. | Faible / faible | **corriger maintenant** pour la classe ; **plus tard** pour le contraste si non reproduit |
+| UI-01 | **Code.** `src/modal_components.ts`, `checkbox` : `cls` dans `attr` produit un attribut, pas une classe. | Faible / faible | **corriger maintenant** |
+| NOTE-01 | **Code.** `src/community_notes.ts`, `cb`, `deletePluginNote` : `vault.modify()` réécrit la note à partir d’un contenu lu précédemment ; une édition intermédiaire dans la note partagée peut disparaître. `updateNotes` utilise déjà `process` pour sa migration, mais lit toujours le dossier sans `.trim()`, contrairement aux autres chemins. `reopenModals` appelle `onOpen()` sans traiter son rejet. | Haute pour l’écriture / moyen | **corriger maintenant**. Recalculer la section dans `Vault.process()` ; vérifier aussi le conflit sur la même section et éviter une réécriture si le texte n’a pas changé. Traiter le rejet de réouverture distinctement d’un échec d’écriture. |
+| EXP-01 | **Code.** `src/vault_export.ts`, `runExport`, `computeExportTargetEnabledState` : la présence du dossier QPS suffit à exclure de `community-plugins.json` un plugin source différé ou lié à une plateforme. Le dossier ne garantit ni activation ni règle cible. Voir volet séparé. | Haute / moyen | **corriger maintenant**, dans une PR dédiée |
+
+### Plan des cinq lots (à valider séparément)
+
+| Point | Fichiers et approche | Risque / vérification prévue |
+|---|---|---|
+| REL-01 | `.github/workflows/release.yml` seulement : `yarn install --frozen-lockfile` et `artifactErrorsFailBuild: true`. | Un lockfile incohérent bloquera désormais la publication, comme prévu. Vérifier l’installation et les trois artefacts localement ; ne pas pousser de tag de test. |
+| STATE-01 | `src/main.ts` et la suite de réconciliation pertinente : remplacer la valeur obsolète d’`isDesktopOnly` par celle du manifest courant sans écraser les réglages QPS. | Vérifier `true` → absent et conservation de `true` quand toujours déclaré ; contrôler le filtre mobile. |
+| UI-01 | `src/modal_components.ts` : appliquer `cls` comme classe, pas comme attribut. | L’activation de la règle CSS peut changer le rendu ; vérifier la case dans les fenêtres concernées et le filtrage associé. |
+| NOTE-01 | `src/community_notes.ts`, `scripts/test-notes.ts` : recalculer la section dans `Vault.process()`, distinguer conflit et sauvegarde, normaliser le dossier. | Vérifier une édition concurrente d’une autre section, un conflit sur la même section et une annulation sans écriture. |
+| EXP-01 | `src/vault_export.ts`, `scripts/test-vault-import.ts` : décider par plugin d’après la règle et l’activation effectives côté cible ; aucun changement d’entrée si incertain. | Protéger un délai local existant et vérifier les cas sans règle (ID présent ou absent), puis redémarrer le coffre. |
+
+## Veille — hors file d’exécution
+
+Ne rouvrir ces points qu’après reproduction, mesure ou décision explicite. Le contraste de `.qps-official-plugin input` (`src/styles.css`) est aussi à vérifier en thème clair, indépendamment d’UI-01.
+
+| ID | Constat et preuve | Gravité / coût | Décision |
+|---|---|---|---|
 | LIFE-01 | **Code.** `src/settings.ts`, `display`, `hide`, `makeDebouncedGroupChange` : les deux debounces sont indépendants et annulés à la fermeture/au redessin. Un changement encore en attente est abandonné. **À vérifier** : un utilisateur pense-t-il l’avoir validé en quittant immédiatement ? Ne pas déclencher aveuglément une réduction de groupes et sa confirmation pendant `hide()`. | Moyenne / moyen | **plus tard**, après recette et décision UX |
 | LIFE-02 | **Code.** `src/groups.ts`, `editGroupName` : le timer effectue du travail avant `reOpenModal`. `src/modal_utils.ts`, `focusSearchInput` : le callback agit directement sur le focus. Une seule garde dans `reOpenModal` ne couvre pas ces effets ni ne distingue une ancienne ouverture d’une nouvelle. **À vérifier** : fermer ou décharger pendant le renommage et avant le retour Communauté → Installés. | Moyenne / faible par chemin | **plus tard** ; rattacher uniquement les callbacks dont l’effet tardif est établi |
 | LIFE-03 | **Code.** `src/community-plugins_modal.ts`, `CPModal.onOpen`, `CPModal.onClose` : gardes après attente, récupération d’erreur à la fermeture et rafraîchissement réseau en arrière-plan sans cache. **À vérifier** : premier lancement hors ligne et fermeture pendant l’attente ; une fenêtre vide ne devrait pas être confondue avec un catalogue vide. | Faible à moyenne / faible | **plus tard** si l’absence de feedback est confirmée |
