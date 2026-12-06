@@ -194,7 +194,7 @@ Delay specific plugins after Obsidian starts—either per plugin or for an entir
 ![Inline startup delay editor and active delay badge](img/delay_editor.png)
 
 - **Single plugin**: **double-click** the plugin name (or choose **`Set delay (dbl-click)`** in its context menu), type the delay in seconds, and press `Enter`. Enter **`0`** or leave empty to remove the delay.
-- **Whole group**: **double-click** a group's colored circle or right-click the group and select **`Delay group`** (this overrides individual delays for plugins in that group).
+- **Whole group**: **double-click** a group's colored circle or right-click the group and select **`Set group delay (dbl-click color circle)`** (this overrides individual delays for plugins in that group).
 - QPS itself cannot be delayed.
 
 > Delays start when QPS schedules activation after Obsidian’s interface is ready, not when Obsidian launches. Keep QPS enabled so it can start your delayed plugins.

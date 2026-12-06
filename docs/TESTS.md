@@ -337,7 +337,7 @@ Tests automatisés : `test:startup` exerce les méthodes réelles d'initialisati
 
 ## Import externe — manifests invalides (M6)
 
-`test:vault-import` vérifie qu'un manifest JSON cassé, null, sans ID, à ID non sûr/numérique ou non lisible n'interrompt pas les dossiers suivants. Une entrée valide est toujours transmise à l'installation et une notice récapitule les dossiers ignorés. Une source entièrement invalide n'installe rien. Les tests utilisent de vrais dossiers temporaires mais des dialogues/installations simulés ; le manifest non lisible est représenté par un répertoire au lieu d'un fichier, pas une panne de permissions Windows.
+`test:vault-import` vérifie qu'un manifest JSON cassé, null, sans ID, à ID non sûr/numérique ou non lisible n'interrompt pas les dossiers suivants. Les dossiers invalides sont exclus des candidats à l'import et listés dans une notice ; les valides deviennent des candidats (la copie de dossiers est testée par les scénarios d'import, dialogues simulés). Une source entièrement invalide n'importe rien. Les tests utilisent de vrais dossiers temporaires mais des dialogues/installations simulés ; le manifest non lisible est représenté par un répertoire au lieu d'un fichier, pas une panne de permissions Windows.
 
 ## Fonctions de dépôt directement importables
 
