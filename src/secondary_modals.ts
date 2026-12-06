@@ -139,6 +139,9 @@ export class PluginCommandAddedModal extends Modal {
 		contentEl.createEl('p', {
 			text: 'This command enables or disables the plugin from Obsidian’s Command Palette.'
 		});
+		contentEl.createEl('p', {
+			text: 'When used, the switch applies only for the current session: the plugin’s saved state is unchanged, the toggle in QPS turns red, and at the next restart the plugin returns to its normal saved state.'
+		});
 		contentEl.createEl('p', { text: 'Search for this command in the Command Palette:' });
 		contentEl.createEl('p').createEl('code', { text: this.commandName });
 		contentEl.createEl('p', {
@@ -187,6 +190,9 @@ export class PluginCommandsModal extends Modal {
 			text: 'A switch command lets you enable or disable an installed plugin directly from Obsidian’s Command Palette.'
 		});
 		contentEl.createEl('p', {
+			text: 'It is a temporary switch for the current session only: the plugin’s saved state does not change, the toggle in QPS turns red, and at the next restart the plugin is back to its normal saved state.'
+		});
+		contentEl.createEl('p', {
 			text: 'Choose any installed plugin below and press +. You can also add or remove its switch command from that plugin’s context menu in the main Quick Plugin Switcher window.'
 		});
 
@@ -227,7 +233,7 @@ export class PluginCommandsModal extends Modal {
 
 		const addSetting = new Setting(contentEl)
 			.setName('Add a switch command')
-			.setDesc('The command appears in the palette as “Quick Plugin Switcher: ⇔ switch [plugin name]”.');
+			.setDesc('The command appears in the palette as “Quick Plugin Switcher: ⇔ switch [plugin name]”. It only switches the plugin for the current session — the saved state is restored at the next restart.');
 		addSetting.addButton((button) => {
 			addButton = button
 				.setIcon('plus')
