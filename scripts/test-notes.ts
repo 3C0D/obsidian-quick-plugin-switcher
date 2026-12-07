@@ -80,15 +80,19 @@ new Function('exports', 'Modal', 'ButtonComponent', 'Notice', 'setTimeout', 'cle
   (id: number) => focusTasks.delete(id)
 );
 let passed = 0;
-function openEditor(cb: (value: string, deleteNote?: boolean) => Promise<void>): any {
+function openEditor(
+  cb: (value: string, deleteNote?: boolean) => Promise<void>,
+  hasExistingSection = true
+): any {
   closed = false;
   buttons.clear();
   const modal = new exports.SeeNoteModal(
     {},
     { plugin: { isUnloading: () => false, trackModal: () => true, untrackModal: () => {} } },
     { name: 'A', author: 'Author' },
-    'Original',
-    cb
+    hasExistingSection ? 'Original' : '',
+    cb,
+    hasExistingSection
   );
   modal.onOpen();
   assert.notEqual(editor.focused, true);
@@ -179,6 +183,7 @@ passed++;
 // Guard the persistence boundary as well: a null callback is cancellation,
 // never an instruction to remove the old body.
 let callback: (value: string | null, deleteNote?: boolean) => Promise<void>;
+let lastEditorState: boolean | undefined;
 let content = '# A\n\nOriginal\n';
 let writes = 0;
 // An external edit injected right before a Vault#process transform runs, used to
@@ -221,9 +226,11 @@ new Function('exports', 'require', notesOutput)(notes, (id: string) => {
           _modal: unknown,
           _item: unknown,
           _body: unknown,
-          cb: typeof callback
+          cb: typeof callback,
+          public hasExistingSection?: boolean
         ) {
           callback = cb;
+          lastEditorState = hasExistingSection;
         }
         open(): void {}
       }
@@ -307,10 +314,22 @@ let deleted = false;
 openEditor(async (_value, remove) => {
   deleted = remove === true;
 });
+assert.equal(buttons.get('Delete note').disabled, false);
 await buttons.get('Delete note').action();
 assert.equal(deleted, true);
 assert.equal(closed, true);
-console.log('3 explicit deletion/empty save scenarios passed.');
+// No existing section: nothing to delete, so the button starts disabled and stays disabled.
+let deletedMissing = false;
+openEditor(async (_value, remove) => {
+  deletedMissing = remove === true;
+}, false);
+assert.equal(buttons.get('Delete note').disabled, true);
+await buttons.get('Delete note').action();
+assert.equal(deletedMissing, false);
+assert.equal(closed, false);
+await buttons.get('Save').action();
+assert.equal(buttons.get('Delete note').disabled, true);
+console.log('3 explicit deletion/empty save scenarios passed, Delete note disabled without a section.');
 
 const directItem = { name: 'B', hasNote: true };
 const directModal = {
@@ -346,6 +365,22 @@ content = '# A\n\nSame\n\n# B\n\nSame\n';
 externalEdit = (current) => `${current}\n# C\n\nWritten elsewhere\n`;
 await notes.deletePluginNote(directModal, { name: 'B', hasNote: true });
 assert.equal(content, '# A\n\nSame\n\n# C\n\nWritten elsewhere\n');
+// The editor must know whether a section exists, so "Delete note" can start disabled.
+content = '# A\n\nSame\n';
+await notes.handleNote(
+  {},
+  { app: { vault }, onOpen: noop, plugin: { settings: { commPluginsNotesFolder: '' }, saveSettings: noop } },
+  { name: 'A', hasNote: true }
+);
+assert.equal(lastEditorState, true);
+content = '# A\n\nSame\n';
+await notes.handleNote(
+  {},
+  { app: { vault }, onOpen: noop, plugin: { settings: { commPluginsNotesFolder: '' }, saveSettings: noop } },
+  { name: 'Absent', hasNote: false }
+);
+assert.equal(lastEditorState, false);
+
 // A section removed meanwhile is never recreated and is never claimed: the stale editor
 // must neither undo the delete nor mark the plugin as having a note, and it says so.
 content = '# A\n\nSame\n\n# B\n\nSame\n';

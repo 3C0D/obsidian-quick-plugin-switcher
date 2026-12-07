@@ -1372,6 +1372,8 @@ export class SeeNoteModal extends Modal {
 		public pluginItem: PluginCommInfo,
 		public sectionContent: string | null,
 		public cb: (result: string | null, deleteNote?: boolean) => Promise<void>,
+		/** False when the section does not exist yet: there is nothing to delete. */
+		public hasExistingSection = true,
 		public _this?: ReadMeModal
 	) {
 		super(app);
@@ -1413,23 +1415,27 @@ export class SeeNoteModal extends Modal {
 		editor.setAttribute('aria-labelledby', title.id);
 		const actions = contentEl.createDiv({ cls: 'qps-note-actions' });
 		let saving = false;
-		const remove = new ButtonComponent(info).setButtonText('Delete note').onClick(async () => {
-			if (saving) return;
-			saving = true;
-			remove.setDisabled(true);
-			save.setDisabled(true);
-			try {
-				await this.cb('', true);
-				this.close();
-			} catch (error: unknown) {
-				console.warn('Quick Plugin Switcher could not delete the note:', error);
-				new Notice('Could not delete the note. Please try again.', 5000);
-			} finally {
-				saving = false;
-				remove.setDisabled(false);
-				save.setDisabled(false);
-			}
-		});
+		const removeDisabledAtOpen = !this.hasExistingSection;
+		const remove = new ButtonComponent(info)
+			.setButtonText('Delete note')
+			.setDisabled(removeDisabledAtOpen)
+			.onClick(async () => {
+				if (saving || removeDisabledAtOpen) return;
+				saving = true;
+				remove.setDisabled(true);
+				save.setDisabled(true);
+				try {
+					await this.cb('', true);
+					this.close();
+				} catch (error: unknown) {
+					console.warn('Quick Plugin Switcher could not delete the note:', error);
+					new Notice('Could not delete the note. Please try again.', 5000);
+				} finally {
+					saving = false;
+					remove.setDisabled(removeDisabledAtOpen);
+					save.setDisabled(false);
+				}
+			});
 		new ButtonComponent(actions).setButtonText('Cancel').onClick(() => this.close());
 		const save = new ButtonComponent(actions).setButtonText('Save').setCta().onClick(async () => {
 			if (saving) return;
@@ -1451,7 +1457,7 @@ export class SeeNoteModal extends Modal {
 			} finally {
 				saving = false;
 				save.setDisabled(false);
-				remove.setDisabled(false);
+				remove.setDisabled(removeDisabledAtOpen);
 			}
 		});
 		// Obsidian applies its default modal focus after onOpen returns.

@@ -108,6 +108,8 @@ export async function handleNote(
 			}
 			reopenModals(modal, _this);
 		},
+		// Only an existing section can be deleted: the button stays disabled otherwise.
+		section !== undefined,
 		_this
 	).open();
 }
