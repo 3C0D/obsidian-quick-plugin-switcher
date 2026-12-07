@@ -186,8 +186,8 @@ export const checkbox = (
 		el.createEl(
 			'input',
 			{
+				cls: 'qps-invert-button',
 				attr: {
-					cls: 'qps-invert-button',
 					type: 'checkbox',
 					checked: isQPS ? settings.byAuthor : settings.invertFiltersComm
 				}
