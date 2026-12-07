@@ -131,7 +131,7 @@ Fin normale : `Validated <nombre> official community plugin IDs.`
 
 ## Notes personnelles — étape 1
 
-`yarn test:notes` : onze scénarios sur la classe réelle de l’éditeur et le callback de stockage, avec dépendances Obsidian simulées. Vérifie le refus sans écriture des H1 (y compris indentation, tabulation et CRLF), la correction du même brouillon, les H2/H3, les tags, le refus d'un Save vide et l’annulation sans écriture.
+`yarn test:notes` : onze scénarios sur la classe réelle de l’éditeur et le callback de stockage, avec dépendances Obsidian simulées. Vérifie le refus sans écriture des H1 (y compris indentation, tabulation et CRLF), la correction du même brouillon, les H2/H3, les tags, la suppression volontaire par texte vide et l’annulation sans écriture.
 
 À vérifier dans Obsidian : saisir un H1 dans une note existante puis quitter le champ ; vérifier que le texte reste corrigeable et que le fichier n’a pas changé. Remplacer par un H2 puis sauvegarder. Les autres défauts de découpage des sections et de modifications concurrentes ne sont pas corrigés par cette étape.
 
@@ -149,9 +149,9 @@ L'éditeur utilise maintenant **Save** et **Cancel** ; la perte de focus ne fait
 
 ### Étape 4 — suppression explicite
 
-Le bouton **Delete note** est maintenant la seule action de suppression. **Save** avec un texte vide n'enregistre rien et affiche « Nothing to save: the note is empty. » : aucune section, aucun fichier de notes et aucun dossier ne sont créés pour un brouillon vide. Vider une section déjà existante la laisse en place, sans corps ; pour la retirer, utiliser **Delete note**. La courte indication en haut précise que le document Markdown est éditable et accepte les titres à partir du niveau 2. Ces règles remplacent les instructions précédentes sur l'effacement du texte.
+Le bouton **Delete note** est maintenant la seule action de suppression. **Save** avec un texte vide conserve le titre du plugin, y compris pour une fiche vide. La courte indication en haut précise que le document Markdown est éditable et accepte les titres à partir du niveau 2. Ces règles remplacent les instructions précédentes sur l'effacement du texte.
 
-`yarn test:notes` : 28 scénarios. Vérifier dans Obsidian le placement de Delete note à droite de l'indication (retour à la ligne sur écran étroit), le refus d'un Save vide (notice, aucune écriture), et la suppression uniquement avec Delete note.
+`yarn test:notes` : 28 scénarios. Vérifier dans Obsidian le placement de Delete note à droite de l'indication (retour à la ligne sur écran étroit), la conservation d'une fiche vide avec Save, et sa suppression uniquement avec Delete note.
 
 ### Étape 5 — suppression depuis le menu contextuel
 
@@ -273,7 +273,7 @@ Les écritures de notes passent par `formatNoteSections` (`src/community_notes.t
 
 ### Création de note uniquement au Save
 
-L'ouverture d'une note absente n'ajoute plus son titre au fichier. Création du dossier, du fichier et de la section différée jusqu'au Save explicite ; Cancel, croix et Échap ne déclenchent pas ces écritures. Un Save vide ne crée rien : la notice « Nothing to save: the note is empty. » s'affiche et le drapeau de note reste faux. Le test de notes vérifie qu'ouvrir puis annuler une section absente ne modifie ni contenu ni compteur d'écritures, et qu'un Save vide ne crée ni dossier, ni fichier, ni section.
+L'ouverture d'une note absente n'ajoute plus son titre au fichier. Création du dossier, du fichier et de la section différée jusqu'au Save explicite ; Cancel, croix et Échap ne déclenchent pas ces écritures. Save vide conserve/crée volontairement la section. Le test de notes vérifie qu'ouvrir puis annuler une section absente ne modifie ni contenu ni compteur d'écritures.
 
 ### Dossier des notes dans les réglages
 

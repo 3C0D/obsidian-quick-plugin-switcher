@@ -308,29 +308,8 @@ assert.equal(
 );
 console.log('10 exact-section storage regression scenarios passed.');
 
-// An empty draft never creates a section or the notes file: a heading without a body
-// is meaningless, and removing a note stays the job of "Delete note". Emptying an
-// existing section keeps behaving as before (the heading stays, without a body).
-const emptyNotices = notices.length;
-let foldersCreated = 0;
-const folderVault = {
-  getFileByPath: () => null,
-  read: async () => '',
-  create: async () => { throw new Error('an empty draft must not create the notes file'); },
-  createFolder: async () => { foldersCreated++; },
-  getAbstractFileByPath: () => null
-};
-await notes.handleNote(
-  {},
-  { app: { vault: folderVault }, onOpen: noop, plugin: { settings: { commPluginsNotesFolder: 'Notes' }, saveSettings: noop } },
-  { name: 'Absent', hasNote: false }
-);
-await callback!('');
-assert.equal(foldersCreated, 0);
-assert.equal(await saveSection('# A\n\nOld\n', 'Absent', ''), '# A\n\nOld\n');
-assert.equal(notices.length, emptyNotices + 2);
-assert.ok(notices.slice(-2).every((message) => /Nothing to save/.test(message)));
 assert.equal(await saveSection('# A\n\nOld\n', 'A', ''), '# A\n');
+assert.equal(await saveSection('# A\n\n', 'A', ''), '# A\n');
 let deleted = false;
 openEditor(async (_value, remove) => {
   deleted = remove === true;
