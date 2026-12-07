@@ -28,7 +28,7 @@ jobs:
       - name: Build
         id: build
         run: |
-          yarn install
+          yarn install --frozen-lockfile
           yarn build
 
       # Create the release on GitHub
@@ -41,7 +41,7 @@ jobs:
         with:
           allowUpdates: true
           generateReleaseNotes: true
-          artifactErrorsFailBuild: false
+          artifactErrorsFailBuild: true
           makeLatest: true
           artifacts: "manifest.json,main.js,styles.css"
           bodyFile: ".github/workflows/release-body.md"

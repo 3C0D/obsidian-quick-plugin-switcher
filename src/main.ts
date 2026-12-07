@@ -203,6 +203,14 @@ export default class QuickPluginSwitcher extends Plugin implements CommunityCata
 				delete this.settings.unofficialPluginZipMode[pluginId];
 				delete installed[pluginId];
 				this.startupSettingsChanged = true;
+			} else {
+				const item = installed[pluginId];
+				const { isDesktopOnly } = manifests[pluginId];
+				if (item.isDesktopOnly !== isDesktopOnly) {
+					if (isDesktopOnly === undefined) delete item.isDesktopOnly;
+					else item.isDesktopOnly = isDesktopOnly;
+					this.startupSettingsChanged = true;
+				}
 			}
 		}
 	}
@@ -542,6 +550,7 @@ export default class QuickPluginSwitcher extends Plugin implements CommunityCata
 					...installed[key],
 					...manifests[key]
 				};
+				if (manifests[key].authorUrl === undefined) delete installed[key].authorUrl;
 			} else {
 				const complement = {
 					enabled: isEnabled(this, key) || false,
