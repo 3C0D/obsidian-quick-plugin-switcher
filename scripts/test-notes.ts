@@ -181,13 +181,28 @@ passed++;
 let callback: (value: string | null, deleteNote?: boolean) => Promise<void>;
 let content = '# A\n\nOriginal\n';
 let writes = 0;
+// An external edit injected right before a Vault#process transform runs, used to
+// prove that a concurrent change to another section survives the write.
+let externalEdit: ((current: string) => string) | null = null;
+let modifyCalls = 0;
 const file = {};
 const vault = {
   getFileByPath: () => file,
   read: async () => content,
   modify: async (_file: unknown, value: string) => {
+    modifyCalls++;
     writes++;
     content = value;
+  },
+  process: async (_file: unknown, transform: (body: string) => string) => {
+    writes++;
+    if (externalEdit) {
+      const edit = externalEdit;
+      externalEdit = null;
+      content = edit(content);
+    }
+    content = transform(content);
+    return content;
   }
 };
 const notesSource = fs.readFileSync('src/community_notes.ts', 'utf8');
@@ -316,6 +331,28 @@ await notes.deletePluginNote(directModal, directItem);
 assert.equal(content, '');
 assert.equal(directItem.hasNote, false);
 console.log('3 direct deletion regression scenarios passed.');
+
+// Concurrent edits must not be lost: the section is located again inside Vault#process,
+// on the current content, instead of being rebuilt from the content read at editor open.
+content = '# A\n\nSame\n\n# B\n\nSame\n';
+externalEdit = (current) => `${current}\n# C\n\nWritten elsewhere\n`;
+await saveSection('# A\n\nSame\n\n# B\n\nSame\n', 'B', 'Changed');
+assert.equal(content, '# A\n\nSame\n\n# B\n\nChanged\n\n# C\n\nWritten elsewhere\n');
+content = '# A\n\nSame\n\n# B\n\nSame\n';
+externalEdit = (current) => `${current}\n# C\n\nWritten elsewhere\n`;
+await saveSection('# A\n\nSame\n\n# B\n\nSame\n', 'B', '', true);
+assert.equal(content, '# A\n\nSame\n\n# C\n\nWritten elsewhere\n');
+content = '# A\n\nSame\n\n# B\n\nSame\n';
+externalEdit = (current) => `${current}\n# C\n\nWritten elsewhere\n`;
+await notes.deletePluginNote(directModal, { name: 'B', hasNote: true });
+assert.equal(content, '# A\n\nSame\n\n# C\n\nWritten elsewhere\n');
+// A section removed meanwhile is never recreated: the stale editor must not undo the delete.
+externalEdit = () => '# A\n\nSame\n';
+await saveSection('# A\n\nSame\n\n# B\n\nSame\n', 'B', 'Changed');
+assert.equal(content, '# A\n\nSame\n');
+// Every note write goes through Vault#process now, never through read + modify.
+assert.equal(modifyCalls, 0);
+console.log('PASS concurrent section edits preserved, missing section never recreated, writes go through Vault#process.');
 
 
 for (const newline of ['\n', '\r\n']) {
@@ -486,6 +523,33 @@ for (const mode of ['success', 'process-failure', 'concurrent-edit', 'no-file', 
   }
 }
 
+// The configured notes folder is trimmed like every other notes path, otherwise the
+// file is looked up elsewhere and every hasNote flag is reset to false.
+{
+  const originalTrim = String.prototype.trim;
+  const replaced: string[] = [];
+  (String.prototype as any).trim = function (this: string): string {
+    if (this === ' Notes ') replaced.push(this);
+    return originalTrim.call(this);
+  };
+  try {
+    const host = {
+      settings: {
+        commPluginsNotesFolder: ' Notes ',
+        commPlugins: { alpha: { id: 'alpha', name: 'Alpha', hasNote: true } }
+      },
+      ensureCatalog: async () => {},
+      app: { vault: { getFileByPath: (p: string) => (p === 'Notes/Community plugins notes.md' ? file : null), read: async () => '# Alpha\n\nBody\n' } }
+    };
+    await notes.updateNotes(host);
+    assert.ok(replaced.length > 0);
+    assert.equal(host.settings.commPlugins.alpha.hasNote, true);
+  } finally {
+    (String.prototype as any).trim = originalTrim;
+  }
+}
+console.log('PASS notes folder is trimmed before resolving the notes file.');
+
 // New identified sections can be saved, renamed in the catalog, opened and deleted by ID.
 {
   let text = '';
@@ -495,6 +559,10 @@ for (const mode of ['success', 'process-failure', 'concurrent-edit', 'no-file', 
     getFileByPath: () => exists ? file : null,
     read: async () => text,
     create: async (_path: string, body: string) => { exists = true; text = body; return file; },
+    process: async (_file: unknown, transform: (body: string) => string) => {
+      text = transform(text);
+      return text;
+    },
     modify: async (_file: unknown, body: string) => { text = body; }
   };
   const modal = { app: { vault: noteVault }, onOpen: noop,
