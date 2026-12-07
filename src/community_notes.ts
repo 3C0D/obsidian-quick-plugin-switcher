@@ -103,6 +103,12 @@ export async function handleNote(
 					'The note section was removed or renamed elsewhere. Nothing was saved.',
 					6000
 				);
+			} else if (outcome === 'empty') {
+				new Notice('Nothing to save: the note is empty.', 4000);
+				// No section was created: a pre-existing flag must not claim one.
+				if (!section && pluginItem.hasNote) {
+					await updatePluginSettings(modal, pluginItem, false);
+				}
 			} else {
 				await updatePluginSettings(modal, pluginItem, !deleteNote);
 			}
@@ -126,9 +132,10 @@ function formatSectionBody(result: string, newline: string): string {
 
 /**
  * 'written': the file content was updated, 'unchanged': nothing happened,
+ * 'empty': the draft was empty and there is no section to delete,
  * 'missing': the section the editor opened on no longer exists in the file.
  */
-type WriteNoteOutcome = 'written' | 'unchanged' | 'missing';
+type WriteNoteOutcome = 'written' | 'unchanged' | 'empty' | 'missing';
 
 /**
  * Applies the editor result to the section inside the current file content, using
@@ -157,6 +164,12 @@ async function writeNoteSection(
 			// otherwise a concurrent delete would be undone by a stale editor.
 			if (sectionKnownAtOpen) {
 				outcome = 'missing';
+				return current;
+			}
+			if (!result.trim()) {
+				// An empty draft never creates a heading on its own: a section without a
+				// body is meaningless and only Delete note removes one.
+				outcome = 'empty';
 				return current;
 			}
 			const prefix =
@@ -191,13 +204,19 @@ async function writeNoteSection(
 		await modal.app.vault.process(note, transform);
 		return outcome;
 	}
-	// The note, or the folder, may have been created while the editor was open.
-	if (dir && !modal.app.vault.getAbstractFileByPath(dir)) {
-		await modal.app.vault.createFolder(dir);
-	}
 	const existing = modal.app.vault.getFileByPath(path);
 	if (existing) {
 		await modal.app.vault.process(existing, transform);
+		return outcome;
+	}
+	// No file yet: only a non-empty draft may create the folder, the file and the section.
+	if (!result.trim()) return 'empty';
+	if (dir && !modal.app.vault.getAbstractFileByPath(dir)) {
+		await modal.app.vault.createFolder(dir);
+	}
+	const raced = modal.app.vault.getFileByPath(path);
+	if (raced) {
+		await modal.app.vault.process(raced, transform);
 		return outcome;
 	}
 	await modal.app.vault.create(path, transform(''));
