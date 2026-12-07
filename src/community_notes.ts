@@ -86,7 +86,7 @@ export async function handleNote(
 		async (result, deleteNote) => {
 			if (result === null) return;
 			if (deleteNote && !section) return;
-			await writeNoteSection(
+			const outcome = await writeNoteSection(
 				modal,
 				pluginItem,
 				note,
@@ -94,9 +94,18 @@ export async function handleNote(
 				dir,
 				result,
 				deleteNote === true,
-				section !== undefined
+				section !== undefined,
+				sectionContent
 			);
-			await updatePluginSettings(modal, pluginItem, !deleteNote);
+			if (outcome === 'missing') {
+				// A stale editor must not claim a note that no longer exists.
+				new Notice(
+					'The note section was removed or renamed elsewhere. Nothing was saved.',
+					6000
+				);
+			} else {
+				await updatePluginSettings(modal, pluginItem, !deleteNote);
+			}
 			reopenModals(modal, _this);
 		},
 		_this
@@ -114,9 +123,17 @@ function formatSectionBody(result: string, newline: string): string {
 }
 
 /**
+ * 'written': the file content was updated, 'unchanged': nothing happened,
+ * 'missing': the section the editor opened on no longer exists in the file.
+ */
+type WriteNoteOutcome = 'written' | 'unchanged' | 'missing';
+
+/**
  * Applies the editor result to the section inside the current file content, using
  * Vault#process. The content read when the editor opened may be stale: recomputing
  * the section here preserves an external edit made meanwhile in another section.
+ * An untouched draft never overwrites the section body, so a concurrent edit of the
+ * same section survives a plain "Save".
  */
 async function writeNoteSection(
 	modal: CPModal,
@@ -126,30 +143,40 @@ async function writeNoteSection(
 	dir: string,
 	result: string,
 	deleteNote: boolean,
-	sectionKnownAtOpen: boolean
-): Promise<void> {
+	sectionKnownAtOpen: boolean,
+	sectionContent: string
+): Promise<WriteNoteOutcome> {
+	let outcome: WriteNoteOutcome = 'unchanged';
 	const transform = (current: string): string => {
 		const section = findNoteSection(current, pluginItem.name, pluginItem.id);
 		if (!section) {
 			if (deleteNote) return current;
 			// The editor opened on an existing section that is gone now: rewrite nothing,
 			// otherwise a concurrent delete would be undone by a stale editor.
-			if (sectionKnownAtOpen) return current;
+			if (sectionKnownAtOpen) {
+				outcome = 'missing';
+				return current;
+			}
 			const prefix =
 				current && !current.endsWith('\n') ? `${current}\n\n` : current ? `${current}\n` : '';
+			outcome = 'written';
 			return formatNoteSections(
 				`${prefix}# ${noteTitle(pluginItem)}\n\n${formatSectionBody(result, noteNewline(current))}`
 			);
 		}
 		if (deleteNote) {
+			outcome = 'written';
 			return formatNoteSections(current.slice(0, section.start) + current.slice(section.end));
 		}
-		if (current.slice(section.bodyStart, section.end).trim() === result.trim()) {
-			// Unchanged body: only normalize the file layout, as before.
-			return formatNoteSections(current);
-		}
 		const newline = noteNewline(current);
+		if (result.trim() === sectionContent.trim()) {
+			// The draft was not changed: only normalize the layout. Writing the body back
+			// would overwrite an edit another window made to this very section meanwhile.
+			const formatted = formatNoteSections(current);
+			return formatted === current ? current : ((outcome = 'written'), formatted);
+		}
 		const separator = section.end < current.length ? newline : '';
+		outcome = 'written';
 		return formatNoteSections(
 			current.slice(0, section.bodyStart) +
 				formatSectionBody(result, newline) +
@@ -160,7 +187,7 @@ async function writeNoteSection(
 
 	if (note) {
 		await modal.app.vault.process(note, transform);
-		return;
+		return outcome;
 	}
 	// The note, or the folder, may have been created while the editor was open.
 	if (dir && !modal.app.vault.getAbstractFileByPath(dir)) {
@@ -169,9 +196,10 @@ async function writeNoteSection(
 	const existing = modal.app.vault.getFileByPath(path);
 	if (existing) {
 		await modal.app.vault.process(existing, transform);
-		return;
+		return outcome;
 	}
 	await modal.app.vault.create(path, transform(''));
+	return outcome;
 }
 
 /** Delete a plugin section directly, without opening or creating a note. */

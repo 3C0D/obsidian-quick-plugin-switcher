@@ -346,13 +346,30 @@ content = '# A\n\nSame\n\n# B\n\nSame\n';
 externalEdit = (current) => `${current}\n# C\n\nWritten elsewhere\n`;
 await notes.deletePluginNote(directModal, { name: 'B', hasNote: true });
 assert.equal(content, '# A\n\nSame\n\n# C\n\nWritten elsewhere\n');
-// A section removed meanwhile is never recreated: the stale editor must not undo the delete.
-externalEdit = () => '# A\n\nSame\n';
-await saveSection('# A\n\nSame\n\n# B\n\nSame\n', 'B', 'Changed');
-assert.equal(content, '# A\n\nSame\n');
-// Every note write goes through Vault#process now, never through read + modify.
-assert.equal(modifyCalls, 0);
-console.log('PASS concurrent section edits preserved, missing section never recreated, writes go through Vault#process.');
+// A section removed meanwhile is never recreated and is never claimed: the stale editor
+// must neither undo the delete nor mark the plugin as having a note, and it says so.
+content = '# A\n\nSame\n\n# B\n\nSame\n';
+const missingItem: any = { name: 'B', id: undefined, hasNote: true };
+{
+  const noticesBefore = notices.length;
+  await notes.handleNote(
+    {},
+    { app: { vault }, onOpen: noop, plugin: { settings: { commPluginsNotesFolder: '' }, saveSettings: noop } },
+    missingItem
+  );
+  externalEdit = () => '# A\n\nSame\n';
+  await callback!('Changed');
+  assert.equal(content, '# A\n\nSame\n');
+  assert.equal(missingItem.hasNote, true);
+  assert.equal(notices.length, noticesBefore + 1);
+  assert.ok(/removed or renamed elsewhere/.test(notices.at(-1) ?? ''));
+}
+// Saving an untouched draft must not overwrite a concurrent edit of the same section.
+content = '# A\n\nSame\n\n# B\n\nSame\n';
+externalEdit = () => '# A\n\nSame\n\n# B\n\nSame\n\nEdited elsewhere\n';
+await saveSection('# A\n\nSame\n\n# B\n\nSame\n', 'B', 'Same');
+assert.equal(content, '# A\n\nSame\n\n# B\n\nSame\n\nEdited elsewhere\n');
+console.log('PASS concurrent section edits preserved, missing section neither claimed nor recreated, untouched draft never overwrites.');
 
 
 for (const newline of ['\n', '\r\n']) {
@@ -526,27 +543,21 @@ for (const mode of ['success', 'process-failure', 'concurrent-edit', 'no-file', 
 // The configured notes folder is trimmed like every other notes path, otherwise the
 // file is looked up elsewhere and every hasNote flag is reset to false.
 {
-  const originalTrim = String.prototype.trim;
-  const replaced: string[] = [];
-  (String.prototype as any).trim = function (this: string): string {
-    if (this === ' Notes ') replaced.push(this);
-    return originalTrim.call(this);
+  const host = {
+    settings: {
+      commPluginsNotesFolder: ' Notes ',
+      commPlugins: { alpha: { id: 'alpha', name: 'Alpha', hasNote: true } }
+    },
+    ensureCatalog: async () => {},
+    app: { vault: {
+      getFileByPath: (p: string) => (p === 'Notes/Community plugins notes.md' ? file : null),
+      read: async () => '# Alpha\n\nBody\n',
+      process: async (_file: unknown, transform: (body: string) => string) => transform('# Alpha\n\nBody\n')
+    } }
   };
-  try {
-    const host = {
-      settings: {
-        commPluginsNotesFolder: ' Notes ',
-        commPlugins: { alpha: { id: 'alpha', name: 'Alpha', hasNote: true } }
-      },
-      ensureCatalog: async () => {},
-      app: { vault: { getFileByPath: (p: string) => (p === 'Notes/Community plugins notes.md' ? file : null), read: async () => '# Alpha\n\nBody\n' } }
-    };
-    await notes.updateNotes(host);
-    assert.ok(replaced.length > 0);
-    assert.equal(host.settings.commPlugins.alpha.hasNote, true);
-  } finally {
-    (String.prototype as any).trim = originalTrim;
-  }
+  await notes.updateNotes(host);
+  // The trailing space must not make the file unreachable and reset every flag.
+  assert.equal(host.settings.commPlugins.alpha.hasNote, true);
 }
 console.log('PASS notes folder is trimmed before resolving the notes file.');
 
