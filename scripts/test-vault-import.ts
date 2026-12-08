@@ -878,6 +878,7 @@ try {
   let qpsDialogs: { includeData: boolean | null; answer: boolean | null; message?: string }[] = [];
   let qpsDialogAnswer: boolean | null = true;
   let qpsEscapeOnOpen = false;
+  const closes: unknown[] = [];
   class MockModal {
     contentEl = new MockElement();
     modalEl = new MockElement();
@@ -904,7 +905,9 @@ try {
       }
       openedExportModal = this;
     }
-    close() {}
+    close() {
+      closes.push(this as unknown);
+    }
   }
 
   let openedConfigChooser: any = null;
@@ -1379,7 +1382,9 @@ try {
   openedExportModal.selectedIds.add('quick-plugin-switcher');
   openedExportModal.selectedIds.add('beta-upgrade');
   openedExportModal.dataIds.add('quick-plugin-switcher');
+  closes.length = 0;
   await openedExportModal.runExport();
+  assert.equal(closes.length, 1, 'a successful export closes the modal');
   assert.equal(fs.existsSync(path.join(dstPlugins, 'quick-plugin-switcher')), true);
   const afterQpsExport: string[] = JSON.parse(fs.readFileSync(communityPluginsFile, 'utf8'));
   assert.ok(afterQpsExport.includes('quick-plugin-switcher'), 'QPS itself is enabled in the target');

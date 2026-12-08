@@ -1084,7 +1084,12 @@ class ExportToVaultModal extends Modal {
 			syncEnabledState: this.syncEnabledState
 		});
 		this.exporting = false;
-		if (result.exported.length === 0) this.updateSummary();
+		if (result.exported.length === 0) {
+			// Nothing left the vault: keep the modal open so the selection can be fixed.
+			this.updateSummary();
+			return;
+		}
+		this.close();
 	}
 
 	onClose(): void {
