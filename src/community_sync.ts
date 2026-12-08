@@ -27,6 +27,7 @@ import { chooseKnownVault, getKnownVaultEntries } from './vault_chooser.ts';
 import {
 	chooseVaultConfigFolder,
 	compareExportVersions,
+	computeDataAllState,
 	copyPluginDirectoryAtomic,
 	type ExportFs,
 	type ExportPath,
@@ -369,6 +370,7 @@ class ImportFromVaultModal extends Modal {
 	private checkboxes = new Map<string, HTMLInputElement>();
 	private toggles = new Map<string, { component: ToggleComponent; wrapper: HTMLElement }>();
 	private selectAllCheckbox: HTMLInputElement | null = null;
+	private dataAllCheckbox: HTMLInputElement | null = null;
 	private countEl: HTMLElement | null = null;
 	private importButton: ButtonComponent | null = null;
 	/** Plugins selected to carry their source data.json. Pre-filled like the old global toggle. */
@@ -435,6 +437,24 @@ class ImportFromVaultModal extends Modal {
 		});
 		this.selectAllCheckbox = selectAll;
 
+		// Master Data box, mirroring the export modal: one click for every eligible row.
+		const dataAllLabel = toolbar.createEl('label', { cls: 'qps-export-select-all qps-export-data-all' });
+		const dataAll = dataAllLabel.createEl('input', { type: 'checkbox' });
+		dataAllLabel.createSpan({ text: 'Data for all' });
+		dataAll.addEventListener('change', () => {
+			for (const candidate of this.config.candidates) {
+				if (!candidate.hasSourceData) continue;
+				if (dataAll.checked) this.dataIds.add(candidate.id);
+				else this.dataIds.delete(candidate.id);
+			}
+			for (const [id, entry] of this.dataRows) {
+				entry.input.checked = this.dataIds.has(id);
+			}
+			this.syncDataAllState();
+			this.updateSummary();
+		});
+		this.dataAllCheckbox = dataAll;
+
 		const toolbarRight = toolbar.createDiv({ cls: 'qps-import-toolbar-right' });
 		this.countEl = toolbarRight.createSpan({ cls: 'qps-export-count' });
 		toolbarRight.createSpan({
@@ -476,6 +496,7 @@ class ImportFromVaultModal extends Modal {
 		});
 
 		this.syncDataRowStates();
+		this.syncDataAllState();
 		this.syncToggleDisabledStates();
 		this.updateSummary();
 	}
@@ -566,6 +587,7 @@ class ImportFromVaultModal extends Modal {
 		dataInput.addEventListener('change', () => {
 			if (dataInput.checked) this.dataIds.add(candidate.id);
 			else this.dataIds.delete(candidate.id);
+			this.syncDataAllState();
 			this.updateSummary();
 		});
 		this.dataRows.set(candidate.id, {
@@ -582,6 +604,19 @@ class ImportFromVaultModal extends Modal {
 				this.enabledStates.set(candidate.id, value);
 			});
 		this.toggles.set(candidate.id, { component: toggle, wrapper: toggleWrapper });
+	}
+
+	/** Reflects the per-row Data choices on the master box (checked / indeterminate / off). */
+	private syncDataAllState(): void {
+		if (!this.dataAllCheckbox) return;
+		const withData = this.config.candidates.filter(
+			(item) => item.hasSourceData && this.dataIds.has(item.id)
+		).length;
+		const available = this.config.candidates.filter((item) => item.hasSourceData).length;
+		const state = computeDataAllState(available, withData, this.importing);
+		this.dataAllCheckbox.checked = state.checked;
+		this.dataAllCheckbox.indeterminate = state.indeterminate;
+		this.dataAllCheckbox.disabled = state.disabled;
 	}
 
 	/** A row that is not selected carries nothing: its Data box is shown but inactive. */
@@ -648,6 +683,7 @@ class ImportFromVaultModal extends Modal {
 		this.importing = true;
 		this.syncToggleDisabledStates();
 		this.syncDataRowStates();
+		this.syncDataAllState();
 		this.updateSummary();
 		const fs = window.require('fs') as ExportFs;
 		const path = window.require('path') as ExportPath;
@@ -660,6 +696,7 @@ class ImportFromVaultModal extends Modal {
 			new Notice(`Could not prepare plugins folder: ${message}`, 5000);
 			this.importing = false;
 			this.syncToggleDisabledStates();
+			this.syncDataAllState();
 			this.updateSummary();
 			return;
 		}
@@ -730,6 +767,7 @@ class ImportFromVaultModal extends Modal {
 		}
 
 		this.importing = false;
+		this.syncDataAllState();
 		if (copied.length > 0) {
 			const noticeContent = buildImportCompleteNotice(
 				copied.length,
@@ -779,6 +817,7 @@ class ImportFromVaultModal extends Modal {
 			);
 			this.syncToggleDisabledStates();
 			this.syncDataRowStates();
+			this.syncDataAllState();
 			this.updateSummary();
 		}
 	}

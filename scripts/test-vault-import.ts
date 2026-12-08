@@ -339,6 +339,28 @@ try {
   assert.deepEqual(clearedTempSwitches, ['p']);
   assert.deepEqual(cancelledDelays, ['p']);
 
+  // Re-import an existing plugin with its Data box unchecked keeps the local data.json and asks for confirmation.
+  fs.writeFileSync(path.join(curPlugins, 'p', 'data.json'), '{"local":true}');
+  modal.app.plugins.manifests.p = { id: 'p', name: 'Plugin P', version: '2.0.0' };
+  await run([[source]], path.join(source, '.custom'));
+  assert.deepEqual([...openedImportModal.selectedIds], []); // Both already exist in target.
+  assert.equal(openedImportModal.config.candidates[0].status, 'downgrade');
+  openedImportModal.selectedIds.add('p');
+  openedImportModal.dataIds.delete('p');
+  openedImportModal.syncDataRowStates();
+  openedImportModal.enabledStates.set('p', false);
+  disableAndSaveCalls.length = 0;
+  clearedTempSwitches.length = 0;
+  cancelledDelays.length = 0;
+  await openedImportModal.runImport();
+  assert.equal(importConfirms.length, 1);
+  assert.ok(importConfirms[0].includes('downgraded'));
+  assert.equal(fs.readFileSync(path.join(curPlugins, 'p', 'data.json'), 'utf8'), '{"local":true}');
+  assert.equal(enabledInCurrent.has('p'), false);
+  assert.deepEqual(disableAndSaveCalls, ['p']);
+  assert.deepEqual(clearedTempSwitches, ['p']);
+  assert.deepEqual(cancelledDelays, ['p']);
+
   // A row that is not selected shows an inactive Data box but keeps the user's choice.
   const fakeDataRows = new Map<string, any>();
   const makeRow = (id: string, hasSourceData: boolean) => {
@@ -376,6 +398,13 @@ try {
   assert.equal(pRow.input.disabled, true, 'Data boxes are frozen while importing');
   openedImportModal.importing = false;
   openedImportModal.dataRows = realDataRows;
+
+  // The import modal reuses the same master-box logic as the export modal.
+  assert.deepEqual(sharedExportMod.computeDataAllState(3, 3, false), { checked: true, indeterminate: false, disabled: false });
+  assert.deepEqual(sharedExportMod.computeDataAllState(3, 1, false), { checked: false, indeterminate: true, disabled: false });
+  assert.deepEqual(sharedExportMod.computeDataAllState(3, 0, false), { checked: false, indeterminate: false, disabled: false });
+  assert.deepEqual(sharedExportMod.computeDataAllState(0, 0, false), { checked: false, indeterminate: false, disabled: true });
+  assert.deepEqual(sharedExportMod.computeDataAllState(3, 3, true), { checked: true, indeterminate: false, disabled: true });
 
   // Mixed re-import: only the plugin whose Data box is checked replaces the local data.json.
   fs.writeFileSync(path.join(curPlugins, 'u-unofficial', 'data.json'), '{"local-u":true}');
@@ -1296,6 +1325,30 @@ try {
   assert.equal(openedExportModal.countEl.getText(), '0 / 4 selected · 3 already installed');
   assert.equal(openedExportModal.exportButton.text, 'Export');
   assert.equal(openedExportModal.exportButton.disabled, true, 'Export stays disabled with no selection');
+
+  // Master Data box: off/indeterminate/on, ignoring the plugins that have no data.json.
+  const dataAll = openedExportModal.dataAllCheckbox;
+  assert.ok(dataAll, 'the toolbar carries a master Data box');
+  assert.equal(dataAll.disabled, false);
+  assert.equal(dataAll.checked, true, 'every eligible plugin has data by default');
+  assert.equal(dataAll.indeterminate, false);
+  dataAll.checked = false;
+  dataAll.fire('change');
+  assert.deepEqual([...openedExportModal.dataIds], []);
+  assert.equal(dataBoxes.get('zeta-zip').input.checked, false);
+  assert.equal(dataAll.indeterminate, false);
+  openedExportModal.dataIds.add('zeta-zip');
+  openedExportModal.syncDataAllState();
+  assert.equal(dataAll.indeterminate, true, 'a partial selection is indeterminate');
+  dataAll.checked = true;
+  dataAll.fire('change');
+  assert.deepEqual(
+    [...openedExportModal.dataIds].sort(),
+    ['beta-upgrade', 'quick-plugin-switcher', 'zeta-zip'],
+    'the master box never adds a plugin without data.json'
+  );
+  assert.equal(dataAll.checked, true);
+  assert.equal(dataAll.indeterminate, false);
 
   // Selecting a row activates its Data box.
   openedExportModal.checkboxes.get('zeta-zip').checked = true;

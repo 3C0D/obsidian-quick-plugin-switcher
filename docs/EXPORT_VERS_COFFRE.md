@@ -22,7 +22,7 @@ Fiche de référence pour **Export plugins to another Vault** / **Export only QP
 3. Ouverture de **`ExportToVaultModal`** (suivie par `trackModal` / `untrackModal`) :
    - bandeau d’avertissement affiché uniquement si le coffre cible est ouvert (`"open": true` dans `obsidian.json`) ;
    - toggle **Sync enabled state** (activé par défaut) et case **Data** par plugin (voir *Principes retenus*) ;
-   - case maîtresse **Select all** + compteur de sélection ;
+   - case maîtresse **Select all** + compteur de sélection, et case maîtresse **Data for all** (cochée / indéterminée / décochée selon les lignes, désactivée pendant l’export, sans effet sur les plugins sans `data.json`) ;
    - **QPS épinglé tout en haut**, suivi d’un séparateur, puis les autres plugins triés par nom ;
    - pré-cochage : **aucun plugin n’est coché d’avance**, sauf QPS elle-même quand elle n’existe pas encore dans la cible ; 
    - badges `Official` / `Unofficial` et version (`semver`) : `New`, `Installed (vX)`, `Installed · Update vA → vB`, `⚠ Target is newer (vB > vA)` ;

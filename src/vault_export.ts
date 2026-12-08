@@ -775,6 +775,22 @@ async function runVaultExport(options: VaultExportRunOptions): Promise<VaultExpo
 	return { exported, failed };
 }
 
+/**
+ * State of the master "Data for all" box: checked when every eligible row carries data,
+ * indeterminate for a partial choice, disabled when no row can or while running.
+ */
+export function computeDataAllState(
+	available: number,
+	withData: number,
+	frozen: boolean
+): { checked: boolean; indeterminate: boolean; disabled: boolean } {
+	return {
+		checked: available > 0 && withData === available,
+		indeterminate: withData > 0 && withData < available,
+		disabled: frozen || available === 0
+	};
+}
+
 interface QpsExportDialogOptions {
 	plugin: QuickPluginSwitcher;
 	message: string;
@@ -861,6 +877,7 @@ class ExportToVaultModal extends Modal {
 	private selectedIds = new Set<string>();
 	private checkboxes = new Map<string, HTMLInputElement>();
 	private selectAllCheckbox: HTMLInputElement | null = null;
+	private dataAllCheckbox: HTMLInputElement | null = null;
 	private countEl: HTMLElement | null = null;
 	private exportButton: ButtonComponent | null = null;
 	/** Plugins selected to carry their data.json. Pre-filled like the old global toggle. */
@@ -937,6 +954,24 @@ class ExportToVaultModal extends Modal {
 		});
 		this.selectAllCheckbox = selectAll;
 
+		// Master Data box: toggles every row that can actually carry data in one click.
+		const dataAllLabel = toolbar.createEl('label', { cls: 'qps-export-select-all qps-export-data-all' });
+		const dataAll = dataAllLabel.createEl('input', { type: 'checkbox' });
+		dataAllLabel.createSpan({ text: 'Data for all' });
+		dataAll.addEventListener('change', () => {
+			for (const candidate of this.config.candidates) {
+				if (!candidate.hasSourceData) continue;
+				if (dataAll.checked) this.dataIds.add(candidate.id);
+				else this.dataIds.delete(candidate.id);
+			}
+			for (const [id, entry] of this.dataRows) {
+				entry.input.checked = this.dataIds.has(id);
+			}
+			this.syncDataAllState();
+			this.updateSummary();
+		});
+		this.dataAllCheckbox = dataAll;
+
 		this.countEl = toolbar.createSpan({ cls: 'qps-export-count' });
 
 		const listEl = contentEl.createDiv({ cls: 'qps-export-list' });
@@ -966,6 +1001,7 @@ class ExportToVaultModal extends Modal {
 			});
 
 		this.syncDataRowStates();
+		this.syncDataAllState();
 		this.updateSummary();
 	}
 
@@ -1025,6 +1061,7 @@ class ExportToVaultModal extends Modal {
 		dataInput.addEventListener('change', () => {
 			if (dataInput.checked) this.dataIds.add(candidate.id);
 			else this.dataIds.delete(candidate.id);
+			this.syncDataAllState();
 			this.updateSummary();
 		});
 		this.dataRows.set(candidate.id, {
@@ -1032,6 +1069,19 @@ class ExportToVaultModal extends Modal {
 			wrapper: dataWrapper,
 			hasSourceData: candidate.hasSourceData
 		});
+	}
+
+	/** Reflects the per-row Data choices on the master box (checked / indeterminate / off). */
+	private syncDataAllState(): void {
+		if (!this.dataAllCheckbox) return;
+		const withData = this.config.candidates.filter(
+			(item) => item.hasSourceData && this.dataIds.has(item.id)
+		).length;
+		const available = this.config.candidates.filter((item) => item.hasSourceData).length;
+		const state = computeDataAllState(available, withData, this.exporting);
+		this.dataAllCheckbox.checked = state.checked;
+		this.dataAllCheckbox.indeterminate = state.indeterminate;
+		this.dataAllCheckbox.disabled = state.disabled;
 	}
 
 	/** A row that is not selected carries nothing: its Data box is shown but inactive. */
@@ -1087,6 +1137,7 @@ class ExportToVaultModal extends Modal {
 		}
 
 		this.exporting = true;
+		this.syncDataAllState();
 		this.updateSummary();
 		let result: VaultExportRunResult = { exported: [], failed: [] };
 		try {
@@ -1106,6 +1157,7 @@ class ExportToVaultModal extends Modal {
 			new Notice('The export failed. See console for details.', 6000);
 		}
 		this.exporting = false;
+		this.syncDataAllState();
 		if (result.exported.length === 0) {
 			// Nothing left the vault: keep the modal open so the selection can be fixed.
 			this.updateSummary();

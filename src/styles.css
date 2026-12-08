@@ -730,6 +730,11 @@
   cursor: pointer;
 }
 
+.qps-export-data-all {
+  margin-left: 12px;
+  white-space: nowrap;
+}
+
 .qps-export-count {
   color: var(--text-muted);
 }
