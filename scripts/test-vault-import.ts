@@ -1208,6 +1208,20 @@ try {
   assert.equal(exportDialogAnswers.length, 0);
   assert.equal(qpsDialogs.length, 1, 'the only-QPS dialog asks for the overwrite');
   assert.equal(qpsDialogs[0].includeData, true, 'the dialog pre-checks the data copy');
+  assert.ok(
+    qpsDialogs[0].message?.includes('already installed in "dst-vault"'),
+    qpsDialogs[0].message
+  );
+  assert.equal(
+    qpsDialogs[0].message?.includes('Continue?'),
+    false,
+    'the buttons already ask for the choice'
+  );
+  assert.equal(
+    qpsDialogs[0].message?.includes('settings'),
+    false,
+    'data is described once, by the checkbox'
+  );
   assert.equal(openedExportModal, null, 'the only-QPS shortcut never opens the plugin list');
 
   // Escape / outside click closes the dialog: it resolves to "cancel" instead of hanging.

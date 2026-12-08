@@ -595,25 +595,22 @@ function buildQpsExistsMessage(
 	candidate: ExportPluginCandidate,
 	vaultLabel: string
 ): string {
+	// The dialog already offers Cancel / Overwrite and the data checkbox below, so the message
+	// only says what would be replaced - no "Continue?", no duplicated settings wording.
 	if (candidate.status === 'downgrade' && candidate.targetVersion) {
 		return (
 			`Quick Plugin Switcher is already installed in "${vaultLabel}" with a newer version ` +
-			`(${candidate.targetVersion} > ${candidate.sourceVersion}). ` +
-			`Exporting will downgrade it and overwrite its settings/data. Continue?`
+			`(${candidate.targetVersion} > ${candidate.sourceVersion}): exporting would downgrade it.`
 		);
 	}
 	if (candidate.status === 'upgrade' && candidate.targetVersion) {
 		return (
 			`Quick Plugin Switcher is already installed in "${vaultLabel}" ` +
-			`(${candidate.targetVersion} → ${candidate.sourceVersion}). ` +
-			`Exporting will overwrite its folder and settings/data. Continue?`
+			`(${candidate.targetVersion} → ${candidate.sourceVersion}).`
 		);
 	}
 	const versionLabel = candidate.targetVersion ? ` (${candidate.targetVersion})` : '';
-	return (
-		`Quick Plugin Switcher${versionLabel} is already installed in "${vaultLabel}". ` +
-		`Exporting will overwrite its folder and settings/data. Continue?`
-	);
+	return `Quick Plugin Switcher${versionLabel} is already installed in "${vaultLabel}".`;
 }
 
 /**
@@ -842,7 +839,7 @@ class QpsExportConfirmModal extends Modal {
 		const dataInput = dataLabel.createEl('input', { type: 'checkbox' });
 		dataInput.checked = this.includeData;
 		dataLabel.createSpan({
-			text: 'Also export Quick Plugin Switcher data.json (groups, notes folder, startup rules)'
+			text: 'Plugin data (groups, notes folder, startup rules)'
 		});
 		dataInput.addEventListener('change', () => {
 			this.includeData = dataInput.checked;
