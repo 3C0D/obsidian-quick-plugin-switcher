@@ -875,18 +875,31 @@ try {
   }
 
   // The only-QPS confirmation is a Modal too: answer it as soon as it opens.
-  let qpsDialogs: { includeData: boolean | null; answer: boolean | null }[] = [];
+  let qpsDialogs: { includeData: boolean | null; answer: boolean | null; message?: string }[] = [];
   let qpsDialogAnswer: boolean | null = true;
+  let qpsEscapeOnOpen = false;
   class MockModal {
     contentEl = new MockElement();
     modalEl = new MockElement();
     constructor(public app: unknown) {}
     open() {
-      const onResolve = (this as unknown as { options?: { onResolve?: (v: boolean | null) => void } })
-        .options?.onResolve;
-      if (onResolve) {
-        qpsDialogs.push({ includeData: (this as any).includeData, answer: qpsDialogAnswer });
-        onResolve(qpsDialogAnswer);
+      const dialog = this as unknown as {
+        options?: { onResolve?: (v: boolean | null) => void; message?: string };
+        includeData?: boolean;
+        onClose?: () => void;
+      };
+      if (dialog.options?.onResolve) {
+        qpsDialogs.push({
+          includeData: dialog.includeData ?? null,
+          answer: qpsDialogAnswer,
+          message: dialog.options?.message
+        });
+        if (qpsEscapeOnOpen) {
+          // Escape or an outside click: no button pressed, the modal just closes.
+          dialog.onClose?.();
+          return;
+        }
+        dialog.options.onResolve(qpsDialogAnswer);
         return;
       }
       openedExportModal = this;
@@ -1159,6 +1172,17 @@ try {
   assert.equal(qpsDialogs[0].includeData, true, 'the dialog pre-checks the data copy');
   assert.equal(openedExportModal, null, 'the only-QPS shortcut never opens the plugin list');
 
+  // Escape / outside click closes the dialog: it resolves to "cancel" instead of hanging.
+  openedExportModal = null;
+  qpsDialogs = [];
+  qpsEscapeOnOpen = true;
+  exportDialogAnswers = [[dstVault]];
+  await exportMod.exportPluginsToOtherVault(exportApp, exportPlugin, { onlyQps: true });
+  assert.equal(qpsDialogs.length, 1, 'the escape path still opens the dialog');
+  assert.equal(openedExportModal, null, 'closing the dialog exports nothing');
+  assert.equal(fs.existsSync(path.join(dstPlugins, 'quick-plugin-switcher', 'main.js')), true, 'no copy on escape');
+  qpsEscapeOnOpen = false;
+
   // Confirm with data: the copy runs right away, without any modal.
   qpsDialogs = [];
   qpsDialogAnswer = true;
@@ -1167,6 +1191,10 @@ try {
   await exportMod.exportPluginsToOtherVault(exportApp, exportPlugin, { onlyQps: true });
   assert.equal(qpsDialogs.length, 1);
   assert.equal(openedExportModal, null, 'no plugin list after the only-QPS confirmation');
+  assert.ok(
+    qpsDialogs[0].message?.includes('The target vault is open'),
+    'the open-target warning moved into the dialog'
+  );
   assert.equal(
     fs.readFileSync(path.join(dstPlugins, 'quick-plugin-switcher', 'data.json'), 'utf8'),
     '{"saved":true}',
@@ -1338,6 +1366,32 @@ try {
       ['zeta-zip', 'unofficial']
     ]
   );
+
+  // QPS exported in the same run into a vault without QPS: the delayed plugin must stay out of
+  // community-plugins.json, because the sync below enables QPS in the target right after.
+  fs.writeFileSync(communityPluginsFile, '["existing-same"]');
+  fs.rmSync(path.join(dstPlugins, 'quick-plugin-switcher'), { recursive: true, force: true });
+  exportPlugin.settings.installed['beta-upgrade'] = { id: 'beta-upgrade', enabled: true, delayed: true, time: 30 };
+  openedExportModal = null;
+  exportConfirms.length = 0;
+  exportDialogAnswers = [[dstVault]];
+  await exportMod.exportPluginsToOtherVault(exportApp, exportPlugin);
+  openedExportModal.selectedIds.add('quick-plugin-switcher');
+  openedExportModal.selectedIds.add('beta-upgrade');
+  openedExportModal.dataIds.add('quick-plugin-switcher');
+  await openedExportModal.runExport();
+  assert.equal(fs.existsSync(path.join(dstPlugins, 'quick-plugin-switcher')), true);
+  const afterQpsExport: string[] = JSON.parse(fs.readFileSync(communityPluginsFile, 'utf8'));
+  assert.ok(afterQpsExport.includes('quick-plugin-switcher'), 'QPS itself is enabled in the target');
+  assert.equal(
+    afterQpsExport.includes('beta-upgrade'),
+    false,
+    'the delayed plugin stays out: QPS is enabled in the target by this same export'
+  );
+  fs.rmSync(path.join(dstPlugins, 'quick-plugin-switcher'), { recursive: true, force: true });
+  writePlugin(dstPlugins, 'quick-plugin-switcher', '9.4.0', { 'data.json': '{"oldQps":true}' });
+  // Restore the "not installed yet" state the next scenario relies on.
+  fs.rmSync(path.join(dstPlugins, 'zeta-zip'), { recursive: true, force: true });
 
   // QPS installed but disabled in the target: startup rules stay untouched by QPS
   // (the delayed plugin is exported as a plain enabled entry instead of being removed).

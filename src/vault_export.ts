@@ -717,10 +717,11 @@ async function runVaultExport(options: VaultExportRunOptions): Promise<VaultExpo
 		const qpsPresentInTarget =
 			exported.some((item) => item.isSelf) ||
 			fs.existsSync(path.join(targetPluginsDir, SELF_PLUGIN_ID));
-		const qpsWillBeInTarget = qpsRulesWillBeInTarget(
-			qpsPresentInTarget,
-			readVaultEnabledPluginIds(fs, path, targetConfigPath)
-		);
+		const targetEnabledIds = readVaultEnabledPluginIds(fs, path, targetConfigPath);
+		// QPS is the running plugin: when it is exported, the sync below also enables it in the
+		// target, so its startup rules apply even though community-plugins.json is not updated yet.
+		if (exported.some((item) => item.isSelf)) targetEnabledIds.add(SELF_PLUGIN_ID);
+		const qpsWillBeInTarget = qpsRulesWillBeInTarget(qpsPresentInTarget, targetEnabledIds);
 		const states = new Map<string, boolean>();
 		for (const candidate of exported) {
 			const installedItem = plugin.settings.installed[candidate.id];
@@ -764,6 +765,7 @@ async function runVaultExport(options: VaultExportRunOptions): Promise<VaultExpo
 }
 
 interface QpsExportDialogOptions {
+	plugin: QuickPluginSwitcher;
 	message: string;
 	confirmLabel: string;
 	includeData: boolean;
@@ -794,6 +796,7 @@ class QpsExportConfirmModal extends Modal {
 	}
 
 	onOpen(): void {
+		if (!this.options.plugin.trackModal(this)) return;
 		const { contentEl } = this;
 		contentEl.empty();
 		contentEl.createEl('p', { text: this.options.message });
@@ -822,6 +825,13 @@ class QpsExportConfirmModal extends Modal {
 				this.resolveChoice(this.includeData);
 				this.close();
 			});
+	}
+
+	onClose(): void {
+		this.options.plugin.untrackModal(this);
+		// Escape or a click outside counts as Cancel; no-op after a button click (resolved guard).
+		this.resolveChoice(null);
+		this.contentEl.empty();
 	}
 }
 
@@ -1099,6 +1109,7 @@ export function askQpsExportChoice(
 			return;
 		}
 		new QpsExportConfirmModal(app, {
+			plugin,
 			message: options.message,
 			confirmLabel: options.confirmLabel,
 			includeData: options.includeData,
@@ -1262,10 +1273,15 @@ export async function exportPluginsToOtherVault(
 		// A shortcut entry point: the dialog is the whole flow. It confirms the install or the
 		// overwrite and asks about the data, then the copy runs directly - no plugin list.
 		const alreadyThere = qpsCandidate.existsInTarget;
+		// The shortcut no longer shows the modal banner, so the warning travels in the dialog.
+		const openWarning = targetIsOpen
+			? ' The target vault is open: close it first, or restart it afterwards.'
+			: '';
 		const answer = await askQpsExportChoice(app, plugin, {
-			message: alreadyThere
-				? buildQpsExistsMessage(qpsCandidate, targetVaultLabel)
-				: `Quick Plugin Switcher will be installed in "${targetVaultLabel}".`,
+			message:
+				(alreadyThere
+					? buildQpsExistsMessage(qpsCandidate, targetVaultLabel)
+					: `Quick Plugin Switcher will be installed in "${targetVaultLabel}".`) + openWarning,
 			confirmLabel: alreadyThere ? 'Overwrite' : 'Export',
 			includeData: qpsCandidate.hasSourceData
 		});
