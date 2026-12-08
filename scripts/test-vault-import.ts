@@ -1147,6 +1147,7 @@ try {
   assert.deepEqual(exportMod.findVaultConfigFolders(fs, path, dstVault), [
     path.join(dstVault, '.obsidian')
   ]);
+  // Only-QPS is a shortcut: cancel opens nothing and writes nothing.
   exportConfirms.length = 0;
   openedExportModal = null;
   qpsDialogs = [];
@@ -1156,62 +1157,42 @@ try {
   assert.equal(exportDialogAnswers.length, 0);
   assert.equal(qpsDialogs.length, 1, 'the only-QPS dialog asks for the overwrite');
   assert.equal(qpsDialogs[0].includeData, true, 'the dialog pre-checks the data copy');
-  assert.equal(openedExportModal, null, 'cancelling the only-QPS dialog must not open export modal');
+  assert.equal(openedExportModal, null, 'the only-QPS shortcut never opens the plugin list');
 
-  // QPS already installed: one dialog holds both the overwrite and the data question.
+  // Confirm with data: the copy runs right away, without any modal.
   qpsDialogs = [];
-  openedExportModal = null;
   qpsDialogAnswer = true;
   targetVaultOpen = true;
   exportDialogAnswers = [[dstVault]];
   await exportMod.exportPluginsToOtherVault(exportApp, exportPlugin, { onlyQps: true });
   assert.equal(qpsDialogs.length, 1);
-  assert.ok(openedExportModal !== null);
-  assert.deepEqual([...openedExportModal.selectedIds], ['quick-plugin-switcher']);
-  assert.equal(openedExportModal.config.qpsOverwritePreConfirmed, true);
-  assert.equal(openedExportModal.config.qpsIncludeData, true);
-  assert.equal(openedExportModal.config.targetIsOpen, true);
-  assert.equal(openedExportModal.dataIds.has('quick-plugin-switcher'), true);
-  assert.equal(exportConfirms.length, 0, 'the pre-confirmed only-QPS export does not ask twice');
+  assert.equal(openedExportModal, null, 'no plugin list after the only-QPS confirmation');
+  assert.equal(
+    fs.readFileSync(path.join(dstPlugins, 'quick-plugin-switcher', 'data.json'), 'utf8'),
+    '{"saved":true}',
+    'accepting the data copy replaces the target QPS data.json'
+  );
+  assert.ok(
+    exportNotices.some((msg) => msg.startsWith('Exported 1 plugin')),
+    'the only-QPS export reports itself in a notice'
+  );
 
-  // Same run with data declined: QPS stays selected, only its data.json is left behind.
-  qpsDialogs = [];
+  // Confirm without data: the same shortcut keeps the target QPS settings.
+  fs.writeFileSync(path.join(dstPlugins, 'quick-plugin-switcher', 'data.json'), '{"oldQps":true}');
   openedExportModal = null;
+  qpsDialogs = [];
   qpsDialogAnswer = false;
   exportDialogAnswers = [[dstVault]];
   await exportMod.exportPluginsToOtherVault(exportApp, exportPlugin, { onlyQps: true });
   assert.equal(qpsDialogs.length, 1);
-  assert.equal(openedExportModal.config.qpsIncludeData, false);
-  assert.equal(openedExportModal.dataIds.has('quick-plugin-switcher'), false);
-  openedExportModal.onOpen();
-  assert.equal(openedExportModal.dataRows.get('quick-plugin-switcher').input.checked, false);
-  assert.equal(openedExportModal.dataRows.get('quick-plugin-switcher').input.disabled, false);
-
-  // End to end: "without data" keeps the target QPS settings, "with data" replaces them.
-  fs.writeFileSync(path.join(dstPlugins, 'quick-plugin-switcher', 'data.json'), '{"oldQps":true}');
-  openedExportModal = null;
-  qpsDialogAnswer = false;
-  exportDialogAnswers = [[dstVault]];
-  await exportMod.exportPluginsToOtherVault(exportApp, exportPlugin, { onlyQps: true });
-  await openedExportModal.runExport();
+  assert.equal(openedExportModal, null);
   assert.equal(
     fs.readFileSync(path.join(dstPlugins, 'quick-plugin-switcher', 'data.json'), 'utf8'),
     '{"oldQps":true}',
     'declining the data copy keeps the target QPS data.json'
   );
 
-  openedExportModal = null;
-  qpsDialogAnswer = true;
-  exportDialogAnswers = [[dstVault]];
-  await exportMod.exportPluginsToOtherVault(exportApp, exportPlugin, { onlyQps: true });
-  await openedExportModal.runExport();
-  assert.equal(
-    fs.readFileSync(path.join(dstPlugins, 'quick-plugin-switcher', 'data.json'), 'utf8'),
-    '{"saved":true}',
-    'accepting the data copy replaces the target QPS data.json'
-  );
-
-  // QPS absent from the target: the same dialog still asks about data, without any overwrite.
+  // QPS absent from the target: the same dialog asks about data, no overwrite wording.
   fs.rmSync(path.join(dstPlugins, 'quick-plugin-switcher'), { recursive: true, force: true });
   openedExportModal = null;
   qpsDialogs = [];
@@ -1219,14 +1200,13 @@ try {
   exportDialogAnswers = [[dstVault]];
   await exportMod.exportPluginsToOtherVault(exportApp, exportPlugin, { onlyQps: true });
   assert.equal(qpsDialogs.length, 1, 'a fresh install also asks about data');
-  assert.equal(openedExportModal.config.qpsOverwritePreConfirmed, false);
-  assert.equal(openedExportModal.dataIds.has('quick-plugin-switcher'), false);
-  await openedExportModal.runExport();
+  assert.equal(openedExportModal, null);
   assert.equal(
     fs.existsSync(path.join(dstPlugins, 'quick-plugin-switcher', 'data.json')),
     false,
     'a fresh install without data ships no data.json'
   );
+  assert.equal(fs.existsSync(path.join(dstPlugins, 'quick-plugin-switcher', 'main.js')), true);
   fs.rmSync(path.join(dstPlugins, 'quick-plugin-switcher'), { recursive: true, force: true });
   writePlugin(dstPlugins, 'quick-plugin-switcher', '9.4.0', { 'data.json': '{"oldQps":true}' });
 

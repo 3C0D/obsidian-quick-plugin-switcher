@@ -662,6 +662,107 @@ function buildOverwriteConfirmMessage(
 	return parts.join(' ');
 }
 
+export interface VaultExportRunOptions {
+	app: App;
+	plugin: QuickPluginSwitcher;
+	targetPluginsDir: string;
+	targetConfigPath: string;
+	targetVaultLabel: string;
+	targetIsOpen: boolean;
+	chosen: ExportPluginCandidate[];
+	dataIds: ReadonlySet<string>;
+	syncEnabledState: boolean;
+}
+
+export interface VaultExportRunResult {
+	exported: ExportPluginCandidate[];
+	failed: string[];
+}
+
+/**
+ * Copies the chosen plugins and syncs the target enabled state, then reports the outcome.
+ * Shared by the export modal and by the silent "Export only QPS" shortcut.
+ */
+async function runVaultExport(options: VaultExportRunOptions): Promise<VaultExportRunResult> {
+	const { app, plugin, targetPluginsDir, targetConfigPath } = options;
+	const fs = window.require('fs') as ExportFs;
+	const path = window.require('path') as ExportPath;
+
+	const exported: ExportPluginCandidate[] = [];
+	const failed: string[] = [];
+	try {
+		fs.mkdirSync(targetPluginsDir, { recursive: true });
+	} catch (error) {
+		const message = error instanceof Error ? error.message : String(error);
+		console.error('Could not create target plugins directory:', error);
+		new Notice(`Could not prepare target plugins folder: ${message}`, 5000);
+		return { exported, failed };
+	}
+
+	for (const candidate of options.chosen) {
+		const targetDir = path.join(targetPluginsDir, candidate.id);
+		try {
+			copyPluginDirectoryAtomic(fs, path, candidate.sourceDir, targetDir, candidate.id, {
+				copyData: options.dataIds.has(candidate.id)
+			});
+			exported.push(candidate);
+		} catch (error) {
+			console.error(`Failed to export plugin ${candidate.id}:`, error);
+			failed.push(candidate.name);
+		}
+	}
+
+	let syncError = '';
+	if (options.syncEnabledState && exported.length > 0) {
+		const qpsPresentInTarget =
+			exported.some((item) => item.isSelf) ||
+			fs.existsSync(path.join(targetPluginsDir, SELF_PLUGIN_ID));
+		const qpsWillBeInTarget = qpsRulesWillBeInTarget(
+			qpsPresentInTarget,
+			readVaultEnabledPluginIds(fs, path, targetConfigPath)
+		);
+		const states = new Map<string, boolean>();
+		for (const candidate of exported) {
+			const installedItem = plugin.settings.installed[candidate.id];
+			const isPlatformDependent = installedItem
+				? plugin.isPlatformDependent(installedItem)
+				: false;
+			const inSourceEnabled = Boolean(app.plugins.enabledPlugins?.has(candidate.id));
+			states.set(
+				candidate.id,
+				computeExportTargetEnabledState(
+					candidate.id,
+					installedItem,
+					isPlatformDependent,
+					inSourceEnabled,
+					qpsWillBeInTarget
+				)
+			);
+		}
+		try {
+			syncTargetCommunityPlugins(fs, path, targetConfigPath, states);
+		} catch (error) {
+			console.error('Could not update target community-plugins.json:', error);
+			syncError = ' Could not sync enabled state.';
+		}
+	}
+
+	if (exported.length > 0) {
+		const restartHint = options.targetIsOpen ? ' Restart the target vault.' : '';
+		const suffix = failed.length > 0 ? ` Failed: ${failed.join(', ')}.` : '';
+		new Notice(
+			`Exported ${exported.length} plugin${exported.length === 1 ? '' : 's'} to "${options.targetVaultLabel}".${restartHint}${syncError}${suffix}`,
+			5000
+		);
+	} else {
+		new Notice(
+			`Could not export selected plugins: ${failed.join(', ')}. See console for details.`,
+			6000
+		);
+	}
+	return { exported, failed };
+}
+
 interface QpsExportDialogOptions {
 	message: string;
 	confirmLabel: string;
@@ -733,10 +834,6 @@ interface ExportModalConfig {
 	targetPluginsDir: string;
 	targetIsOpen: boolean;
 	candidates: ExportPluginCandidate[];
-	onlyQps: boolean;
-	qpsOverwritePreConfirmed: boolean;
-	/** Answer of the only-QPS dialog: true = carry data.json, false = keep target data, null = not asked. */
-	qpsIncludeData: boolean | null;
 }
 
 class ExportToVaultModal extends Modal {
@@ -760,17 +857,9 @@ class ExportToVaultModal extends Modal {
 	) {
 		super(app);
 		for (const candidate of config.candidates) {
-			if (config.onlyQps) {
-				if (candidate.isSelf) this.selectedIds.add(candidate.id);
-			} else if (!candidate.existsInTarget) {
-				this.selectedIds.add(candidate.id);
-			}
+			if (!candidate.existsInTarget) this.selectedIds.add(candidate.id);
 			// Default mirrors the previous "Copy plugin data" default: everything that has data.
 			if (candidate.hasSourceData) this.dataIds.add(candidate.id);
-			// The only-QPS dialog already answered for QPS: its Data box reflects that answer.
-			if (config.onlyQps && candidate.isSelf && config.qpsIncludeData === false) {
-				this.dataIds.delete(candidate.id);
-			}
 		}
 	}
 
@@ -780,11 +869,7 @@ class ExportToVaultModal extends Modal {
 		modalEl.addClass('qps-export-modal');
 		contentEl.empty();
 
-		contentEl.createEl('h3', {
-			text: this.config.onlyQps
-				? 'Export Quick Plugin Switcher to another vault'
-				: 'Export plugins to another vault'
-		});
+		contentEl.createEl('h3', { text: 'Export plugins to another vault' });
 		contentEl.createDiv({
 			cls: 'setting-item-description qps-export-target',
 			text: `Target: ${this.config.targetVaultLabel} (${this.config.targetConfigName}/plugins)`
@@ -960,12 +1045,7 @@ class ExportToVaultModal extends Modal {
 		if (this.exporting || this.selectedIds.size === 0) return;
 		const chosen = this.config.candidates.filter((item) => this.selectedIds.has(item.id));
 		const existingSelected = chosen.filter((item) => item.existsInTarget);
-		const onlyPreConfirmedQps =
-			this.config.qpsOverwritePreConfirmed &&
-			existingSelected.length === 1 &&
-			existingSelected[0].isSelf;
-
-		if (existingSelected.length > 0 && !onlyPreConfirmedQps) {
+		if (existingSelected.length > 0) {
 			const confirmed = await confirm(
 				this.app,
 				buildOverwriteConfirmMessage(
@@ -982,88 +1062,19 @@ class ExportToVaultModal extends Modal {
 
 		this.exporting = true;
 		this.updateSummary();
-		const fs = window.require('fs') as ExportFs;
-		const path = window.require('path') as ExportPath;
-
-		const exported: ExportPluginCandidate[] = [];
-		const failed: string[] = [];
-		try {
-			fs.mkdirSync(this.config.targetPluginsDir, { recursive: true });
-		} catch (error) {
-			const message = error instanceof Error ? error.message : String(error);
-			console.error('Could not create target plugins directory:', error);
-			new Notice(`Could not prepare target plugins folder: ${message}`, 5000);
-			this.exporting = false;
-			this.updateSummary();
-			return;
-		}
-
-		for (const candidate of chosen) {
-			const targetDir = path.join(this.config.targetPluginsDir, candidate.id);
-			try {
-				copyPluginDirectoryAtomic(fs, path, candidate.sourceDir, targetDir, candidate.id, {
-					copyData: this.dataIds.has(candidate.id)
-				});
-				exported.push(candidate);
-			} catch (error) {
-				console.error(`Failed to export plugin ${candidate.id}:`, error);
-				failed.push(candidate.name);
-			}
-		}
-
-		let syncError = '';
-		if (this.syncEnabledState && exported.length > 0) {
-			const qpsPresentInTarget =
-				exported.some((item) => item.isSelf) ||
-				fs.existsSync(path.join(this.config.targetPluginsDir, SELF_PLUGIN_ID));
-			const qpsWillBeInTarget = qpsRulesWillBeInTarget(
-				qpsPresentInTarget,
-				readVaultEnabledPluginIds(fs, path, this.config.targetConfigPath)
-			);
-			const states = new Map<string, boolean>();
-			for (const candidate of exported) {
-				const installedItem = this.config.plugin.settings.installed[candidate.id];
-				const isPlatformDependent = installedItem
-					? this.config.plugin.isPlatformDependent(installedItem)
-					: false;
-				const inSourceEnabled = Boolean(
-					this.app.plugins.enabledPlugins?.has(candidate.id)
-				);
-				states.set(
-					candidate.id,
-					computeExportTargetEnabledState(
-						candidate.id,
-						installedItem,
-						isPlatformDependent,
-						inSourceEnabled,
-						qpsWillBeInTarget
-					)
-				);
-			}
-			try {
-				syncTargetCommunityPlugins(fs, path, this.config.targetConfigPath, states);
-			} catch (error) {
-				console.error('Could not update target community-plugins.json:', error);
-				syncError = ' Could not sync enabled state.';
-			}
-		}
-
+		const result = await runVaultExport({
+			app: this.app,
+			plugin: this.config.plugin,
+			targetPluginsDir: this.config.targetPluginsDir,
+			targetConfigPath: this.config.targetConfigPath,
+			targetVaultLabel: this.config.targetVaultLabel,
+			targetIsOpen: this.config.targetIsOpen,
+			chosen,
+			dataIds: this.dataIds,
+			syncEnabledState: this.syncEnabledState
+		});
 		this.exporting = false;
-		if (exported.length > 0) {
-			const restartHint = this.config.targetIsOpen ? ' Restart the target vault.' : '';
-			const suffix = failed.length > 0 ? ` Failed: ${failed.join(', ')}.` : '';
-			new Notice(
-				`Exported ${exported.length} plugin${exported.length === 1 ? '' : 's'} to "${this.config.targetVaultLabel}".${restartHint}${syncError}${suffix}`,
-				5000
-			);
-			this.close();
-		} else {
-			new Notice(
-				`Could not export selected plugins: ${failed.join(', ')}. See console for details.`,
-				6000
-			);
-			this.updateSummary();
-		}
+		if (result.exported.length === 0) this.updateSummary();
 	}
 
 	onClose(): void {
@@ -1247,11 +1258,9 @@ export async function exportPluginsToOtherVault(
 		return;
 	}
 
-	let qpsOverwritePreConfirmed = false;
-	let qpsIncludeData: boolean | null = null;
 	if (onlyQps && qpsCandidate) {
-		// A shortcut entry point: one dialog holds the confirmation and the data question,
-		// whether QPS is already installed in the target vault or not.
+		// A shortcut entry point: the dialog is the whole flow. It confirms the install or the
+		// overwrite and asks about the data, then the copy runs directly - no plugin list.
 		const alreadyThere = qpsCandidate.existsInTarget;
 		const answer = await askQpsExportChoice(app, plugin, {
 			message: alreadyThere
@@ -1261,8 +1270,18 @@ export async function exportPluginsToOtherVault(
 			includeData: qpsCandidate.hasSourceData
 		});
 		if (answer === null || plugin.isUnloading()) return;
-		qpsIncludeData = answer;
-		qpsOverwritePreConfirmed = alreadyThere;
+		await runVaultExport({
+			app,
+			plugin,
+			targetPluginsDir,
+			targetConfigPath,
+			targetVaultLabel,
+			targetIsOpen,
+			chosen: [qpsCandidate],
+			dataIds: answer ? new Set([qpsCandidate.id]) : new Set<string>(),
+			syncEnabledState: true
+		});
+		return;
 	}
 
 	new ExportToVaultModal(app, {
@@ -1273,9 +1292,6 @@ export async function exportPluginsToOtherVault(
 		targetConfigName,
 		targetPluginsDir,
 		targetIsOpen,
-		candidates,
-		onlyQps,
-		qpsOverwritePreConfirmed,
-		qpsIncludeData
+		candidates
 	}).open();
 }

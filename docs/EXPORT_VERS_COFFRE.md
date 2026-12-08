@@ -18,19 +18,19 @@ Fiche de référence pour **Export plugins to another Vault** / **Export only QP
 ## Parcours utilisateur
 
 1. Choix du coffre cible via `obsidian.json` (`chooseKnownVault`, avec repère `(open)` si `"open": true`) ou navigateur de dossier (coffre courant refusé via `realpathSync`). Le dossier de configuration (`.obsidian`) est détecté automatiquement : s’il n’y en a qu’un, **aucune fenêtre d’explorateur supplémentaire** ne s’ouvre ; s’il y en a plusieurs (ex. `.obsidian` + `.obsidian-mobile`), un sélecteur Obsidian propose lequel choisir ; l’explorateur n’est ouvert qu’en repli si aucun dossier de config n’est trouvé.
-2. En mode **Export only QPS**, une boîte de dialogue de confirmation s’ouvre **dans tous les cas** : si QPS existe déjà, elle signale sa version (et un éventuel downgrade) et prévient que son `data.json` peut être remplacé ; sinon elle annonce simplement l’installation. Sous ce texte, une case **Also export Quick Plugin Switcher data.json (groups, notes folder, startup rules)** est cochée d’avance : la décocher installe ou met à jour QPS **sans** toucher aux réglages présents dans la cible. Deux boutons (`Overwrite`/`Export` et `Cancel`) : l’effet est exactement celui d’une exportation où QPS seule est cochée, avec la case *Data* de sa ligne. Le choix se retrouve ensuite dans la case *Data* de la ligne QPS, restée modifiable.
+2. **Export only QPS** est un raccourci : une seule boîte de dialogue, puis la copie, **sans jamais ouvrir la liste de plugins**. Elle s’affiche dans tous les cas — si QPS existe déjà, elle signale sa version (et un éventuel downgrade) et prévient que son `data.json` peut être remplacé ; sinon elle annonce simplement l’installation. Sous ce texte, une case **Also export Quick Plugin Switcher data.json (groups, notes folder, startup rules)** est cochée d’avance : la décocher installe ou met à jour QPS **sans** toucher aux réglages présents dans la cible. Deux boutons (`Overwrite`/`Export` et `Cancel`) ; `Cancel` n’écrit rien. C’est l’équivalent d’une exportation où QPS seule serait cochée, avec sa case *Data*.
 3. Ouverture de **`ExportToVaultModal`** (suivie par `trackModal` / `untrackModal`) :
    - bandeau d’avertissement affiché uniquement si le coffre cible est ouvert (`"open": true` dans `obsidian.json`) ;
    - toggle **Sync enabled state** (activé par défaut) et case **Data** par plugin (voir *Principes retenus*) ;
    - case maîtresse **Select all** + compteur de sélection ;
    - **QPS épinglé tout en haut**, suivi d’un séparateur, puis les autres plugins triés par nom ;
-   - pré-cochage : **Export plugins** coche uniquement les plugins *absents* du coffre cible ; **Export only QPS** coche uniquement QPS ;
+   - pré-cochage : **Export plugins** coche uniquement les plugins *absents* du coffre cible ;
    - badges `Official` / `Unofficial` et version (`semver`) : `New`, `Installed (vX)`, `Installed · Update vA → vB`, `⚠ Target is newer (vB > vA)` ;
    - compteur et bouton résument la sélection effective : `Export (N, data for M)`.
 
 ![Fenêtre Export plugins to another vault](../img/export_vault_modal.png)
 
-4. Au clic sur **Export**, si au moins un plugin coché existe déjà dans la cible *(hors QPS seul déjà confirmé à l’ouverture)*, confirmation destructive listant les écrasements, la présence éventuelle de QPS et les éventuels downgrades, et le sort des `data.json` de la cible (nombre remplacé vs conservé ; QPS signalé séparément s’il perd ses réglages).
+4. Au clic sur **Export**, si au moins un plugin coché existe déjà dans la cible, confirmation destructive listant les écrasements, la présence éventuelle de QPS et les éventuels downgrades, et le sort des `data.json` de la cible (nombre remplacé vs conservé ; QPS signalé séparément s’il perd ses réglages).
 5. Notice finale concise (`Exported X plugin(s) to "Y".`, + `Restart the target vault.` uniquement si le coffre cible est ouvert).
 
 ## Import symétrique (`src/community_sync.ts`)
