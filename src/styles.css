@@ -775,6 +775,16 @@
   cursor: pointer;
 }
 
+/* Only-QPS dialog: the data question sits between the message and the buttons. */
+.qps-confirm-data {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 12px 0 4px;
+  font-size: var(--font-ui-small);
+  cursor: pointer;
+}
+
 .qps-export-data-disabled {
   opacity: 0.45;
   cursor: default;

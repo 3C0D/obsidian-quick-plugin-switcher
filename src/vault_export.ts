@@ -662,6 +662,68 @@ function buildOverwriteConfirmMessage(
 	return parts.join(' ');
 }
 
+interface QpsExportDialogOptions {
+	message: string;
+	confirmLabel: string;
+	includeData: boolean;
+	onResolve: (includeData: boolean | null) => void;
+}
+
+/**
+ * Confirmation of the "Export only QPS" menu entry. That entry is a shortcut, so the dialog
+ * asks everything at once: confirm the export (or the overwrite) AND decide whether the
+ * plugin data.json travels too. Cancel resolves with null.
+ */
+class QpsExportConfirmModal extends Modal {
+	private resolved = false;
+	private includeData: boolean;
+
+	constructor(
+		app: App,
+		private readonly options: QpsExportDialogOptions
+	) {
+		super(app);
+		this.includeData = options.includeData;
+	}
+
+	private resolveChoice(includeData: boolean | null): void {
+		if (this.resolved) return;
+		this.resolved = true;
+		this.options.onResolve(includeData);
+	}
+
+	onOpen(): void {
+		const { contentEl } = this;
+		contentEl.empty();
+		contentEl.createEl('p', { text: this.options.message });
+
+		const dataLabel = contentEl.createEl('label', {
+			cls: 'qps-export-data-label qps-confirm-data'
+		});
+		const dataInput = dataLabel.createEl('input', { type: 'checkbox' });
+		dataInput.checked = this.includeData;
+		dataLabel.createSpan({
+			text: 'Also export Quick Plugin Switcher data.json (groups, notes folder, startup rules)'
+		});
+		dataInput.addEventListener('change', () => {
+			this.includeData = dataInput.checked;
+		});
+
+		const actions = contentEl.createDiv({ cls: 'qps-export-actions' });
+		new ButtonComponent(actions).setButtonText('Cancel').onClick(() => {
+			this.resolveChoice(null);
+			this.close();
+		});
+		new ButtonComponent(actions)
+			.setButtonText(this.options.confirmLabel)
+			.setCta()
+			.onClick(() => {
+				this.resolveChoice(this.includeData);
+				this.close();
+			});
+	}
+}
+
 interface ExportModalConfig {
 	plugin: QuickPluginSwitcher;
 	targetVaultPath: string;
@@ -673,6 +735,8 @@ interface ExportModalConfig {
 	candidates: ExportPluginCandidate[];
 	onlyQps: boolean;
 	qpsOverwritePreConfirmed: boolean;
+	/** Answer of the only-QPS dialog: true = carry data.json, false = keep target data, null = not asked. */
+	qpsIncludeData: boolean | null;
 }
 
 class ExportToVaultModal extends Modal {
@@ -703,6 +767,10 @@ class ExportToVaultModal extends Modal {
 			}
 			// Default mirrors the previous "Copy plugin data" default: everything that has data.
 			if (candidate.hasSourceData) this.dataIds.add(candidate.id);
+			// The only-QPS dialog already answered for QPS: its Data box reflects that answer.
+			if (config.onlyQps && candidate.isSelf && config.qpsIncludeData === false) {
+				this.dataIds.delete(candidate.id);
+			}
 		}
 	}
 
@@ -1005,6 +1073,29 @@ class ExportToVaultModal extends Modal {
 	}
 }
 
+/**
+ * Opens the only-QPS confirmation and resolves with the data choice, or null when cancelled.
+ * The checkbox starts on `includeData` (true when the source folder holds a data.json).
+ */
+export function askQpsExportChoice(
+	app: App,
+	plugin: QuickPluginSwitcher,
+	options: { message: string; confirmLabel: string; includeData: boolean }
+): Promise<boolean | null> {
+	return new Promise((resolve) => {
+		if (plugin.isUnloading()) {
+			resolve(null);
+			return;
+		}
+		new QpsExportConfirmModal(app, {
+			message: options.message,
+			confirmLabel: options.confirmLabel,
+			includeData: options.includeData,
+			onResolve: resolve
+		}).open();
+	});
+}
+
 /** Desktop only. Copies selected installed plugin folders into another vault. */
 export async function exportPluginsToOtherVault(
 	app: App,
@@ -1157,16 +1248,21 @@ export async function exportPluginsToOtherVault(
 	}
 
 	let qpsOverwritePreConfirmed = false;
-	if (onlyQps && qpsCandidate?.existsInTarget) {
-		const proceed = await confirm(
-			app,
-			buildQpsExistsMessage(qpsCandidate, targetVaultLabel),
-			440,
-			undefined,
-			{ destructive: true, plugin }
-		);
-		if (!proceed || plugin.isUnloading()) return;
-		qpsOverwritePreConfirmed = true;
+	let qpsIncludeData: boolean | null = null;
+	if (onlyQps && qpsCandidate) {
+		// A shortcut entry point: one dialog holds the confirmation and the data question,
+		// whether QPS is already installed in the target vault or not.
+		const alreadyThere = qpsCandidate.existsInTarget;
+		const answer = await askQpsExportChoice(app, plugin, {
+			message: alreadyThere
+				? buildQpsExistsMessage(qpsCandidate, targetVaultLabel)
+				: `Quick Plugin Switcher will be installed in "${targetVaultLabel}".`,
+			confirmLabel: alreadyThere ? 'Overwrite' : 'Export',
+			includeData: qpsCandidate.hasSourceData
+		});
+		if (answer === null || plugin.isUnloading()) return;
+		qpsIncludeData = answer;
+		qpsOverwritePreConfirmed = alreadyThere;
 	}
 
 	new ExportToVaultModal(app, {
@@ -1179,6 +1275,7 @@ export async function exportPluginsToOtherVault(
 		targetIsOpen,
 		candidates,
 		onlyQps,
-		qpsOverwritePreConfirmed
+		qpsOverwritePreConfirmed,
+		qpsIncludeData
 	}).open();
 }

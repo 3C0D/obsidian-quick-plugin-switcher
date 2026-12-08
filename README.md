@@ -286,6 +286,7 @@ Open **`⋮` → Import / export plugins** in the Installed Plugins window to mi
 
 ![Import plugins from another vault modal with Official/Unofficial badges, Source status dots and per-plugin Enable switches](img/import_vault_modal.png)
 
+- **Export only QPS** opens a short confirmation dialog (whether QPS is already in the target or not) with an **Also export … data.json** checkbox, checked by default; uncheck it to ship the plugin without its settings.
 - **Export plugins (or Export only QPS) to another Vault**: copy full selected plugin folders (including ZIP subfolders/assets, excluding `.git` and QPS cache files) into another vault. Shows **Official / Unofficial** tags, version comparison badges (`New`, `Installed`, `Update`, downgrade warning), open-vault warning banner, a **Data** box on each row (pre-checked when the source has a `data.json`; unchecked keeps any existing target `data.json`) and the **Sync enabled state** toggle.
 
 ![Export plugins to another vault modal with open-vault warning, per-plugin Data boxes and Sync enabled state toggle](img/export_vault_modal.png)
