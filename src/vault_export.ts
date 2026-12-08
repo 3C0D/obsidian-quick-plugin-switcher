@@ -712,35 +712,42 @@ async function runVaultExport(options: VaultExportRunOptions): Promise<VaultExpo
 		}
 	}
 
+	// The state sync must never swallow the outcome: the files are already copied, so the notice
+	// and the caller's cleanup run whatever happens to community-plugins.json.
 	let syncError = '';
 	if (options.syncEnabledState && exported.length > 0) {
-		const qpsPresentInTarget =
-			exported.some((item) => item.isSelf) ||
-			fs.existsSync(path.join(targetPluginsDir, SELF_PLUGIN_ID));
-		const targetEnabledIds = readVaultEnabledPluginIds(fs, path, targetConfigPath);
-		// QPS is the running plugin: when it is exported, the sync below also enables it in the
-		// target, so its startup rules apply even though community-plugins.json is not updated yet.
-		if (exported.some((item) => item.isSelf)) targetEnabledIds.add(SELF_PLUGIN_ID);
-		const qpsWillBeInTarget = qpsRulesWillBeInTarget(qpsPresentInTarget, targetEnabledIds);
-		const states = new Map<string, boolean>();
-		for (const candidate of exported) {
-			const installedItem = plugin.settings.installed[candidate.id];
-			const isPlatformDependent = installedItem
-				? plugin.isPlatformDependent(installedItem)
-				: false;
-			const inSourceEnabled = Boolean(app.plugins.enabledPlugins?.has(candidate.id));
-			states.set(
-				candidate.id,
-				computeExportTargetEnabledState(
-					candidate.id,
-					installedItem,
-					isPlatformDependent,
-					inSourceEnabled,
-					qpsWillBeInTarget
-				)
-			);
-		}
 		try {
+			const qpsPresentInTarget =
+				exported.some((item) => item.isSelf) ||
+				fs.existsSync(path.join(targetPluginsDir, SELF_PLUGIN_ID));
+			const targetEnabledIds = readVaultEnabledPluginIds(fs, path, targetConfigPath);
+			// QPS is the running plugin: when it is exported, the sync below also enables it in the
+			// target, so its startup rules apply even though community-plugins.json is not updated yet.
+			if (exported.some((item) => item.isSelf)) targetEnabledIds.add(SELF_PLUGIN_ID);
+			const qpsWillBeInTarget = qpsRulesWillBeInTarget(qpsPresentInTarget, targetEnabledIds);
+			const states = new Map<string, boolean>();
+			for (const candidate of exported) {
+				const installedItem = plugin.settings.installed[candidate.id];
+				let isPlatformDependent = false;
+				try {
+					isPlatformDependent = installedItem
+						? Boolean(plugin.isPlatformDependent(installedItem))
+						: false;
+				} catch (error) {
+					console.warn(`Could not read the platform policy of ${candidate.id}:`, error);
+				}
+				const inSourceEnabled = Boolean(app.plugins.enabledPlugins?.has(candidate.id));
+				states.set(
+					candidate.id,
+					computeExportTargetEnabledState(
+						candidate.id,
+						installedItem,
+						isPlatformDependent,
+						inSourceEnabled,
+						qpsWillBeInTarget
+					)
+				);
+			}
 			syncTargetCommunityPlugins(fs, path, targetConfigPath, states);
 		} catch (error) {
 			console.error('Could not update target community-plugins.json:', error);
@@ -748,18 +755,22 @@ async function runVaultExport(options: VaultExportRunOptions): Promise<VaultExpo
 		}
 	}
 
-	if (exported.length > 0) {
-		const restartHint = options.targetIsOpen ? ' Restart the target vault.' : '';
-		const suffix = failed.length > 0 ? ` Failed: ${failed.join(', ')}.` : '';
-		new Notice(
-			`Exported ${exported.length} plugin${exported.length === 1 ? '' : 's'} to "${options.targetVaultLabel}".${restartHint}${syncError}${suffix}`,
-			5000
-		);
-	} else {
-		new Notice(
-			`Could not export selected plugins: ${failed.join(', ')}. See console for details.`,
-			6000
-		);
+	try {
+		if (exported.length > 0) {
+			const restartHint = options.targetIsOpen ? ' Restart the target vault.' : '';
+			const suffix = failed.length > 0 ? ` Failed: ${failed.join(', ')}.` : '';
+			new Notice(
+				`Exported ${exported.length} plugin${exported.length === 1 ? '' : 's'} to "${options.targetVaultLabel}".${restartHint}${syncError}${suffix}`,
+				5000
+			);
+		} else {
+			new Notice(
+				`Could not export selected plugins: ${failed.join(', ')}. See console for details.`,
+				6000
+			);
+		}
+	} catch (error) {
+		console.error('Could not report the export outcome:', error);
 	}
 	return { exported, failed };
 }
@@ -1072,7 +1083,9 @@ class ExportToVaultModal extends Modal {
 
 		this.exporting = true;
 		this.updateSummary();
-		const result = await runVaultExport({
+		let result: VaultExportRunResult = { exported: [], failed: [] };
+		try {
+			result = await runVaultExport({
 			app: this.app,
 			plugin: this.config.plugin,
 			targetPluginsDir: this.config.targetPluginsDir,
@@ -1080,9 +1093,13 @@ class ExportToVaultModal extends Modal {
 			targetVaultLabel: this.config.targetVaultLabel,
 			targetIsOpen: this.config.targetIsOpen,
 			chosen,
-			dataIds: this.dataIds,
-			syncEnabledState: this.syncEnabledState
-		});
+				dataIds: this.dataIds,
+				syncEnabledState: this.syncEnabledState
+			});
+		} catch (error) {
+			console.error('Export failed:', error);
+			new Notice('The export failed. See console for details.', 6000);
+		}
 		this.exporting = false;
 		if (result.exported.length === 0) {
 			// Nothing left the vault: keep the modal open so the selection can be fixed.
@@ -1291,17 +1308,22 @@ export async function exportPluginsToOtherVault(
 			includeData: qpsCandidate.hasSourceData
 		});
 		if (answer === null || plugin.isUnloading()) return;
-		await runVaultExport({
-			app,
-			plugin,
-			targetPluginsDir,
-			targetConfigPath,
-			targetVaultLabel,
-			targetIsOpen,
-			chosen: [qpsCandidate],
-			dataIds: answer ? new Set([qpsCandidate.id]) : new Set<string>(),
-			syncEnabledState: true
-		});
+		try {
+			await runVaultExport({
+				app,
+				plugin,
+				targetPluginsDir,
+				targetConfigPath,
+				targetVaultLabel,
+				targetIsOpen,
+				chosen: [qpsCandidate],
+				dataIds: answer ? new Set([qpsCandidate.id]) : new Set<string>(),
+				syncEnabledState: true
+			});
+		} catch (error) {
+			console.error('Export failed:', error);
+			new Notice('The export failed. See console for details.', 6000);
+		}
 		return;
 	}
 

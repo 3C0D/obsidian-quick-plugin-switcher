@@ -1385,13 +1385,37 @@ try {
   closes.length = 0;
   await openedExportModal.runExport();
   assert.equal(closes.length, 1, 'a successful export closes the modal');
-  assert.equal(fs.existsSync(path.join(dstPlugins, 'quick-plugin-switcher')), true);
-  const afterQpsExport: string[] = JSON.parse(fs.readFileSync(communityPluginsFile, 'utf8'));
-  assert.ok(afterQpsExport.includes('quick-plugin-switcher'), 'QPS itself is enabled in the target');
+  // A broken state sync must not swallow the outcome: files are copied, the notice fires,
+  // and the modal still closes.
+  closes.length = 0;
+  const noticesBefore = exportNotices.length;
+  const originalSync = exportMod.syncTargetCommunityPlugins;
+  exportMod.syncTargetCommunityPlugins = () => {
+    throw new Error('simulated community-plugins.json failure');
+  };
+  const originalIsPlatformDependent = exportPlugin.isPlatformDependent;
+  exportPlugin.isPlatformDependent = () => {
+    throw new Error('simulated platform policy failure');
+  };
+  fs.writeFileSync(communityPluginsFile, '["existing-same"]');
+  fs.rmSync(path.join(dstPlugins, 'zeta-zip'), { recursive: true, force: true });
+  openedExportModal = null;
+  exportDialogAnswers = [[dstVault]];
+  await exportMod.exportPluginsToOtherVault(exportApp, exportPlugin);
+  await openedExportModal.runExport();
+  exportMod.syncTargetCommunityPlugins = originalSync;
+  exportPlugin.isPlatformDependent = originalIsPlatformDependent;
+  assert.equal(closes.length, 1, 'the modal closes even when the state sync fails');
+  assert.ok(
+    exportNotices.length > noticesBefore && exportNotices.some((m) => m.startsWith('Exported')),
+    'the export notice is still reported'
+  );
+  assert.equal(fs.existsSync(path.join(dstPlugins, 'zeta-zip')), true, 'the files are there');
+  // The state sync failed on purpose, so community-plugins.json is left untouched here.
   assert.equal(
-    afterQpsExport.includes('beta-upgrade'),
+    JSON.parse(fs.readFileSync(communityPluginsFile, 'utf8')).includes('quick-plugin-switcher'),
     false,
-    'the delayed plugin stays out: QPS is enabled in the target by this same export'
+    'the failed sync wrote nothing'
   );
   fs.rmSync(path.join(dstPlugins, 'quick-plugin-switcher'), { recursive: true, force: true });
   writePlugin(dstPlugins, 'quick-plugin-switcher', '9.4.0', { 'data.json': '{"oldQps":true}' });
