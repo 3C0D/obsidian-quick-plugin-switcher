@@ -794,6 +794,8 @@ export function computeDataAllState(
 interface QpsExportDialogOptions {
 	plugin: QuickPluginSwitcher;
 	message: string;
+	/** Second paragraph, e.g. the open-target warning: its own line, never glued to the question. */
+	warning?: string;
 	confirmLabel: string;
 	includeData: boolean;
 	onResolve: (includeData: boolean | null) => void;
@@ -827,6 +829,12 @@ class QpsExportConfirmModal extends Modal {
 		const { contentEl } = this;
 		contentEl.empty();
 		contentEl.createEl('p', { text: this.options.message });
+		if (this.options.warning) {
+			contentEl.createEl('p', {
+				cls: 'qps-export-banner qps-export-banner-warning',
+				text: this.options.warning
+			});
+		}
 
 		const dataLabel = contentEl.createEl('label', {
 			cls: 'qps-export-data-label qps-confirm-data'
@@ -1180,7 +1188,7 @@ class ExportToVaultModal extends Modal {
 export function askQpsExportChoice(
 	app: App,
 	plugin: QuickPluginSwitcher,
-	options: { message: string; confirmLabel: string; includeData: boolean }
+	options: { message: string; warning?: string; confirmLabel: string; includeData: boolean }
 ): Promise<boolean | null> {
 	return new Promise((resolve) => {
 		if (plugin.isUnloading()) {
@@ -1190,6 +1198,7 @@ export function askQpsExportChoice(
 		new QpsExportConfirmModal(app, {
 			plugin,
 			message: options.message,
+			warning: options.warning,
 			confirmLabel: options.confirmLabel,
 			includeData: options.includeData,
 			onResolve: resolve
@@ -1352,15 +1361,15 @@ export async function exportPluginsToOtherVault(
 		// A shortcut entry point: the dialog is the whole flow. It confirms the install or the
 		// overwrite and asks about the data, then the copy runs directly - no plugin list.
 		const alreadyThere = qpsCandidate.existsInTarget;
-		// The shortcut no longer shows the modal banner, so the warning travels in the dialog.
+		// The shortcut no longer shows the modal banner, so its warning becomes a second paragraph.
 		const openWarning = targetIsOpen
-			? ' The target vault is open: close it first, or restart it afterwards.'
-			: '';
+			? 'The target vault is open: close it first, or restart it afterwards.'
+			: undefined;
 		const answer = await askQpsExportChoice(app, plugin, {
-			message:
-				(alreadyThere
-					? buildQpsExistsMessage(qpsCandidate, targetVaultLabel)
-					: `Quick Plugin Switcher will be installed in "${targetVaultLabel}".`) + openWarning,
+			message: alreadyThere
+				? buildQpsExistsMessage(qpsCandidate, targetVaultLabel)
+				: `Quick Plugin Switcher will be installed in "${targetVaultLabel}".`,
+			warning: openWarning,
 			confirmLabel: alreadyThere ? 'Overwrite' : 'Export',
 			includeData: qpsCandidate.hasSourceData
 		});

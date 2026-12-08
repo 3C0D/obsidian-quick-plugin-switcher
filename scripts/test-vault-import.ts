@@ -904,7 +904,12 @@ try {
   }
 
   // The only-QPS confirmation is a Modal too: answer it as soon as it opens.
-  let qpsDialogs: { includeData: boolean | null; answer: boolean | null; message?: string }[] = [];
+  let qpsDialogs: {
+    includeData: boolean | null;
+    answer: boolean | null;
+    message?: string;
+    warning?: string;
+  }[] = [];
   let qpsDialogAnswer: boolean | null = true;
   let qpsEscapeOnOpen = false;
   const closes: unknown[] = [];
@@ -914,7 +919,7 @@ try {
     constructor(public app: unknown) {}
     open() {
       const dialog = this as unknown as {
-        options?: { onResolve?: (v: boolean | null) => void; message?: string };
+        options?: { onResolve?: (v: boolean | null) => void; message?: string; warning?: string };
         includeData?: boolean;
         onClose?: () => void;
       };
@@ -922,7 +927,8 @@ try {
         qpsDialogs.push({
           includeData: dialog.includeData ?? null,
           answer: qpsDialogAnswer,
-          message: dialog.options?.message
+          message: dialog.options?.message,
+          warning: dialog.options?.warning
         });
         if (qpsEscapeOnOpen) {
           // Escape or an outside click: no button pressed, the modal just closes.
@@ -1223,9 +1229,14 @@ try {
   await exportMod.exportPluginsToOtherVault(exportApp, exportPlugin, { onlyQps: true });
   assert.equal(qpsDialogs.length, 1);
   assert.equal(openedExportModal, null, 'no plugin list after the only-QPS confirmation');
-  assert.ok(
+  assert.equal(
     qpsDialogs[0].message?.includes('The target vault is open'),
-    'the open-target warning moved into the dialog'
+    false,
+    'the warning is not glued to the question'
+  );
+  assert.ok(
+    qpsDialogs[0].warning?.includes('The target vault is open'),
+    'the open-target warning is its own paragraph'
   );
   assert.equal(
     fs.readFileSync(path.join(dstPlugins, 'quick-plugin-switcher', 'data.json'), 'utf8'),
