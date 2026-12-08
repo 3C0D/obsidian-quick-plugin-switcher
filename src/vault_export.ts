@@ -290,10 +290,21 @@ export function inspectExportCandidates(
 }
 
 /**
+ * True when QPS will run in the target vault and is itself enabled there. Startup rules
+ * (delayed or platform-bound plugins) only belong to a QPS that actually manages startup.
+ */
+export function qpsRulesWillBeInTarget(
+	qpsPresentInTarget: boolean,
+	targetEnabledIds: ReadonlySet<string>
+): boolean {
+	return qpsPresentInTarget && targetEnabledIds.has(SELF_PLUGIN_ID);
+}
+
+/**
  * Computes whether an exported plugin should be listed in the target vault's
  * community-plugins.json based on its saved startup state (ignoring temporary switches).
- * Delayed or platform-bound plugins stay out of community-plugins.json when QPS is present
- * in the target vault so QPS manages their startup itself.
+ * Delayed or platform-bound plugins stay out of community-plugins.json when QPS will
+ * manage startup in the target vault.
  */
 export function computeExportTargetEnabledState(
 	pluginId: string,
@@ -934,9 +945,13 @@ class ExportToVaultModal extends Modal {
 
 		let syncError = '';
 		if (this.syncEnabledState && exported.length > 0) {
-			const qpsWillBeInTarget =
+			const qpsPresentInTarget =
 				exported.some((item) => item.isSelf) ||
 				fs.existsSync(path.join(this.config.targetPluginsDir, SELF_PLUGIN_ID));
+			const qpsWillBeInTarget = qpsRulesWillBeInTarget(
+				qpsPresentInTarget,
+				readVaultEnabledPluginIds(fs, path, this.config.targetConfigPath)
+			);
 			const states = new Map<string, boolean>();
 			for (const candidate of exported) {
 				const installedItem = this.config.plugin.settings.installed[candidate.id];

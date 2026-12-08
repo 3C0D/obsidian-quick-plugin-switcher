@@ -1084,6 +1084,11 @@ try {
   assert.equal(exportMod.computeExportTargetEnabledState('plat', { enabled: true, delayed: false, time: 0 }, true, false, false), true);
   assert.equal(exportMod.computeExportTargetEnabledState('quick-plugin-switcher', { enabled: true, delayed: false, time: 0 }, false, false, true), true);
 
+  // Startup rules only apply when QPS itself is enabled in the target vault.
+  assert.equal(exportMod.qpsRulesWillBeInTarget(true, new Set(['quick-plugin-switcher'])), true);
+  assert.equal(exportMod.qpsRulesWillBeInTarget(true, new Set(['other-plugin'])), false);
+  assert.equal(exportMod.qpsRulesWillBeInTarget(false, new Set(['quick-plugin-switcher'])), false);
+
   // syncTargetCommunityPlugins preserves untouched entries, applies enabled/disabled, creates file if absent, rejects malformed JSON.
   const syncCfgDir = path.join(exportRoot, 'sync-cfg');
   fs.mkdirSync(syncCfgDir, { recursive: true });
@@ -1280,6 +1285,37 @@ try {
       ['zeta-zip', 'unofficial']
     ]
   );
+
+  // QPS installed but disabled in the target: startup rules stay untouched by QPS
+  // (the delayed plugin is exported as a plain enabled entry instead of being removed).
+  fs.writeFileSync(communityPluginsFile, '["existing-same"]');
+  exportPlugin.settings.installed['beta-upgrade'] = { id: 'beta-upgrade', enabled: true, delayed: true, time: 30 };
+  openedExportModal = null;
+  exportConfirms.length = 0;
+  exportDialogAnswers = [[dstVault]];
+  await exportMod.exportPluginsToOtherVault(exportApp, exportPlugin);
+  assert.deepEqual([...openedExportModal.selectedIds], ['zeta-zip']);
+  openedExportModal.selectedIds.add('beta-upgrade');
+  await openedExportModal.runExport();
+  assert.deepEqual(JSON.parse(fs.readFileSync(communityPluginsFile, 'utf8')), [
+    'existing-same',
+    'beta-upgrade',
+    'zeta-zip'
+  ]);
+  // Once QPS is enabled there, the same export leaves the delayed plugin to QPS.
+  fs.writeFileSync(communityPluginsFile, '["existing-same","quick-plugin-switcher"]');
+  openedExportModal = null;
+  exportConfirms.length = 0;
+  exportDialogAnswers = [[dstVault]];
+  await exportMod.exportPluginsToOtherVault(exportApp, exportPlugin);
+  openedExportModal.selectedIds.add('beta-upgrade');
+  openedExportModal.selectedIds.add('zeta-zip');
+  await openedExportModal.runExport();
+  assert.deepEqual(JSON.parse(fs.readFileSync(communityPluginsFile, 'utf8')), [
+    'existing-same',
+    'quick-plugin-switcher',
+    'zeta-zip'
+  ]);
 
   // Offline / unloaded catalog keeps origin neutral ('unknown') without blocking export.
   exportCatalogLoaded = false;
