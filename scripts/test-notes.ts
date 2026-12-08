@@ -80,15 +80,19 @@ new Function('exports', 'Modal', 'ButtonComponent', 'Notice', 'setTimeout', 'cle
   (id: number) => focusTasks.delete(id)
 );
 let passed = 0;
-function openEditor(cb: (value: string, deleteNote?: boolean) => Promise<void>): any {
+function openEditor(
+  cb: (value: string, deleteNote?: boolean) => Promise<void>,
+  hasExistingSection = true
+): any {
   closed = false;
   buttons.clear();
   const modal = new exports.SeeNoteModal(
     {},
     { plugin: { isUnloading: () => false, trackModal: () => true, untrackModal: () => {} } },
     { name: 'A', author: 'Author' },
-    'Original',
-    cb
+    hasExistingSection ? 'Original' : '',
+    cb,
+    hasExistingSection
   );
   modal.onOpen();
   assert.notEqual(editor.focused, true);
@@ -179,15 +183,31 @@ passed++;
 // Guard the persistence boundary as well: a null callback is cancellation,
 // never an instruction to remove the old body.
 let callback: (value: string | null, deleteNote?: boolean) => Promise<void>;
+let lastEditorState: boolean | undefined;
 let content = '# A\n\nOriginal\n';
 let writes = 0;
+// An external edit injected right before a Vault#process transform runs, used to
+// prove that a concurrent change to another section survives the write.
+let externalEdit: ((current: string) => string) | null = null;
+let modifyCalls = 0;
 const file = {};
 const vault = {
   getFileByPath: () => file,
   read: async () => content,
   modify: async (_file: unknown, value: string) => {
+    modifyCalls++;
     writes++;
     content = value;
+  },
+  process: async (_file: unknown, transform: (body: string) => string) => {
+    writes++;
+    if (externalEdit) {
+      const edit = externalEdit;
+      externalEdit = null;
+      content = edit(content);
+    }
+    content = transform(content);
+    return content;
   }
 };
 const notesSource = fs.readFileSync('src/community_notes.ts', 'utf8');
@@ -206,9 +226,11 @@ new Function('exports', 'require', notesOutput)(notes, (id: string) => {
           _modal: unknown,
           _item: unknown,
           _body: unknown,
-          cb: typeof callback
+          cb: typeof callback,
+          public hasExistingSection?: boolean
         ) {
           callback = cb;
+          lastEditorState = hasExistingSection;
         }
         open(): void {}
       }
@@ -292,10 +314,22 @@ let deleted = false;
 openEditor(async (_value, remove) => {
   deleted = remove === true;
 });
+assert.equal(buttons.get('Delete note').disabled, false);
 await buttons.get('Delete note').action();
 assert.equal(deleted, true);
 assert.equal(closed, true);
-console.log('3 explicit deletion/empty save scenarios passed.');
+// No existing section: nothing to delete, so the button starts disabled and stays disabled.
+let deletedMissing = false;
+openEditor(async (_value, remove) => {
+  deletedMissing = remove === true;
+}, false);
+assert.equal(buttons.get('Delete note').disabled, true);
+await buttons.get('Delete note').action();
+assert.equal(deletedMissing, false);
+assert.equal(closed, false);
+await buttons.get('Save').action();
+assert.equal(buttons.get('Delete note').disabled, true);
+console.log('3 explicit deletion/empty save scenarios passed, Delete note disabled without a section.');
 
 const directItem = { name: 'B', hasNote: true };
 const directModal = {
@@ -316,6 +350,61 @@ await notes.deletePluginNote(directModal, directItem);
 assert.equal(content, '');
 assert.equal(directItem.hasNote, false);
 console.log('3 direct deletion regression scenarios passed.');
+
+// Concurrent edits must not be lost: the section is located again inside Vault#process,
+// on the current content, instead of being rebuilt from the content read at editor open.
+content = '# A\n\nSame\n\n# B\n\nSame\n';
+externalEdit = (current) => `${current}\n# C\n\nWritten elsewhere\n`;
+await saveSection('# A\n\nSame\n\n# B\n\nSame\n', 'B', 'Changed');
+assert.equal(content, '# A\n\nSame\n\n# B\n\nChanged\n\n# C\n\nWritten elsewhere\n');
+content = '# A\n\nSame\n\n# B\n\nSame\n';
+externalEdit = (current) => `${current}\n# C\n\nWritten elsewhere\n`;
+await saveSection('# A\n\nSame\n\n# B\n\nSame\n', 'B', '', true);
+assert.equal(content, '# A\n\nSame\n\n# C\n\nWritten elsewhere\n');
+content = '# A\n\nSame\n\n# B\n\nSame\n';
+externalEdit = (current) => `${current}\n# C\n\nWritten elsewhere\n`;
+await notes.deletePluginNote(directModal, { name: 'B', hasNote: true });
+assert.equal(content, '# A\n\nSame\n\n# C\n\nWritten elsewhere\n');
+// The editor must know whether a section exists, so "Delete note" can start disabled.
+content = '# A\n\nSame\n';
+await notes.handleNote(
+  {},
+  { app: { vault }, onOpen: noop, plugin: { settings: { commPluginsNotesFolder: '' }, saveSettings: noop } },
+  { name: 'A', hasNote: true }
+);
+assert.equal(lastEditorState, true);
+content = '# A\n\nSame\n';
+await notes.handleNote(
+  {},
+  { app: { vault }, onOpen: noop, plugin: { settings: { commPluginsNotesFolder: '' }, saveSettings: noop } },
+  { name: 'Absent', hasNote: false }
+);
+assert.equal(lastEditorState, false);
+
+// A section removed meanwhile is never recreated and is never claimed: the stale editor
+// must neither undo the delete nor mark the plugin as having a note, and it says so.
+content = '# A\n\nSame\n\n# B\n\nSame\n';
+const missingItem: any = { name: 'B', id: undefined, hasNote: true };
+{
+  const noticesBefore = notices.length;
+  await notes.handleNote(
+    {},
+    { app: { vault }, onOpen: noop, plugin: { settings: { commPluginsNotesFolder: '' }, saveSettings: noop } },
+    missingItem
+  );
+  externalEdit = () => '# A\n\nSame\n';
+  await callback!('Changed');
+  assert.equal(content, '# A\n\nSame\n');
+  assert.equal(missingItem.hasNote, true);
+  assert.equal(notices.length, noticesBefore + 1);
+  assert.ok(/removed or renamed elsewhere/.test(notices.at(-1) ?? ''));
+}
+// Saving an untouched draft must not overwrite a concurrent edit of the same section.
+content = '# A\n\nSame\n\n# B\n\nSame\n';
+externalEdit = () => '# A\n\nSame\n\n# B\n\nSame\n\nEdited elsewhere\n';
+await saveSection('# A\n\nSame\n\n# B\n\nSame\n', 'B', 'Same');
+assert.equal(content, '# A\n\nSame\n\n# B\n\nSame\n\nEdited elsewhere\n');
+console.log('PASS concurrent section edits preserved, missing section neither claimed nor recreated, untouched draft never overwrites.');
 
 
 for (const newline of ['\n', '\r\n']) {
@@ -486,6 +575,27 @@ for (const mode of ['success', 'process-failure', 'concurrent-edit', 'no-file', 
   }
 }
 
+// The configured notes folder is trimmed like every other notes path, otherwise the
+// file is looked up elsewhere and every hasNote flag is reset to false.
+{
+  const host = {
+    settings: {
+      commPluginsNotesFolder: ' Notes ',
+      commPlugins: { alpha: { id: 'alpha', name: 'Alpha', hasNote: true } }
+    },
+    ensureCatalog: async () => {},
+    app: { vault: {
+      getFileByPath: (p: string) => (p === 'Notes/Community plugins notes.md' ? file : null),
+      read: async () => '# Alpha\n\nBody\n',
+      process: async (_file: unknown, transform: (body: string) => string) => transform('# Alpha\n\nBody\n')
+    } }
+  };
+  await notes.updateNotes(host);
+  // The trailing space must not make the file unreachable and reset every flag.
+  assert.equal(host.settings.commPlugins.alpha.hasNote, true);
+}
+console.log('PASS notes folder is trimmed before resolving the notes file.');
+
 // New identified sections can be saved, renamed in the catalog, opened and deleted by ID.
 {
   let text = '';
@@ -495,6 +605,10 @@ for (const mode of ['success', 'process-failure', 'concurrent-edit', 'no-file', 
     getFileByPath: () => exists ? file : null,
     read: async () => text,
     create: async (_path: string, body: string) => { exists = true; text = body; return file; },
+    process: async (_file: unknown, transform: (body: string) => string) => {
+      text = transform(text);
+      return text;
+    },
     modify: async (_file: unknown, body: string) => { text = body; }
   };
   const modal = { app: { vault: noteVault }, onOpen: noop,

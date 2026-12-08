@@ -6,7 +6,7 @@ import { type ReadMeModal, SeeNoteModal } from './secondary_modals.ts';
 
 export async function updateNotes(plugin: QuickPluginSwitcher): Promise<boolean> {
 	const name = 'Community plugins notes';
-	const dir = plugin.settings.commPluginsNotesFolder;
+	const dir = plugin.settings.commPluginsNotesFolder.trim();
 	const path = normalizePath(dir ? `${dir}/${name}.md` : `${name}.md`);
 	const note = plugin.app.vault.getFileByPath(path);
 
@@ -85,29 +85,123 @@ export async function handleNote(
 		sectionContent,
 		async (result, deleteNote) => {
 			if (result === null) return;
-			let targetNote = note;
-			let savedContent = content;
-			if (!section) {
-				if (deleteNote) return;
-				if (dir && !modal.app.vault.getAbstractFileByPath(dir)) {
-					await modal.app.vault.createFolder(dir);
-				}
-				if (!targetNote) targetNote = await modal.app.vault.create(path, '');
-				savedContent += (savedContent && !savedContent.endsWith('\n') ? '\n\n' : savedContent ? '\n' : '') + '# ' + noteTitle(pluginItem) + '\n\n';
-			}
-			await cb(
-				result,
+			if (deleteNote && !section) return;
+			const outcome = await writeNoteSection(
 				modal,
 				pluginItem,
-				sectionContent,
-				targetNote as TFile,
-				savedContent,
-				_this,
-				deleteNote
+				note,
+				path,
+				dir,
+				result,
+				deleteNote === true,
+				section !== undefined,
+				sectionContent
 			);
+			if (outcome === 'missing') {
+				// A stale editor must not claim a note that no longer exists.
+				new Notice(
+					'The note section was removed or renamed elsewhere. Nothing was saved.',
+					6000
+				);
+			} else {
+				await updatePluginSettings(modal, pluginItem, !deleteNote);
+			}
+			reopenModals(modal, _this);
 		},
+		// Only an existing section can be deleted: the button stays disabled otherwise.
+		section !== undefined,
 		_this
 	).open();
+}
+
+/** Newline convention of the note being edited, so CRLF files stay CRLF. */
+function noteNewline(content: string): string {
+	return content.includes('\r\n') ? '\r\n' : '\n';
+}
+
+/** Normalizes an editor result into one section body that ends with a single newline. */
+function formatSectionBody(result: string, newline: string): string {
+	return result.replace(/\r?\n/g, newline).replace(/(?:\r?\n)*$/, '') + newline;
+}
+
+/**
+ * 'written': the file content was updated, 'unchanged': nothing happened,
+ * 'missing': the section the editor opened on no longer exists in the file.
+ */
+type WriteNoteOutcome = 'written' | 'unchanged' | 'missing';
+
+/**
+ * Applies the editor result to the section inside the current file content, using
+ * Vault#process. The content read when the editor opened may be stale: recomputing
+ * the section here preserves an external edit made meanwhile in another section.
+ * An untouched draft never overwrites the section body, so a concurrent edit of the
+ * same section survives a plain "Save".
+ */
+async function writeNoteSection(
+	modal: CPModal,
+	pluginItem: PluginCommInfo,
+	note: TFile | null,
+	path: string,
+	dir: string,
+	result: string,
+	deleteNote: boolean,
+	sectionKnownAtOpen: boolean,
+	sectionContent: string
+): Promise<WriteNoteOutcome> {
+	let outcome: WriteNoteOutcome = 'unchanged';
+	const transform = (current: string): string => {
+		const section = findNoteSection(current, pluginItem.name, pluginItem.id);
+		if (!section) {
+			if (deleteNote) return current;
+			// The editor opened on an existing section that is gone now: rewrite nothing,
+			// otherwise a concurrent delete would be undone by a stale editor.
+			if (sectionKnownAtOpen) {
+				outcome = 'missing';
+				return current;
+			}
+			const prefix =
+				current && !current.endsWith('\n') ? `${current}\n\n` : current ? `${current}\n` : '';
+			outcome = 'written';
+			return formatNoteSections(
+				`${prefix}# ${noteTitle(pluginItem)}\n\n${formatSectionBody(result, noteNewline(current))}`
+			);
+		}
+		if (deleteNote) {
+			outcome = 'written';
+			return formatNoteSections(current.slice(0, section.start) + current.slice(section.end));
+		}
+		const newline = noteNewline(current);
+		if (result.trim() === sectionContent.trim()) {
+			// The draft was not changed: only normalize the layout. Writing the body back
+			// would overwrite an edit another window made to this very section meanwhile.
+			const formatted = formatNoteSections(current);
+			return formatted === current ? current : ((outcome = 'written'), formatted);
+		}
+		const separator = section.end < current.length ? newline : '';
+		outcome = 'written';
+		return formatNoteSections(
+			current.slice(0, section.bodyStart) +
+				formatSectionBody(result, newline) +
+				separator +
+				current.slice(section.end)
+		);
+	};
+
+	if (note) {
+		await modal.app.vault.process(note, transform);
+		return outcome;
+	}
+	// The note, or the folder, may have been created while the editor was open.
+	if (dir && !modal.app.vault.getAbstractFileByPath(dir)) {
+		await modal.app.vault.createFolder(dir);
+	}
+	const existing = modal.app.vault.getFileByPath(path);
+	if (existing) {
+		await modal.app.vault.process(existing, transform);
+		return outcome;
+	}
+	await modal.app.vault.create(path, transform(''));
+	return outcome;
 }
 
 /** Delete a plugin section directly, without opening or creating a note. */
@@ -117,10 +211,15 @@ export async function deletePluginNote(modal: CPModal, pluginItem: PluginCommInf
 		const path = normalizePath(dir ? `${dir}/Community plugins notes.md` : 'Community plugins notes.md');
 		const note = modal.app.vault.getFileByPath(path);
 		if (note) {
-			const content = await modal.app.vault.read(note);
-			const section = findNoteSection(content, pluginItem.name, pluginItem.id);
-			if (section) {
-				await modal.app.vault.modify(note, formatNoteSections(content.slice(0, section.start) + content.slice(section.end)));
+			const current = await modal.app.vault.read(note);
+			// Nothing to delete: avoid a pointless write. The section is located again
+			// inside process() below, on the content that is current at write time.
+			if (findNoteSection(current, pluginItem.name, pluginItem.id)) {
+				await modal.app.vault.process(note, (latest) => {
+					const section = findNoteSection(latest, pluginItem.name, pluginItem.id);
+					if (!section) return latest;
+					return formatNoteSections(latest.slice(0, section.start) + latest.slice(section.end));
+				});
 			}
 		}
 		await updatePluginSettings(modal, pluginItem, false);
@@ -129,49 +228,6 @@ export async function deletePluginNote(modal: CPModal, pluginItem: PluginCommInf
 		console.warn('Quick Plugin Switcher could not delete the note:', error);
 		new Notice('Could not delete the note. Please try again.', 5000);
 	}
-}
-
-/** Callback from SeeNoteModal — handles the 4 possible outcomes: null, empty, unchanged, updated. */
-async function cb(
-	result: string | null,
-	modal: CPModal,
-	pluginItem: PluginCommInfo,
-	sectionContent: string,
-	note: TFile,
-	content: string,
-	_this?: ReadMeModal,
-	deleteNote = false
-): Promise<void> {
-	// Cancellation or rejected input must never modify the existing note.
-	if (result === null) return;
-
-	const section = findNoteSection(content, pluginItem.name, pluginItem.id);
-	if (!section) return;
-
-	if (deleteNote) {
-		await modal.app.vault.modify(note, formatNoteSections(content.slice(0, section.start) + content.slice(section.end)));
-		await updatePluginSettings(modal, pluginItem, false);
-		reopenModals(modal, _this);
-		return;
-	}
-	if (sectionContent.trim() === result.trim()) {
-		const formatted = formatNoteSections(content);
-		await modal.app.vault.modify(note, formatted);
-		await updatePluginSettings(modal, pluginItem, true);
-		reopenModals(modal, _this);
-		return;
-	}
-
-	// Replace only this section's body, never a matching string elsewhere.
-	const newline = content.slice(section.start, section.bodyStart).includes('\r\n') ? '\r\n' : '\n';
-	const body = result.replace(/\r?\n/g, newline).replace(/(?:\r?\n)*$/, '') + newline;
-	const separator = section.end < content.length ? newline : '';
-	await modal.app.vault.modify(note,
-		formatNoteSections(content.slice(0, section.bodyStart) + body + separator + content.slice(section.end))
-	);
-
-	await updatePluginSettings(modal, pluginItem, true);
-	reopenModals(modal, _this);
 }
 
 async function updatePluginSettings(
@@ -186,10 +242,14 @@ async function updatePluginSettings(
 /** Refreshes both the ReadMeModal (if open) and the CPModal after a note change. */
 function reopenModals(modal: CPModal, _this?: ReadMeModal): void {
 	if (_this) {
-		void _this.refresh();
+		void _this.refresh().catch((error: unknown) => {
+			console.warn('Quick Plugin Switcher could not refresh the README modal:', error);
+		});
 	}
 	modal.searchInit = false;
-	modal.onOpen();
+	void modal.onOpen().catch((error: unknown) => {
+		console.warn('Quick Plugin Switcher could not reopen the community modal:', error);
+	});
 }
 
 /** Locate exact H1 sections by offsets; headings inside fenced examples are ignored. */
