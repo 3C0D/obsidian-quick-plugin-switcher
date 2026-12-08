@@ -47,6 +47,8 @@ export interface ExportPluginCandidate {
 	sourceDir: string;
 	isSelf: boolean;
 	isDev: boolean;
+	/** True when the source plugin folder contains a data.json to copy. */
+	hasSourceData: boolean;
 }
 
 export interface ExportFs {
@@ -220,6 +222,16 @@ function readTargetManifestVersion(
 	return null;
 }
 
+/** True when a plugin folder holds a data.json file; tolerant of unreadable folders. */
+export function hasSourceDataFile(fs: ExportFs, path: ExportPath, sourceDir: string): boolean {
+	try {
+		const dataPath = path.join(sourceDir, 'data.json');
+		return fs.existsSync(dataPath) && !fs.statSync(dataPath).isDirectory();
+	} catch {
+		return false;
+	}
+}
+
 /** Builds the sorted list of exportable plugins, with QPS pinned first. */
 export function inspectExportCandidates(
 	fs: ExportFs,
@@ -266,7 +278,8 @@ export function inspectExportCandidates(
 			origin: classifyOrigin(id),
 			sourceDir,
 			isSelf: id === SELF_PLUGIN_ID,
-			isDev: checkDevFolder(sourceDir)
+			isDev: checkDevFolder(sourceDir),
+			hasSourceData: hasSourceDataFile(fs, path, sourceDir)
 		});
 	}
 
@@ -592,10 +605,14 @@ function buildQpsExistsMessage(
 	);
 }
 
+/**
+ * Describes the overwrite before it happens. Data is no longer a single choice:
+ * the message states how many of the existing plugins will get their data replaced.
+ */
 function buildOverwriteConfirmMessage(
 	existingSelected: ExportPluginCandidate[],
 	vaultLabel: string,
-	copyData: boolean
+	dataIds: ReadonlySet<string>
 ): string {
 	const downgrades = existingSelected.filter((item) => item.status === 'downgrade');
 	const includesQps = existingSelected.some((item) => item.isSelf);
@@ -619,7 +636,18 @@ function buildOverwriteConfirmMessage(
 	if (downgrades.length > 0) {
 		parts.push(`${downgrades.length} would be downgraded.`);
 	}
-	parts.push(copyData ? 'Includes plugin data.' : 'Existing data.json will be kept.');
+	const withData = existingSelected.filter((item) => dataIds.has(item.id)).length;
+	const keptData = existingSelected.length - withData;
+	if (withData > 0) {
+		parts.push(
+			`Data will be replaced for ${withData} of them (${keptData} will keep the target data.json).`
+		);
+	} else {
+		parts.push('The target data.json files will be kept.');
+	}
+	if (existingSelected.some((item) => item.isSelf) && dataIds.has(existingSelected.find((item) => item.isSelf)!.id)) {
+		parts.push('This replaces Quick Plugin Switcher settings in the target vault.');
+	}
 	return parts.join(' ');
 }
 
@@ -642,7 +670,12 @@ class ExportToVaultModal extends Modal {
 	private selectAllCheckbox: HTMLInputElement | null = null;
 	private countEl: HTMLElement | null = null;
 	private exportButton: ButtonComponent | null = null;
-	private copyPluginData = true;
+	/** Plugins selected to carry their data.json. Pre-filled like the old global toggle. */
+	private dataIds = new Set<string>();
+	private dataRows = new Map<
+		string,
+		{ input: HTMLInputElement; wrapper: HTMLElement; hasSourceData: boolean }
+	>();
 	private syncEnabledState = true;
 	private exporting = false;
 
@@ -657,6 +690,8 @@ class ExportToVaultModal extends Modal {
 			} else if (!candidate.existsInTarget) {
 				this.selectedIds.add(candidate.id);
 			}
+			// Default mirrors the previous "Copy plugin data" default: everything that has data.
+			if (candidate.hasSourceData) this.dataIds.add(candidate.id);
 		}
 	}
 
@@ -683,15 +718,6 @@ class ExportToVaultModal extends Modal {
 			});
 		}
 
-		const copyDataSetting = new Setting(contentEl)
-			.setName('Copy plugin data')
-			.addToggle((toggle) =>
-				toggle.setValue(this.copyPluginData).onChange((value) => {
-					this.copyPluginData = value;
-				})
-			);
-		copyDataSetting.settingEl.addClass('qps-export-sync-toggle');
-
 		const syncSetting = new Setting(contentEl)
 			.setName('Sync enabled state')
 			.setDesc('Keep the enabled state of exported plugins.')
@@ -716,6 +742,7 @@ class ExportToVaultModal extends Modal {
 			for (const [id, input] of this.checkboxes) {
 				input.checked = this.selectedIds.has(id);
 			}
+			this.syncDataRowStates();
 			this.updateSummary();
 		});
 		this.selectAllCheckbox = selectAll;
@@ -724,6 +751,7 @@ class ExportToVaultModal extends Modal {
 
 		const listEl = contentEl.createDiv({ cls: 'qps-export-list' });
 		this.checkboxes.clear();
+		this.dataRows.clear();
 		const qpsCandidate = this.config.candidates.find((item) => item.isSelf);
 		const otherCandidates = this.config.candidates.filter((item) => !item.isSelf);
 
@@ -747,23 +775,28 @@ class ExportToVaultModal extends Modal {
 				void this.runExport();
 			});
 
+		this.syncDataRowStates();
 		this.updateSummary();
 	}
 
 	private renderRow(container: HTMLElement, candidate: ExportPluginCandidate): void {
-		const row = container.createEl('label', {
+		const row = container.createDiv({
 			cls: candidate.isSelf ? 'qps-export-row qps-export-row-self' : 'qps-export-row'
 		});
-		const input = row.createEl('input', { type: 'checkbox' });
+		// The selection zone is the label; the Data checkbox stays outside it, otherwise a
+		// click on Data would also select or deselect the plugin.
+		const label = row.createEl('label', { cls: 'qps-export-row-select' });
+		const input = label.createEl('input', { type: 'checkbox' });
 		input.checked = this.selectedIds.has(candidate.id);
 		input.addEventListener('change', () => {
 			if (input.checked) this.selectedIds.add(candidate.id);
 			else this.selectedIds.delete(candidate.id);
+			this.syncDataRowStates();
 			this.updateSummary();
 		});
 		this.checkboxes.set(candidate.id, input);
 
-		const main = row.createDiv({ cls: 'qps-export-row-main' });
+		const main = label.createDiv({ cls: 'qps-export-row-main' });
 		const titleLine = main.createDiv({ cls: 'qps-export-row-title' });
 		titleLine.createSpan({ text: candidate.name });
 		titleLine.createSpan({
@@ -786,7 +819,39 @@ class ExportToVaultModal extends Modal {
 		}
 
 		const badge = formatStatusBadge(candidate);
-		row.createSpan({ cls: `qps-export-badge ${badge.cls}`, text: badge.text });
+		label.createSpan({ cls: `qps-export-badge ${badge.cls}`, text: badge.text });
+
+		const dataWrapper = row.createDiv({ cls: 'qps-export-data' });
+		const dataLabel = dataWrapper.createEl('label', { cls: 'qps-export-data-label' });
+		const dataInput = dataLabel.createEl('input', { type: 'checkbox' });
+		dataInput.checked = candidate.hasSourceData && this.dataIds.has(candidate.id);
+		dataInput.disabled = !candidate.hasSourceData;
+		dataLabel.createSpan({ text: 'Data' });
+		const dataTitle = candidate.hasSourceData
+			? 'Copy this plugin data.json (settings and state)'
+			: 'This plugin has no data.json in the source vault';
+		dataLabel.setAttribute('aria-label', dataTitle);
+		dataLabel.setAttribute('title', dataTitle);
+		dataInput.addEventListener('change', () => {
+			if (dataInput.checked) this.dataIds.add(candidate.id);
+			else this.dataIds.delete(candidate.id);
+			this.updateSummary();
+		});
+		this.dataRows.set(candidate.id, {
+			input: dataInput,
+			wrapper: dataWrapper,
+			hasSourceData: candidate.hasSourceData
+		});
+	}
+
+	/** A row that is not selected carries nothing: its Data box is shown but inactive. */
+	private syncDataRowStates(): void {
+		for (const [id, entry] of this.dataRows) {
+			const disabled =
+				this.exporting || !this.selectedIds.has(id) || !entry.hasSourceData;
+			entry.input.disabled = disabled;
+			entry.wrapper.toggleClass('qps-export-data-disabled', disabled);
+		}
 	}
 
 	private updateSummary(): void {
@@ -797,13 +862,17 @@ class ExportToVaultModal extends Modal {
 			this.selectAllCheckbox.checked = total > 0 && selected === total;
 			this.selectAllCheckbox.indeterminate = selected > 0 && selected < total;
 		}
+		// Counted on the effective intersection: selected rows that actually carry data.
+		const withData = [...this.selectedIds].filter((id) => this.dataIds.has(id)).length;
 		if (this.countEl) {
 			const installedHint = existingCount > 0 ? ` · ${existingCount} already installed` : '';
-			this.countEl.setText(`${selected} / ${total} selected${installedHint}`);
+			const dataHint = withData > 0 ? ` · data for ${withData}` : '';
+			this.countEl.setText(`${selected} / ${total} selected${installedHint}${dataHint}`);
 		}
 		if (this.exportButton) {
+			const dataHint = withData > 0 ? `, data for ${withData}` : '';
 			this.exportButton
-				.setButtonText(selected > 0 ? `Export (${selected})` : 'Export')
+				.setButtonText(selected > 0 ? `Export (${selected}${dataHint})` : 'Export')
 				.setDisabled(this.exporting || selected === 0);
 		}
 	}
@@ -823,7 +892,7 @@ class ExportToVaultModal extends Modal {
 				buildOverwriteConfirmMessage(
 					existingSelected,
 					this.config.targetVaultLabel,
-					this.copyPluginData
+					this.dataIds
 				),
 				440,
 				undefined,
@@ -854,7 +923,7 @@ class ExportToVaultModal extends Modal {
 			const targetDir = path.join(this.config.targetPluginsDir, candidate.id);
 			try {
 				copyPluginDirectoryAtomic(fs, path, candidate.sourceDir, targetDir, candidate.id, {
-					copyData: this.copyPluginData
+					copyData: this.dataIds.has(candidate.id)
 				});
 				exported.push(candidate);
 			} catch (error) {

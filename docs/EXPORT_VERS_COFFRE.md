@@ -6,7 +6,7 @@ Fiche de référence pour **Export plugins to another Vault** / **Export only QP
 
 ## Principes retenus
 
-- **Copie complète du dossier de chaque plugin coché** (sous-dossiers, assets de plugins ZIP, fichiers HTML/CSS/JS/JSON internes). Un toggle **Copy plugin data** (activé par défaut) inclut `data.json` ; désactivé, tous les autres fichiers/sous-dossiers restent copiés mais `data.json` à la racine du plugin est ignoré (et un `data.json` déjà présent dans le coffre cible est conservé).
+- **Copie complète du dossier de chaque plugin coché** (sous-dossiers, assets de plugins ZIP, fichiers HTML/CSS/JS/JSON internes). Les données sont choisies **plugin par plugin** : chaque ligne porte une case **Data** qui inclut `data.json` (racine du plugin). Décochée, tous les autres fichiers/sous-dossiers restent copiés mais `data.json` est ignoré (et un `data.json` déjà présent dans le coffre cible est conservé). La case est cochée d’avance quand le coffre source a un `data.json`, désactivée avec une infobulle sinon, et grisée (mais mémorisée) tant que la ligne n’est pas sélectionnée ; cliquer dessus ne coche pas la ligne elle-même.
 - **Seules exclusions automatiques :**
   - `.git` (partout dans le dossier du plugin) ;
   - `community-catalog.json` et `data-before-repair-*.json` à la racine de QPS (cache recréé automatiquement et sauvegardes temporaires) ;
@@ -21,20 +21,21 @@ Fiche de référence pour **Export plugins to another Vault** / **Export only QP
 2. Si le mode **Export only QPS** est lancé et que **QPS existe déjà** dans le coffre cible, une confirmation destructive signale sa version (et un éventuel downgrade) et demande si l’on veut continuer.
 3. Ouverture de **`ExportToVaultModal`** (suivie par `trackModal` / `untrackModal`) :
    - bandeau d’avertissement affiché uniquement si le coffre cible est ouvert (`"open": true` dans `obsidian.json`) ;
-   - toggles **Copy plugin data** et **Sync enabled state** (activés par défaut) ;
+   - toggle **Sync enabled state** (activé par défaut) et case **Data** par plugin (voir *Principes retenus*) ;
    - case maîtresse **Select all** + compteur de sélection ;
    - **QPS épinglé tout en haut**, suivi d’un séparateur, puis les autres plugins triés par nom ;
    - pré-cochage : **Export plugins** coche uniquement les plugins *absents* du coffre cible ; **Export only QPS** coche uniquement QPS ;
-   - badges `Official` / `Unofficial` et version (`semver`) : `New`, `Installed (vX)`, `Installed · Update vA → vB`, `⚠ Target is newer (vB > vA)`.
+   - badges `Official` / `Unofficial` et version (`semver`) : `New`, `Installed (vX)`, `Installed · Update vA → vB`, `⚠ Target is newer (vB > vA)` ;
+   - compteur et bouton résument la sélection effective : `Export (N, data for M)`.
 
 ![Fenêtre Export plugins to another vault](../img/export_vault_modal.png)
 
-4. Au clic sur **Export**, si au moins un plugin coché existe déjà dans la cible *(hors QPS seul déjà confirmé à l’ouverture)*, confirmation destructive listant les écrasements, la présence éventuelle de QPS et les éventuels downgrades.
+4. Au clic sur **Export**, si au moins un plugin coché existe déjà dans la cible *(hors QPS seul déjà confirmé à l’ouverture)*, confirmation destructive listant les écrasements, la présence éventuelle de QPS et les éventuels downgrades, et le sort des `data.json` de la cible (nombre remplacé vs conservé ; QPS signalé séparément s’il perd ses réglages).
 5. Notice finale concise (`Exported X plugin(s) to "Y".`, + `Restart the target vault.` uniquement si le coffre cible est ouvert).
 
 ## Import symétrique (`src/community_sync.ts`)
 
-**Import plugins from another Vault** réutilise les mêmes helpers (auto-détection `.obsidian`, copie atomique, badges `Official` / `Unofficial`, toggles **Copy plugin data** et **Sync enabled state**) et ajoute :
+**Import plugins from another Vault** réutilise les mêmes helpers (auto-détection `.obsidian`, copie atomique, badges `Official` / `Unofficial`, toggle **Sync enabled state**) et la **même case Data par plugin**, et ajoute :
 
 - la colonne **Source** (`●` vert = activé dans le coffre source, `○` gris = désactivé), incluant les plugins différés ou ciblés Desktop/Mobile lus dans le `data.json` de QPS du coffre source ;
 - un switch **Enable** individuel par ligne (modifiable indépendamment du toggle global) ;

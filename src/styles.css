@@ -748,7 +748,40 @@
   gap: 8px;
   padding: 6px 8px;
   border-radius: var(--radius-s);
+}
+
+/* The selectable zone keeps the pointer and hover; the Data column does not. */
+.qps-export-row-select {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 auto;
+  min-width: 0;
   cursor: pointer;
+}
+
+.qps-export-data {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+}
+
+.qps-export-data-label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.qps-export-data-disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.qps-export-data-disabled .qps-export-data-label {
+  cursor: default;
 }
 
 .qps-export-row:hover {

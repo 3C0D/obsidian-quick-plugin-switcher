@@ -235,6 +235,8 @@ Le test couvre aussi le pré-remplissage des switches Enable (activé = source, 
 
 ### Choix parmi les vaults connus (desktop)
 
+Le même script instancie le modal d'export avec un DOM simulé minimal et vérifie la case **Data** par plugin : une case par ligne et hors de la zone de sélection (cocher/décocher les données ne change pas la sélection de la ligne), cochée d'avance uniquement si le dossier source contient un `data.json`, désactivée avec une infobulle sinon, grisée tout en gardant sa valeur tant que la ligne n'est pas sélectionnée, compteur et libellé `Export (N, data for M)` recalculés sur l'intersection, et message de confirmation qui distingue les `data.json` remplacés des conservés. Le rendu réel (alignement de la colonne, contrastes, mobile) reste à vérifier dans Obsidian.
+
 `yarn test:vault-import` vérifie aussi la lecture défensive du registre `obsidian.json`, les entrées absentes/invalides, les chemins périmés, les doublons et liens symboliques, l'exclusion du vault courant et la conservation de vaults homonymes. Le sélecteur affiche nom et chemin ; le choix manuel reste toujours disponible. Tests de recherche, sélection, annulation et fermeture avant callback avec `SuggestModal` simulé. Le chemin de configuration global provient d'Electron `app.getPath('userData')`, avec repli sur les emplacements Windows/macOS/Linux usuels. Toute erreur de lecture laisse l'import manuel disponible. Aucun registre n'est écrit. Dialogue natif et rendu à vérifier dans Obsidian desktop.
 
 ## Réglages installés anciens/invalides — A12

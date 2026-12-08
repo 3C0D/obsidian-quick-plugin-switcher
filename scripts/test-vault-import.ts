@@ -765,9 +765,53 @@ try {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
   }).outputText;
 
+  class MockElement {
+    children: MockElement[] = [];
+    checked = false;
+    disabled = false;
+    text = '';
+    listeners = new Map<string, () => void>();
+    constructor(public tag = 'div', public cls = '') {}
+    createEl(tag: string, opts?: { cls?: string; type?: string }): MockElement {
+      const child = new MockElement(tag, opts?.cls ?? '');
+      this.children.push(child);
+      return child;
+    }
+    createDiv(opts?: { cls?: string }): MockElement {
+      return this.createEl('div', opts);
+    }
+    createSpan(): MockElement {
+      return this.createEl('span');
+    }
+    empty(): void { this.children = []; }
+    addClass(): void {}
+    setAttribute(): void {}
+    setText(value: string): void { this.text = value; }
+    getText(): string { return this.text; }
+    toggleClass(cls: string, on?: boolean): void {
+      const names = new Set(this.cls.split(' ').filter(Boolean));
+      if (on) names.add(cls);
+      else names.delete(cls);
+      this.cls = [...names].join(' ');
+    }
+    hasClass(cls: string): boolean { return this.cls.split(' ').includes(cls); }
+    addEventListener(name: string, cb: () => void): void { this.listeners.set(name, cb); }
+    fire(name: string): void { this.listeners.get(name)?.(); }
+    querySelectorAll(): MockElement[] { return []; }
+    getByClass(cls: string): MockElement[] {
+      const found: MockElement[] = [];
+      const walk = (node: MockElement): void => {
+        if (node.cls.split(' ').includes(cls)) found.push(node);
+        node.children.forEach(walk);
+      };
+      this.children.forEach(walk);
+      return found;
+    }
+  }
+
   class MockModal {
-    contentEl = { empty() {} };
-    modalEl = { addClass() {} };
+    contentEl = new MockElement();
+    modalEl = new MockElement();
     constructor(public app: unknown) {}
     open() { openedExportModal = this; }
     close() {}
@@ -786,7 +830,15 @@ try {
     (id: string) => {
       if (id === 'obsidian') {
         return {
-          ButtonComponent: class {},
+          ButtonComponent: class {
+            text = '';
+            disabled = false;
+            constructor(_el?: unknown) {}
+            setButtonText(value: string) { this.text = value; return this; }
+            setCta() { return this; }
+            setDisabled(value: boolean) { this.disabled = value; return this; }
+            onClick(_cb: () => void) { return this; }
+          },
           FileSystemAdapter,
           Modal: MockModal,
           Setting: class {
@@ -891,7 +943,7 @@ try {
     '.git/HEAD': 'ref: refs/heads/main'
   });
   writePlugin(srcPlugins, 'alpha-newer-in-target', '1.0.0');
-  writePlugin(srcPlugins, 'beta-upgrade', '1.5.0');
+  writePlugin(srcPlugins, 'beta-upgrade', '1.5.0', { 'data.json': '{"beta":1}' });
   writePlugin(srcPlugins, 'quick-plugin-switcher', '9.5.0', {
     'data.json': '{"saved":true}',
     'community-catalog.json': '{"cached":true}',
@@ -1043,8 +1095,101 @@ try {
   await exportMod.exportPluginsToOtherVault(exportApp, exportPlugin);
   assert.equal(exportConfirms.length, 0);
   assert.deepEqual([...openedExportModal.selectedIds], ['zeta-zip']);
-  assert.equal(openedExportModal.copyPluginData, true);
   assert.equal(openedExportModal.syncEnabledState, true);
+  // Data is per plugin now: only plugins whose source folder has a data.json start checked.
+  assert.deepEqual([...openedExportModal.dataIds].sort(), [
+    'beta-upgrade',
+    'quick-plugin-switcher',
+    'zeta-zip'
+  ]);
+  assert.deepEqual(
+    openedExportModal.config.candidates
+      .map((c: any) => [c.id, c.hasSourceData])
+      .sort((left: any[], right: any[]) => left[0].localeCompare(right[0])),
+    [
+      ['alpha-newer-in-target', false],
+      ['beta-upgrade', true],
+      ['quick-plugin-switcher', true],
+      ['zeta-zip', true]
+    ]
+  );
+  // A folder without data.json is reported as such, and an unreadable file does not throw.
+  assert.equal(exportMod.hasSourceDataFile(fs, path, path.join(srcPlugins, 'alpha-newer-in-target')), false);
+  fs.writeFileSync(path.join(srcPlugins, 'alpha-newer-in-target', 'data.json'), '{}');
+  assert.equal(exportMod.hasSourceDataFile(fs, path, path.join(srcPlugins, 'alpha-newer-in-target')), true);
+  assert.equal(exportMod.hasSourceDataFile(fs, path, path.join(srcPlugins, 'does-not-exist')), false);
+
+  // Render the modal: one Data box per plugin, outside the selection label.
+  openedExportModal.onOpen();
+  const dataBoxes: Map<string, any> = openedExportModal.dataRows;
+  assert.deepEqual([...dataBoxes.keys()], [
+    'quick-plugin-switcher',
+    'alpha-newer-in-target',
+    'beta-upgrade',
+    'zeta-zip'
+  ]);
+  assert.equal(openedExportModal.contentEl.getByClass('qps-export-data').length, 4);
+  // A plugin without data.json can never carry data, even once selected.
+  assert.equal(dataBoxes.get('alpha-newer-in-target').input.disabled, true);
+  assert.equal(dataBoxes.get('alpha-newer-in-target').wrapper.hasClass('qps-export-data-disabled'), true);
+  // zeta-zip is not installed in the target, so this run pre-selects it: its Data box is active.
+  assert.equal(dataBoxes.get('zeta-zip').input.disabled, false);
+  assert.equal(dataBoxes.get('zeta-zip').input.checked, true);
+  assert.equal(dataBoxes.get('zeta-zip').wrapper.hasClass('qps-export-data-disabled'), false);
+  assert.equal(openedExportModal.dataIds.has('zeta-zip'), true);
+  // The other rows are unchecked, so their Data box is inactive but keeps its state.
+  assert.equal(dataBoxes.get('quick-plugin-switcher').input.disabled, true);
+  assert.equal(dataBoxes.get('quick-plugin-switcher').input.checked, true);
+  assert.equal(openedExportModal.countEl.getText(), '1 / 4 selected · 3 already installed · data for 1');
+  assert.equal(openedExportModal.exportButton.text, 'Export (1, data for 1)');
+
+  // Unchecking Data must not unselect the plugin (the box lives outside the label).
+  dataBoxes.get('zeta-zip').input.checked = false;
+  dataBoxes.get('zeta-zip').input.fire('change');
+  assert.equal(openedExportModal.dataIds.has('zeta-zip'), false);
+  assert.equal(openedExportModal.selectedIds.has('zeta-zip'), true);
+  assert.equal(openedExportModal.countEl.getText(), '1 / 4 selected · 3 already installed');
+  assert.equal(openedExportModal.exportButton.text, 'Export (1)');
+
+  // Deselecting keeps the Data choice, so re-selecting restores it.
+  dataBoxes.get('zeta-zip').input.checked = true;
+  dataBoxes.get('zeta-zip').input.fire('change');
+  openedExportModal.checkboxes.get('zeta-zip').checked = false;
+  openedExportModal.checkboxes.get('zeta-zip').fire('change');
+  assert.equal(dataBoxes.get('zeta-zip').input.disabled, true);
+  assert.equal(openedExportModal.dataIds.has('zeta-zip'), true);
+  openedExportModal.checkboxes.get('zeta-zip').checked = true;
+  openedExportModal.checkboxes.get('zeta-zip').fire('change');
+  assert.equal(dataBoxes.get('zeta-zip').input.checked, true);
+
+  // Confirm dialog counts replaced vs kept data on the selected existing plugins.
+  exportConfirms.length = 0;
+  confirmAnswer = false;
+  openedExportModal.checkboxes.get('zeta-zip').checked = false;
+  openedExportModal.checkboxes.get('zeta-zip').fire('change');
+  // Two installed plugins selected: QPS keeps its data, beta-upgrade does not.
+  openedExportModal.checkboxes.get('quick-plugin-switcher').checked = true;
+  openedExportModal.checkboxes.get('quick-plugin-switcher').fire('change');
+  openedExportModal.checkboxes.get('beta-upgrade').checked = true;
+  openedExportModal.checkboxes.get('beta-upgrade').fire('change');
+  dataBoxes.get('beta-upgrade').input.checked = false;
+  dataBoxes.get('beta-upgrade').input.fire('change');
+  assert.equal(
+    openedExportModal.countEl.getText(),
+    '2 / 4 selected · 3 already installed · data for 1'
+  );
+  openedExportModal.runExport();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(exportConfirms.length, 1);
+  assert.ok(
+    (exportConfirms[0] ?? '').includes(
+      'Data will be replaced for 1 of them (1 will keep the target data.json).'
+    ),
+    exportConfirms[0]
+  );
+  // Both selections are dropped from the payload when the confirmation is declined.
+  assert.equal(fs.existsSync(path.join(dstPlugins, 'beta-upgrade', 'data.json')), false);
+  confirmAnswer = true;
 
   // copyPluginDirectoryAtomic with copyData: false copies ZIP subfolders/assets while keeping target data.json.
   fs.writeFileSync(path.join(dstPlugins, 'beta-upgrade', 'data.json'), '{"keepTarget":true}');
