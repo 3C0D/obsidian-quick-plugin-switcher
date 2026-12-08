@@ -711,8 +711,8 @@
 
 .qps-export-toolbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
   gap: 8px;
   padding: 6px 8px;
   border: 1px solid var(--background-modifier-border);
@@ -735,8 +735,29 @@
   white-space: nowrap;
 }
 
+/* Second toolbar row: headers aligned on the columns of the list below. */
+.qps-import-headers {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  /* Lines up with .qps-export-row content: list border (1) + list padding (4) + row padding (8). */
+  padding: 2px 13px;
+  border: 1px solid var(--background-modifier-border);
+  border-top: none;
+  border-bottom: none;
+  background-color: var(--background-secondary);
+}
+
+.qps-import-header-spacer {
+  flex: 1 1 auto;
+}
+
 .qps-export-count {
+  flex: 1 1 auto;
   color: var(--text-muted);
+  text-align: right;
+  white-space: nowrap;
 }
 
 .qps-export-list {
@@ -745,6 +766,10 @@
   border: 1px solid var(--background-modifier-border);
   border-radius: 0 0 var(--radius-s) var(--radius-s);
   padding: 4px;
+}
+
+.qps-import-headers + .qps-export-list {
+  border-top: 1px solid var(--background-modifier-border);
 }
 
 .qps-export-row {
@@ -890,12 +915,6 @@
   flex: 1 1 auto;
   min-width: 0;
   cursor: pointer;
-}
-
-.qps-import-toolbar-right {
-  display: flex;
-  align-items: center;
-  gap: 12px;
 }
 
 .qps-import-source-header,

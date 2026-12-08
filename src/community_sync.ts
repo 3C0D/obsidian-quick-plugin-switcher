@@ -455,20 +455,15 @@ class ImportFromVaultModal extends Modal {
 		});
 		this.dataAllCheckbox = dataAll;
 
-		const toolbarRight = toolbar.createDiv({ cls: 'qps-import-toolbar-right' });
-		this.countEl = toolbarRight.createSpan({ cls: 'qps-export-count' });
-		toolbarRight.createSpan({
-			cls: 'qps-import-source-header',
-			text: 'Source'
-		});
-		toolbarRight.createSpan({
-			cls: 'qps-import-data-header',
-			text: 'Data'
-		});
-		toolbarRight.createSpan({
-			cls: 'qps-import-enabled-header',
-			text: 'Enable'
-		});
+		this.countEl = toolbar.createSpan({ cls: 'qps-export-count' });
+
+		// Column headers get their own row so they line up with the values below, and the
+		// summary keeps the whole first row instead of being squeezed into it.
+		const headers = contentEl.createDiv({ cls: 'qps-import-headers' });
+		headers.createSpan({ cls: 'qps-import-header-spacer' });
+		headers.createSpan({ cls: 'qps-import-source-header', text: 'Source' });
+		headers.createSpan({ cls: 'qps-import-data-header', text: 'Data' });
+		headers.createSpan({ cls: 'qps-import-enabled-header', text: 'Enable' });
 
 		const listEl = contentEl.createDiv({ cls: 'qps-export-list' });
 		this.checkboxes.clear();
