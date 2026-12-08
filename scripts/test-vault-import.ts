@@ -1241,14 +1241,14 @@ try {
   fs.rmSync(path.join(dstPlugins, 'quick-plugin-switcher'), { recursive: true, force: true });
   writePlugin(dstPlugins, 'quick-plugin-switcher', '9.4.0', { 'data.json': '{"oldQps":true}' });
 
-  // Full export mode leaves already-installed plugins unchecked by default and labels Official / Unofficial.
+  // Full export mode pre-selects nothing (QPS is already in the target here) and labels Official / Unofficial.
   fs.rmSync(path.join(dstPlugins, 'zeta-zip'), { recursive: true, force: true });
   exportConfirms.length = 0;
   openedExportModal = null;
   exportDialogAnswers = [[dstVault]];
   await exportMod.exportPluginsToOtherVault(exportApp, exportPlugin);
   assert.equal(exportConfirms.length, 0);
-  assert.deepEqual([...openedExportModal.selectedIds], ['zeta-zip']);
+  assert.deepEqual([...openedExportModal.selectedIds], [], 'nothing is pre-selected');
   assert.equal(openedExportModal.syncEnabledState, true);
   // Data is per plugin now: only plugins whose source folder has a data.json start checked.
   assert.deepEqual([...openedExportModal.dataIds].sort(), [
@@ -1286,14 +1286,22 @@ try {
   // A plugin without data.json can never carry data, even once selected.
   assert.equal(dataBoxes.get('alpha-newer-in-target').input.disabled, true);
   assert.equal(dataBoxes.get('alpha-newer-in-target').wrapper.hasClass('qps-export-data-disabled'), true);
-  // zeta-zip is not installed in the target, so this run pre-selects it: its Data box is active.
-  assert.equal(dataBoxes.get('zeta-zip').input.disabled, false);
+  // Nothing is pre-selected, so every Data box is inactive but keeps its default state.
+  assert.equal(dataBoxes.get('zeta-zip').input.disabled, true);
   assert.equal(dataBoxes.get('zeta-zip').input.checked, true);
-  assert.equal(dataBoxes.get('zeta-zip').wrapper.hasClass('qps-export-data-disabled'), false);
+  assert.equal(dataBoxes.get('zeta-zip').wrapper.hasClass('qps-export-data-disabled'), true);
   assert.equal(openedExportModal.dataIds.has('zeta-zip'), true);
-  // The other rows are unchecked, so their Data box is inactive but keeps its state.
   assert.equal(dataBoxes.get('quick-plugin-switcher').input.disabled, true);
   assert.equal(dataBoxes.get('quick-plugin-switcher').input.checked, true);
+  assert.equal(openedExportModal.countEl.getText(), '0 / 4 selected · 3 already installed');
+  assert.equal(openedExportModal.exportButton.text, 'Export');
+  assert.equal(openedExportModal.exportButton.disabled, true, 'Export stays disabled with no selection');
+
+  // Selecting a row activates its Data box.
+  openedExportModal.checkboxes.get('zeta-zip').checked = true;
+  openedExportModal.checkboxes.get('zeta-zip').fire('change');
+  assert.equal(dataBoxes.get('zeta-zip').input.disabled, false);
+  assert.equal(dataBoxes.get('zeta-zip').wrapper.hasClass('qps-export-data-disabled'), false);
   assert.equal(openedExportModal.countEl.getText(), '1 / 4 selected · 3 already installed · data for 1');
   assert.equal(openedExportModal.exportButton.text, 'Export (1, data for 1)');
 
@@ -1385,37 +1393,40 @@ try {
   closes.length = 0;
   await openedExportModal.runExport();
   assert.equal(closes.length, 1, 'a successful export closes the modal');
-  // A broken state sync must not swallow the outcome: files are copied, the notice fires,
+  // A throw after the copy must not swallow the outcome: files are copied, the notice fires,
   // and the modal still closes.
   closes.length = 0;
   const noticesBefore = exportNotices.length;
-  const originalSync = exportMod.syncTargetCommunityPlugins;
-  exportMod.syncTargetCommunityPlugins = () => {
-    throw new Error('simulated community-plugins.json failure');
-  };
+  // An unreadable settings entry used to throw outside any guard.
   const originalIsPlatformDependent = exportPlugin.isPlatformDependent;
   exportPlugin.isPlatformDependent = () => {
     throw new Error('simulated platform policy failure');
   };
   fs.writeFileSync(communityPluginsFile, '["existing-same"]');
   fs.rmSync(path.join(dstPlugins, 'zeta-zip'), { recursive: true, force: true });
+  fs.rmSync(path.join(dstPlugins, 'quick-plugin-switcher'), { recursive: true, force: true });
   openedExportModal = null;
   exportDialogAnswers = [[dstVault]];
   await exportMod.exportPluginsToOtherVault(exportApp, exportPlugin);
+  // Nothing is pre-selected any more, so pick QPS explicitly.
+  openedExportModal.selectedIds.add('quick-plugin-switcher');
   await openedExportModal.runExport();
-  exportMod.syncTargetCommunityPlugins = originalSync;
   exportPlugin.isPlatformDependent = originalIsPlatformDependent;
   assert.equal(closes.length, 1, 'the modal closes even when the state sync fails');
   assert.ok(
     exportNotices.length > noticesBefore && exportNotices.some((m) => m.startsWith('Exported')),
     'the export notice is still reported'
   );
-  assert.equal(fs.existsSync(path.join(dstPlugins, 'zeta-zip')), true, 'the files are there');
-  // The state sync failed on purpose, so community-plugins.json is left untouched here.
+  assert.equal(
+    fs.existsSync(path.join(dstPlugins, 'quick-plugin-switcher', 'main.js')),
+    true,
+    'the files are there'
+  );
+  // The state sync still ran: a failing platform lookup does not block it.
   assert.equal(
     JSON.parse(fs.readFileSync(communityPluginsFile, 'utf8')).includes('quick-plugin-switcher'),
-    false,
-    'the failed sync wrote nothing'
+    true,
+    'the enabled state is still synced'
   );
   fs.rmSync(path.join(dstPlugins, 'quick-plugin-switcher'), { recursive: true, force: true });
   writePlugin(dstPlugins, 'quick-plugin-switcher', '9.4.0', { 'data.json': '{"oldQps":true}' });
@@ -1430,7 +1441,8 @@ try {
   exportConfirms.length = 0;
   exportDialogAnswers = [[dstVault]];
   await exportMod.exportPluginsToOtherVault(exportApp, exportPlugin);
-  assert.deepEqual([...openedExportModal.selectedIds], ['zeta-zip']);
+  assert.deepEqual([...openedExportModal.selectedIds], []);
+  openedExportModal.selectedIds.add('zeta-zip');
   openedExportModal.selectedIds.add('beta-upgrade');
   await openedExportModal.runExport();
   assert.deepEqual(JSON.parse(fs.readFileSync(communityPluginsFile, 'utf8')), [

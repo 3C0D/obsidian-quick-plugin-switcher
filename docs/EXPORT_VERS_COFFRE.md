@@ -24,7 +24,7 @@ Fiche de référence pour **Export plugins to another Vault** / **Export only QP
    - toggle **Sync enabled state** (activé par défaut) et case **Data** par plugin (voir *Principes retenus*) ;
    - case maîtresse **Select all** + compteur de sélection ;
    - **QPS épinglé tout en haut**, suivi d’un séparateur, puis les autres plugins triés par nom ;
-   - pré-cochage : **Export plugins** coche uniquement les plugins *absents* du coffre cible ;
+   - pré-cochage : **aucun plugin n’est coché d’avance**, sauf QPS elle-même quand elle n’existe pas encore dans la cible ; 
    - badges `Official` / `Unofficial` et version (`semver`) : `New`, `Installed (vX)`, `Installed · Update vA → vB`, `⚠ Target is newer (vB > vA)` ;
    - compteur et bouton résument la sélection effective : `Export (N, data for M)`.
 

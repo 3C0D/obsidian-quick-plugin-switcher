@@ -877,8 +877,13 @@ class ExportToVaultModal extends Modal {
 		private readonly config: ExportModalConfig
 	) {
 		super(app);
+		// Nothing is pre-selected: a pre-filled list made it easy to export more than intended.
+		// The exception is QPS itself, which this shortcut exists for and which is never in the way.
+		const qpsCandidate = config.candidates.find((item) => item.isSelf);
+		if (qpsCandidate && !qpsCandidate.existsInTarget) {
+			this.selectedIds.add(qpsCandidate.id);
+		}
 		for (const candidate of config.candidates) {
-			if (!candidate.existsInTarget) this.selectedIds.add(candidate.id);
 			// Default mirrors the previous "Copy plugin data" default: everything that has data.
 			if (candidate.hasSourceData) this.dataIds.add(candidate.id);
 		}
