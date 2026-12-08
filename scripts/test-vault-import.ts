@@ -278,8 +278,16 @@ try {
       ['u-unofficial', 'unofficial', false]
     ]
   );
-  assert.equal(openedImportModal.copyPluginData, true);
   assert.equal(openedImportModal.syncEnabledState, true);
+  // Data is per plugin: only source folders with a data.json start checked.
+  assert.deepEqual([...openedImportModal.dataIds].sort(), ['p', 'u-unofficial']);
+  assert.deepEqual(
+    openedImportModal.config.candidates.map((c: any) => [c.id, c.hasSourceData]),
+    [
+      ['p', true],
+      ['u-unofficial', true]
+    ]
+  );
   assert.equal(openedImportModal.enabledStates.get('p'), true);
   assert.equal(openedImportModal.enabledStates.get('u-unofficial'), false);
 
@@ -309,14 +317,15 @@ try {
   assert.equal(reOpenCalls, 1);
   assert.ok(String(notices[0]).includes('🚀'));
 
-  // Re-import existing plugin with copyPluginData=false preserves local data.json and asks overwrite confirmation.
+  // Re-import an existing plugin with its Data box unchecked keeps the local data.json and asks for confirmation.
   fs.writeFileSync(path.join(curPlugins, 'p', 'data.json'), '{"local":true}');
   modal.app.plugins.manifests.p = { id: 'p', name: 'Plugin P', version: '2.0.0' };
   await run([[source]], path.join(source, '.custom'));
   assert.deepEqual([...openedImportModal.selectedIds], []); // Both already exist in target.
   assert.equal(openedImportModal.config.candidates[0].status, 'downgrade');
   openedImportModal.selectedIds.add('p');
-  openedImportModal.copyPluginData = false;
+  openedImportModal.dataIds.delete('p');
+  openedImportModal.syncDataRowStates();
   openedImportModal.enabledStates.set('p', false);
   disableAndSaveCalls.length = 0;
   clearedTempSwitches.length = 0;
@@ -329,6 +338,62 @@ try {
   assert.deepEqual(disableAndSaveCalls, ['p']);
   assert.deepEqual(clearedTempSwitches, ['p']);
   assert.deepEqual(cancelledDelays, ['p']);
+
+  // A row that is not selected shows an inactive Data box but keeps the user's choice.
+  const fakeDataRows = new Map<string, any>();
+  const makeRow = (id: string, hasSourceData: boolean) => {
+    const classes = new Set<string>();
+    const entry = {
+      hasSourceData,
+      input: { disabled: hasSourceData ? false : true, checked: true },
+      wrapper: {
+        toggleClass: (cls: string, on: boolean) => {
+          if (on) classes.add(cls);
+          else classes.delete(cls);
+        },
+        hasClass: (cls: string) => classes.has(cls)
+      }
+    };
+    fakeDataRows.set(id, entry);
+    return entry;
+  };
+  const realDataRows = openedImportModal.dataRows;
+  const pRow = makeRow('p', true);
+  const uRow = makeRow('u-unofficial', true);
+  const noDataRow = makeRow('no-data', false);
+  openedImportModal.dataRows = fakeDataRows;
+  openedImportModal.selectedIds.add('p');
+  openedImportModal.selectedIds.delete('u-unofficial');
+  openedImportModal.syncDataRowStates();
+  assert.equal(pRow.input.disabled, false, 'selected row with data keeps its box active');
+  assert.equal(uRow.input.disabled, true, 'unselected row shows an inactive Data box');
+  assert.equal(uRow.wrapper.hasClass('qps-export-data-disabled'), true);
+  assert.equal(uRow.input.checked, true, 'the Data choice survives a deselection');
+  assert.equal(noDataRow.input.disabled, true, 'no data.json means a disabled Data box');
+  openedImportModal.selectedIds.delete('p');
+  openedImportModal.importing = true;
+  openedImportModal.syncDataRowStates();
+  assert.equal(pRow.input.disabled, true, 'Data boxes are frozen while importing');
+  openedImportModal.importing = false;
+  openedImportModal.dataRows = realDataRows;
+
+  // Mixed re-import: only the plugin whose Data box is checked replaces the local data.json.
+  fs.writeFileSync(path.join(curPlugins, 'u-unofficial', 'data.json'), '{"local-u":true}');
+  await run([[source]], path.join(source, '.custom'));
+  openedImportModal.selectedIds.add('p');
+  openedImportModal.selectedIds.add('u-unofficial');
+  openedImportModal.dataIds.delete('u-unofficial');
+  importConfirms.length = 0;
+  await openedImportModal.runImport();
+  assert.equal(importConfirms.length, 1);
+  assert.ok(
+    (importConfirms[0] ?? '').includes(
+      'Data will be replaced for 1 of them (1 will keep the existing data.json).'
+    ),
+    importConfirms[0]
+  );
+  assert.equal(fs.readFileSync(path.join(curPlugins, 'p', 'data.json'), 'utf8'), '{"src":true}');
+  assert.equal(fs.readFileSync(path.join(curPlugins, 'u-unofficial', 'data.json'), 'utf8'), '{"local-u":true}');
 
   // readVaultEnabledPluginIds merges delayed & platform-bound enabled plugins from source QPS data.json.
   const qpsCfg = path.join(root, 'qps-source-cfg');

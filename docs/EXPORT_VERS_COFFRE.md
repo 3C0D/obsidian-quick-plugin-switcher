@@ -40,6 +40,8 @@ Fiche de référence pour **Export plugins to another Vault** / **Export only QP
 - la colonne **Source** (`●` vert = activé dans le coffre source, `○` gris = désactivé), incluant les plugins différés ou ciblés Desktop/Mobile lus dans le `data.json` de QPS du coffre source ;
 - un switch **Enable** individuel par ligne (modifiable indépendamment du toggle global) ;
 - le toggle **Sync enabled state** pré-remplit les switches : activé = reprend l’état d’activation du coffre **source** (et son **délai au démarrage**, s’il y en a un — la valeur `time` du `data.json` QPS source) ; désactivé = conserve l’état du coffre **local** (local activé ⇒ activé, local désactivé ⇒ désactivé, nouveaux plugins importés désactivés, aucun délai importé) ;
-- le rechargement à chaud des manifests (`loadManifests()`) et une notice avec l’icône fusée (`rocket`) pour lancer la recherche de mises à jour.
+- le rechargement à chaud des manifests (`loadManifests()`) et une notice avec l’icône fusée (`rocket`) pour lancer la recherche de mises à jour, qui rappelle aussi de redémarrer Obsidian si un plugin importé n’apparaît pas.
+
+La case **Data** est strictement la même qu’à l’export : une par ligne, cochée d’avance si le dossier source contient un `data.json`, désactivée et infobulle sinon, grisée mais mémorisée hors sélection, et elle ne coche jamais la ligne. Le message de confirmation compte les `data.json` locaux remplacés et ceux conservés. QPS n’est pas proposé à l’import.
 
 ![Fenêtre Import plugins from another vault](../img/import_vault_modal.png)

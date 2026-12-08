@@ -904,6 +904,19 @@
   text-align: center;
 }
 
+.qps-import-data-header {
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+  font-weight: var(--font-medium);
+  text-align: center;
+  min-width: 52px;
+}
+
+.qps-import-data {
+  min-width: 52px;
+  justify-content: center;
+}
+
 .qps-import-source-dot {
   display: inline-block;
   width: 8px;
