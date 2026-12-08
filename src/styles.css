@@ -678,6 +678,17 @@
 
 .qps-export-modal {
   width: min(600px, 92vw);
+  /* The list scrolls, the modal itself never does: no second scrollbar. */
+  max-height: min(85vh, 760px);
+  overflow: hidden;
+}
+
+.qps-export-modal .modal-content {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  max-height: inherit;
+  overflow: hidden;
 }
 
 .qps-export-target {
@@ -710,6 +721,7 @@
 }
 
 .qps-export-toolbar {
+  flex: 0 0 auto;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -738,6 +750,7 @@
 /* Second toolbar row: headers aligned on the columns of the list below. */
 .qps-import-headers {
   box-sizing: border-box;
+  flex: 0 0 auto;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -761,8 +774,11 @@
 }
 
 .qps-export-list {
+  flex: 0 1 auto;
+  min-height: 0;
   max-height: 360px;
   overflow-y: auto;
+  overflow-x: hidden;
   border: 1px solid var(--background-modifier-border);
   border-radius: 0 0 var(--radius-s) var(--radius-s);
   padding: 4px;
@@ -898,6 +914,7 @@
 }
 
 .qps-export-actions {
+  flex: 0 0 auto;
   display: flex;
   justify-content: flex-end;
   gap: 8px;
@@ -969,6 +986,7 @@
 }
 
 .qps-import-footer {
+  flex: 0 0 auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
