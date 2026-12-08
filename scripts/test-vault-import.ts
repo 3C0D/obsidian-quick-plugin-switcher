@@ -1199,6 +1199,8 @@ try {
     path.join(dstVault, '.obsidian')
   ]);
   // Only-QPS is a shortcut: cancel opens nothing and writes nothing.
+  // Put an older QPS in the target so the dialog has two versions to compare.
+  writePlugin(dstPlugins, 'quick-plugin-switcher', '9.4.0', { 'data.json': '{"oldQps":true}' });
   exportConfirms.length = 0;
   openedExportModal = null;
   qpsDialogs = [];
@@ -1211,6 +1213,12 @@ try {
   assert.ok(
     qpsDialogs[0].message?.includes('already installed in "dst-vault"'),
     qpsDialogs[0].message
+  );
+  // Both versions are shown when QPS is already there: the target one first, the exported one second.
+  assert.equal(
+    qpsDialogs[0].message,
+    'Quick Plugin Switcher is already installed in "dst-vault" (9.4.0 → 9.5.0).',
+    'the overwrite message compares the two versions'
   );
   assert.equal(
     qpsDialogs[0].message?.includes('Continue?'),
@@ -1285,6 +1293,11 @@ try {
   exportDialogAnswers = [[dstVault]];
   await exportMod.exportPluginsToOtherVault(exportApp, exportPlugin, { onlyQps: true });
   assert.equal(qpsDialogs.length, 1, 'a fresh install also asks about data');
+  assert.equal(
+    qpsDialogs[0].message,
+    'Quick Plugin Switcher will be installed in "dst-vault" (9.5.0).',
+    'a fresh install shows the exported version only'
+  );
   assert.equal(openedExportModal, null);
   assert.equal(
     fs.existsSync(path.join(dstPlugins, 'quick-plugin-switcher', 'data.json')),

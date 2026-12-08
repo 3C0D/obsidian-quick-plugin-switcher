@@ -597,20 +597,19 @@ function buildQpsExistsMessage(
 ): string {
 	// The dialog already offers Cancel / Overwrite and the data checkbox below, so the message
 	// only says what would be replaced - no "Continue?", no duplicated settings wording.
-	if (candidate.status === 'downgrade' && candidate.targetVersion) {
+	if (!candidate.targetVersion) {
+		return `Quick Plugin Switcher is already installed in "${vaultLabel}".`;
+	}
+	if (candidate.status === 'downgrade') {
 		return (
-			`Quick Plugin Switcher is already installed in "${vaultLabel}" with a newer version ` +
+			`Quick Plugin Switcher is already installed in "${vaultLabel}" ` +
 			`(${candidate.targetVersion} > ${candidate.sourceVersion}): exporting would downgrade it.`
 		);
 	}
-	if (candidate.status === 'upgrade' && candidate.targetVersion) {
-		return (
-			`Quick Plugin Switcher is already installed in "${vaultLabel}" ` +
-			`(${candidate.targetVersion} → ${candidate.sourceVersion}).`
-		);
-	}
-	const versionLabel = candidate.targetVersion ? ` (${candidate.targetVersion})` : '';
-	return `Quick Plugin Switcher${versionLabel} is already installed in "${vaultLabel}".`;
+	return (
+		`Quick Plugin Switcher is already installed in "${vaultLabel}" ` +
+		`(${candidate.targetVersion} → ${candidate.sourceVersion}).`
+	);
 }
 
 /**
@@ -1365,7 +1364,7 @@ export async function exportPluginsToOtherVault(
 		const answer = await askQpsExportChoice(app, plugin, {
 			message: alreadyThere
 				? buildQpsExistsMessage(qpsCandidate, targetVaultLabel)
-				: `Quick Plugin Switcher will be installed in "${targetVaultLabel}".`,
+				: `Quick Plugin Switcher will be installed in "${targetVaultLabel}" (${qpsCandidate.sourceVersion}).`,
 			warning: openWarning,
 			confirmLabel: alreadyThere ? 'Overwrite' : 'Export',
 			includeData: qpsCandidate.hasSourceData
