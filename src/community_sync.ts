@@ -385,10 +385,9 @@ class ImportFromVaultModal extends Modal {
 
 	constructor(private readonly config: ImportModalConfig) {
 		super(config.parentModal.app);
+		// Nothing is pre-selected here either: the same rule as the export modal, which only
+		// pre-selects QPS and only when the target vault is missing it.
 		for (const candidate of config.candidates) {
-			if (!candidate.existsInTarget) {
-				this.selectedIds.add(candidate.id);
-			}
 			this.enabledStates.set(candidate.id, candidate.sourceEnabled);
 			// Default mirrors the previous "Copy plugin data" default: everything that has data.
 			if (candidate.hasSourceData) this.dataIds.add(candidate.id);

@@ -600,6 +600,12 @@ function buildQpsExistsMessage(
 	if (!candidate.targetVersion) {
 		return `Quick Plugin Switcher is already installed in "${vaultLabel}".`;
 	}
+	if (candidate.status === 'same') {
+		return (
+			`Quick Plugin Switcher is already installed in "${vaultLabel}" ` +
+			`(${candidate.targetVersion}, same version).`
+		);
+	}
 	if (candidate.status === 'downgrade') {
 		return (
 			`Quick Plugin Switcher is already installed in "${vaultLabel}" ` +
@@ -794,6 +800,8 @@ interface QpsExportDialogOptions {
 	warning?: string;
 	confirmLabel: string;
 	includeData: boolean;
+	/** False when the source QPS folder has no data.json: the box is shown but cannot be ticked. */
+	dataAvailable: boolean;
 	onResolve: (includeData: boolean | null) => void;
 }
 
@@ -836,10 +844,16 @@ class QpsExportConfirmModal extends Modal {
 			cls: 'qps-export-data-label qps-confirm-data'
 		});
 		const dataInput = dataLabel.createEl('input', { type: 'checkbox' });
-		dataInput.checked = this.includeData;
+		dataInput.checked = this.includeData && this.options.dataAvailable;
 		dataLabel.createSpan({
 			text: 'Plugin data (groups, notes folder, startup rules)'
 		});
+		if (!this.options.dataAvailable) {
+			dataInput.disabled = true;
+			dataLabel.addClass('qps-export-data-disabled');
+			dataLabel.title = 'This vault has no plugin data to export.';
+			this.includeData = false;
+		}
 		dataInput.addEventListener('change', () => {
 			this.includeData = dataInput.checked;
 		});
@@ -899,7 +913,7 @@ class ExportToVaultModal extends Modal {
 	) {
 		super(app);
 		// Nothing is pre-selected: a pre-filled list made it easy to export more than intended.
-		// The exception is QPS itself, which this shortcut exists for and which is never in the way.
+		// The exception is QPS itself, only when the target vault does not have it yet.
 		const qpsCandidate = config.candidates.find((item) => item.isSelf);
 		if (qpsCandidate && !qpsCandidate.existsInTarget) {
 			this.selectedIds.add(qpsCandidate.id);
@@ -1184,7 +1198,13 @@ class ExportToVaultModal extends Modal {
 export function askQpsExportChoice(
 	app: App,
 	plugin: QuickPluginSwitcher,
-	options: { message: string; warning?: string; confirmLabel: string; includeData: boolean }
+	options: {
+		message: string;
+		warning?: string;
+		confirmLabel: string;
+		includeData: boolean;
+		dataAvailable: boolean;
+	}
 ): Promise<boolean | null> {
 	return new Promise((resolve) => {
 		if (plugin.isUnloading()) {
@@ -1197,6 +1217,7 @@ export function askQpsExportChoice(
 			warning: options.warning,
 			confirmLabel: options.confirmLabel,
 			includeData: options.includeData,
+			dataAvailable: options.dataAvailable,
 			onResolve: resolve
 		}).open();
 	});
@@ -1367,7 +1388,8 @@ export async function exportPluginsToOtherVault(
 				: `Quick Plugin Switcher will be installed in "${targetVaultLabel}" (${qpsCandidate.sourceVersion}).`,
 			warning: openWarning,
 			confirmLabel: alreadyThere ? 'Overwrite' : 'Export',
-			includeData: qpsCandidate.hasSourceData
+			includeData: qpsCandidate.hasSourceData,
+			dataAvailable: qpsCandidate.hasSourceData
 		});
 		if (answer === null || plugin.isUnloading()) return;
 		try {
@@ -1379,7 +1401,11 @@ export async function exportPluginsToOtherVault(
 				targetVaultLabel,
 				targetIsOpen,
 				chosen: [qpsCandidate],
-				dataIds: answer ? new Set([qpsCandidate.id]) : new Set<string>(),
+				// No source data.json means nothing to copy, whatever the dialog could report back.
+				dataIds:
+					answer && qpsCandidate.hasSourceData
+						? new Set([qpsCandidate.id])
+						: new Set<string>(),
 				syncEnabledState: true
 			});
 		} catch (error) {

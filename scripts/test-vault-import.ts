@@ -307,6 +307,10 @@ try {
   openedImportModal.enabledStates.set('u-unofficial', true);
 
   // Execute live import: copies both official & unofficial folders, reloads manifests, applies per-row switches, shows rocket notice.
+  // Like the export modal, the import starts with nothing selected.
+  assert.deepEqual([...openedImportModal.selectedIds], [], 'the import pre-selects nothing');
+  openedImportModal.selectedIds.add('p');
+  openedImportModal.selectedIds.add('u-unofficial');
   await openedImportModal.runImport();
   const curPlugins = path.join(current, '.custom', 'plugins');
   assert.equal(fs.readFileSync(path.join(curPlugins, 'p', 'data.json'), 'utf8'), '{"src":true}');
@@ -906,6 +910,7 @@ try {
   // The only-QPS confirmation is a Modal too: answer it as soon as it opens.
   let qpsDialogs: {
     includeData: boolean | null;
+    dataAvailable: boolean | null;
     answer: boolean | null;
     message?: string;
     warning?: string;
@@ -919,13 +924,19 @@ try {
     constructor(public app: unknown) {}
     open() {
       const dialog = this as unknown as {
-        options?: { onResolve?: (v: boolean | null) => void; message?: string; warning?: string };
+        options?: {
+          onResolve?: (v: boolean | null) => void;
+          message?: string;
+          warning?: string;
+          dataAvailable?: boolean;
+        };
         includeData?: boolean;
         onClose?: () => void;
       };
       if (dialog.options?.onResolve) {
         qpsDialogs.push({
           includeData: dialog.includeData ?? null,
+          dataAvailable: dialog.options?.dataAvailable ?? null,
           answer: qpsDialogAnswer,
           message: dialog.options?.message,
           warning: dialog.options?.warning
@@ -1210,6 +1221,7 @@ try {
   assert.equal(exportDialogAnswers.length, 0);
   assert.equal(qpsDialogs.length, 1, 'the only-QPS dialog asks for the overwrite');
   assert.equal(qpsDialogs[0].includeData, true, 'the dialog pre-checks the data copy');
+  assert.equal(qpsDialogs[0].dataAvailable, true, 'the source has a data.json to offer');
   assert.ok(
     qpsDialogs[0].message?.includes('already installed in "dst-vault"'),
     qpsDialogs[0].message
@@ -1305,6 +1317,37 @@ try {
     'a fresh install without data ships no data.json'
   );
   assert.equal(fs.existsSync(path.join(dstPlugins, 'quick-plugin-switcher', 'main.js')), true);
+
+  // Same version on both sides: the message says so instead of a pointless "9.5.0 → 9.5.0".
+  fs.rmSync(path.join(dstPlugins, 'quick-plugin-switcher'), { recursive: true, force: true });
+  writePlugin(dstPlugins, 'quick-plugin-switcher', '9.5.0', { 'data.json': '{"oldQps":true}' });
+  qpsDialogs = [];
+  qpsDialogAnswer = false;
+  exportDialogAnswers = [[dstVault]];
+  await exportMod.exportPluginsToOtherVault(exportApp, exportPlugin, { onlyQps: true });
+  assert.equal(
+    qpsDialogs[0].message,
+    'Quick Plugin Switcher is already installed in "dst-vault" (9.5.0, same version).',
+    're-exporting the same version is said plainly'
+  );
+
+  // No data.json in the source: the box is still offered in the dialog, but flagged unavailable.
+  const srcQpsData = path.join(srcPlugins, 'quick-plugin-switcher', 'data.json');
+  const parkedQpsData = `${srcQpsData}.parked`;
+  fs.renameSync(srcQpsData, parkedQpsData);
+  qpsDialogs = [];
+  qpsDialogAnswer = true;
+  exportDialogAnswers = [[dstVault]];
+  await exportMod.exportPluginsToOtherVault(exportApp, exportPlugin, { onlyQps: true });
+  assert.equal(qpsDialogs.length, 1, 'the box is still shown without a data.json');
+  assert.equal(qpsDialogs[0].dataAvailable, false, 'the box cannot be ticked without a source data.json');
+  assert.equal(qpsDialogs[0].includeData, false, 'nothing to copy, so nothing is pre-checked');
+  assert.equal(
+    fs.readFileSync(path.join(dstPlugins, 'quick-plugin-switcher', 'data.json'), 'utf8'),
+    '{"oldQps":true}',
+    'an unavailable data box never overwrites the target data.json'
+  );
+  fs.renameSync(parkedQpsData, srcQpsData);
   fs.rmSync(path.join(dstPlugins, 'quick-plugin-switcher'), { recursive: true, force: true });
   writePlugin(dstPlugins, 'quick-plugin-switcher', '9.4.0', { 'data.json': '{"oldQps":true}' });
 
