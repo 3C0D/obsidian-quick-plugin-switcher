@@ -7,14 +7,28 @@ Ce document remplace `docs/AUDIT_PLUGIN_2026-12-06.md` comme base de travail et 
 
 1. Aucun code n'a été modifié. `yarn build`, `yarn lint` et 17/17 suites passent sur `master` (≈ 25 s au total, `test:catalog` à lui seul ≈ 6 s).
 2. L'audit du 4 décembre est périmé sur B1–B8, B10, B12–B14, R1, R2, R5, R8, R14, C1, C6 ; ses points encore ouverts sont repris en N-01 et suivants. R7, R9 et C1 n'étaient corrigés que sur l'ancienne branche : ils sont désormais dans `master`.
-3. Deux défauts hauts restent ouverts : les écritures concurrentes des notes partagées (N-01) et la synchronisation de `community-plugins.json` à l'export (N-02).
-4. Nouveau point de décision : le `data.json` de QPS est recopié dans le coffre cible par l'export (N-17). Il est indissociable de N-02 : les deux doivent être tranchés ensemble.
+3. Un défaut haut reste ouvert : les écritures concurrentes des notes partagées (N-01). N-02 est **corrigé** dans la PR #44 (voir la mise à jour ci-dessous).
+4. Le point de décision N-17 est **tranché** dans la PR #44 : le `data.json` de QPS ne voyage plus par effet de bord, il suit la case `Data` de sa ligne comme les autres plugins. N-02 et N-17 sont donc traités ensemble, comme prévu.
 5. La release ne lance ni lint ni tests (N-18) : un tag peut publier du code que la CI aurait refusé.
 6. La fenêtre détachée reste une **hypothèse** à tester dans Obsidian, pas un correctif (N-19) : `document` global dans 7 points d'appel vérifiés.
 7. Les tests sont classés suite par suite, avec mesure de durée et test de mutation (N-14) ; 16/17 suites échouent quand on casse le comportement qu'elles visent, avec des angles morts identifiés.
 8. Aucune suppression de suite proposée : chaque suite protège un comportement réel, y compris `test:desktop-filter` (fusion avec `test:platform` techniquement possible, gain négligeable → ne pas faire).
 9. `check:plugin-ids` dépend du réseau (fetch de la liste officielle) : confirmé, il doit rester hors CI.
 10. Dependabot est écarté explicitement ; `preversion` et le formatage Prettier global restent confinés à une session de maintenance séparée.
+
+## Mise à jour du soir — PR #44 (15 commits)
+
+La branche `arena/5d836fab-obsidian-quick-plugin-switcher` remplace le toggle global « Copy plugin data » par un choix **par plugin**, symétrique à l'export et à l'import. Conséquences sur cet audit :
+
+- **N-17 est tranché** (option B de la liste ci-dessous, sans le troisième toggle) : chaque ligne possède une case `Data`, et une case maîtresse **`Data for all`** dans la barre d'outils reprend le rôle de l'ancien toggle global. Le `data.json` de QPS n'est plus copié implicitement : il suit sa propre case, cochée par défaut comme les autres plugins qui ont un `data.json` source.
+- **N-02 est corrigé** : `qpsRulesWillBeInTarget(qpsPresent, enabledIds)` ne touche aux entrées différées/plateforme de `community-plugins.json` que si QPS est réellement présent **et** activé dans la cible ; la liste n'est plus amputée sur la seule présence du dossier.
+- Le raccourci **`Export only QPS`** n'ouvre plus la liste des plugins : une boîte de confirmation montre les versions (cible → source), l'avertissement « coffre cible ouvert » sur sa propre ligne, et la case `Plugin data (groups, notes folder, startup rules)`.
+- Présélection de l'export : **rien**, sauf QPS quand elle est absente de la cible.
+- UI des deux modales : en-têtes de colonnes sur leur propre rangée, une seule barre de défilement (la liste), fermeture de la modale après un export réussi.
+- `test:vault-import` couvre ces chemins (dialogue only-QPS annulé/Échap/avec et sans données, comparaison des deux versions, case maîtresse via `computeDataAllState`, fermeture de la modale, synchronisation de `community-plugins.json` en échec de plateforme).
+- Restent ouverts dans cet audit : N-01, N-18, N-20, et les points « plus tard ».
+
+---
 
 ## Conventions
 
@@ -136,7 +150,7 @@ Total mesuré : ≈ 25 s.
 | Id | Constat | Preuve (fichier / fonction) | Gravité | Coût | Décision |
 |---|---|---|---|---|---|
 | N-01 | Écritures concurrentes perdues sur les notes partagées ; `updateNotes` ne fait pas `.trim()` du dossier ; `reopenModals` ignore le rejet de `onOpen()` | `src/community_notes.ts` : `cb`, `deletePluginNote`, `updateNotes`, `reopenModals` | haute | moyen | corriger maintenant |
-| N-02 | Retrait d'entrées de `community-plugins.json` cible fondé sur les règles de la **source** et sur la simple présence du dossier QPS, sans annonce | `src/vault_export.ts` : `runExport`, `computeExportTargetEnabledState`, `syncTargetCommunityPlugins` | haute | moyen | corriger maintenant, **dans le même lot que N-17** |
+| N-02 | Retrait d'entrées de `community-plugins.json` cible fondé sur les règles de la **source** et sur la simple présence du dossier QPS, sans annonce | `src/vault_export.ts` : `runExport`, `computeExportTargetEnabledState`, `syncTargetCommunityPlugins` | haute | moyen | **corrigé dans la PR #44** (`qpsRulesWillBeInTarget`) |
 | N-03 | Contraste thème clair : couleur de texte forcée, aucune règle `.theme-light` | `src/styles.css`, `.qps-official-plugin input` | faible/moyenne (visuel = hypothèse) | faible | corriger maintenant |
 | N-04 | « Show/hide group content » absent du menu de groupe communauté sur desktop, alors qu'il existe côté installés ; compteur « By Group » basé sur `Object.keys(commPlugins)` | `src/groups.ts` : `groupMenuCPM`, `byGroupDropdowns` | faible | faible | corriger maintenant |
 | N-05 | Minuteurs bruts non rattachés au cycle de vie (`setTimeout` nus) | `src/groups.ts` `editGroupName`, `src/modal_utils.ts` `pressDelay`, `focusSearchInput` | moyenne | faible | plus tard |
@@ -151,7 +165,7 @@ Total mesuré : ≈ 25 s.
 | N-14 | Classement des tests + angles morts mesurés (voir tableau ci-dessus) | `scripts/test-*.ts` | faible | moyen | plus tard (au fil des correctifs) |
 | N-15 | Session de maintenance : `obsidian@1.12.3` / `obsidian-typings@5.18.0` figés, formatage Prettier global, `scripts/audit-plugin.ts` à retirer | `yarn.lock`, `docs/CHANGEMENTS_FUTURS.md` | faible | moyen | plus tard, séparément |
 | N-16 | Relever `minAppVersion` 1.5.7 → 1.13.4 (APIs : `Vault.getAllFolders`, `window.open('_external')`, `setDestructive`, réglages déclaratifs, `ConfirmationModal`, affichage natif du slider) | `manifest.json`, `src/settings.ts`, `src/suggester.ts`, `src/modal_components.ts`, `src/secondary_modals.ts` | faible | moyen | plus tard, proposition séparée |
-| **N-17** | Le `data.json` de QPS est recopié dans la cible (toggle actif par défaut) → écriture dans le `data.json` cible, contraire à I-1 | `src/vault_export.ts` : `ExportToVaultModal.copyPluginData`, `runExport`, `copyPluginDirectoryAtomic`, `shouldSkipExportEntry` | haute | faible/moyen | **décision requise** (4 options ci-dessus) |
+| **N-17** | Le `data.json` de QPS est recopié dans la cible (toggle actif par défaut) → écriture dans le `data.json` cible, contraire à I-1 | `src/vault_export.ts` : `ExportToVaultModal.copyPluginData`, `runExport`, `copyPluginDirectoryAtomic`, `shouldSkipExportEntry` | haute | faible/moyen | **tranché et corrigé dans la PR #44** : case `Data` par plugin + case maîtresse `Data for all` |
 | **N-18** | La release ne lance ni lint ni tests ; `scripts/release.ts` non plus | `.github/workflows/release.yml`, `scripts/release.ts` | moyenne | faible | corriger maintenant |
 | **N-19** | `document`/`window` globaux : raccourcis, `elementFromPoint`, focus recherche, copie de sélection en fenêtre détachée | `src/main_modal.ts`, `src/community-plugins_modal.ts`, `src/modal_utils.ts` (`getElementFromMousePosition`, `focusSearchInput`), `src/utils.ts` (`getSelectedContent`) | inconnue (hypothèse) | faible | ne pas faire avant recette manuelle |
 | **N-20** | Couverture CI/process et trous identifiés ; `check:plugin-ids` dépend du réseau | `.github/workflows/ci.yml`, `scripts/check-community-plugin-ids.ts`, ruleset « CI master » | faible | faible | corriger maintenant pour les points 1–2, plus tard pour 3–4 |
