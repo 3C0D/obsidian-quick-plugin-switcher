@@ -40,27 +40,39 @@
 }
 
 .qps-item-line.qps-official-plugin {
+  --qps-origin-text: rgba(193, 205, 226, 0.98);
   border-color: rgba(129, 146, 179, 0.44);
   border-left-color: rgba(129, 146, 179, 0.72);
   background-color: rgba(129, 146, 179, 0.03);
 }
 
-.qps-official-plugin input {
-  background-color: transparent;
-  border-color: transparent;
-  color: rgba(193, 205, 226, 0.98);
-}
-
 .qps-item-line.qps-unofficial-plugin {
+  --qps-origin-text: rgba(94, 165, 169, 0.98);
   border-color: rgba(58, 130, 139, 0.42);
   border-left-color: rgba(75, 154, 162, 0.7);
   background-color: rgba(45, 113, 122, 0.05);
 }
 
+/* The plugin name sits in a read-only input: tint it by origin, never with a fixed
+   light colour. The default values above are the dark-theme ones. */
+.qps-official-plugin input,
 .qps-unofficial-plugin input {
   background-color: transparent;
   border-color: transparent;
-  color: rgba(94, 165, 169, 0.98);
+  color: var(--qps-origin-text);
+}
+
+/* Light theme: same tint, dark enough to stay readable on a white background. */
+.theme-light .qps-item-line.qps-official-plugin {
+  --qps-origin-text: #33415a;
+  border-color: rgba(90, 105, 130, 0.38);
+  border-left-color: rgba(74, 89, 115, 0.6);
+}
+
+.theme-light .qps-item-line.qps-unofficial-plugin {
+  --qps-origin-text: #176269;
+  border-color: rgba(38, 100, 108, 0.38);
+  border-left-color: rgba(32, 92, 99, 0.6);
 }
 
 .qps-item-line .checkbox-container {

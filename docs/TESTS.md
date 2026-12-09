@@ -191,6 +191,8 @@ Les suggestions sont maintenant spécifiques au champ : URL = fiche complète et
 
 ## Menus de groupes : isolation entre fenêtres
 
+`yarn test:group-menus` vérifie aussi l'entrée **Show/hide group content** présente dans le menu de groupe communauté **desktop** (et son état actif sur un groupe non vide), ainsi que le compteur `All(n)` du filtre **By Group** : il ne compte que les identifiants officiels encore présents dans `commPlugins`, donc une fiche retirée du catalogue ne le gonfle plus. Les deux assertions ont été validées par mutation (revenir à l'ancien code fait échouer la suite).
+
 `yarn test:group-menus` couvre quatre parcours (installed/community × desktop/mobile) sur les fonctions réelles : noms et nombres de groupes différents, ajout au groupe communautaire supplémentaire, propagation de son état masqué uniquement à la fiche communautaire, entrée déjà membre grisée sur desktop/omise sur mobile, retrait depuis le bon groupe et absence d'effet sur la fiche de même identifiant dans l'autre fenêtre. Les menus sans appartenance sont vides et chaque action rafraîchit sa fenêtre.
 
 Correctif A5 : choisir Groups ou GroupsComm pour l'énumération des menus Add to group / Remove from group. Le callback utilisait déjà la bonne collection d'appartenances ; le défaut ne démontrait pas de contamination des données entre fenêtres. Le retrait lisait déjà le bon nom, mais pouvait manquer les groupes supplémentaires. Ce changement ne concerne pas Install plugins in group, la sélection du filtre de groupe ni le recalcul de visibilité après retrait.

@@ -99,6 +99,8 @@ new Function('exports', 'require', code)(exports, (id: string) => {
   if (id === './modal_utils.ts')
     return {
       createInput: () => delayInput,
+      getOfficialCommunityPluginIds: (settings: any) =>
+        Array.isArray(settings.plugins) ? settings.plugins : [],
       capturePluginRuntimeState: runtimeStateHelpers.capturePluginRuntimeState,
       restorePluginRuntimeState: runtimeStateHelpers.restorePluginRuntimeState,
       reOpenModal: async () => {
@@ -388,9 +390,12 @@ for (const kind of ['installed', 'community']) {
     groups: {},
     groupsComm: {},
     installed: { a: { groupInfo: { groupIndices: [1, 2] } } },
+    // 'gone' is still customized locally but is no longer part of the official catalogue.
+    plugins: ['a', 'b'],
     commPlugins: {
       a: { repo: 'o/a', groupCommInfo: { groupIndices: [1] } },
-      b: { repo: 'o/b', groupCommInfo: { groupIndices: [2] } }
+      b: { repo: 'o/b', groupCommInfo: { groupIndices: [2] } },
+      gone: { repo: 'o/gone', groupCommInfo: { groupIndices: [] } }
     }
   };
   const modal = { modalKind: kind, plugin: { settings, lengthAll: 1 } };
@@ -399,6 +404,8 @@ for (const kind of ['installed', 'community']) {
   const otherInitial = settings[other];
   exports.byGroupDropdowns(modal, {});
   assert.equal(dropdown.value, settings[key]);
+  // Community "All" counts the catalogue this vault still knows, not stale customizations.
+  if (kind === 'community') assert.equal(dropdown.options.SelectGroup, 'All(2)');
   await dropdown.change('Group2');
   assert.equal(settings[key], 'Group2');
   assert.equal(settings[other], otherInitial);
@@ -1030,6 +1037,18 @@ console.log('6 Delete group-removal visibility and menu-hint checks passed.');
   assert.equal(freshCpm.find((i) => i.title === 'Install & enable in group')?.disabled, false);
   assert.equal(freshCpm.find((i) => i.title === 'Install plugins in group')?.disabled, false);
   assert.equal(freshCpm.find((i) => i.title === 'Uninstall plugins in group')?.disabled, true);
+  // "Show/hide group content" is offered on desktop as well, exactly like the installed list.
+  assert.equal(freshCpm.some((i) => i.title === 'Show/hide group content'), true);
+  await groupMenuExports.groupMenu(
+    {},
+    commModal({ inst: { groupCommInfo: { groupIndices: [1] } } }, false, false),
+    1
+  );
+  assert.equal(
+    shownMenus.at(-1)!.find((i) => i.title === 'Show/hide group content')?.disabled,
+    false,
+    'the desktop community menu can hide a non-empty group'
+  );
 
   // Clear group(s) disabled when no group has members, and no dangling separator when only another group has members.
   const clearStmts = cmSource.statements.filter(

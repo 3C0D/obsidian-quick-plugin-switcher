@@ -26,7 +26,13 @@ La branche `arena/5d836fab-obsidian-quick-plugin-switcher` remplace le toggle gl
 - Présélection de l'export : **rien**, sauf QPS quand elle est absente de la cible.
 - UI des deux modales : en-têtes de colonnes sur leur propre rangée, une seule barre de défilement (la liste), fermeture de la modale après un export réussi.
 - `test:vault-import` couvre ces chemins (dialogue only-QPS annulé/Échap/avec et sans données, comparaison des deux versions, case maîtresse via `computeDataAllState`, fermeture de la modale, synchronisation de `community-plugins.json` en échec de plateforme).
-- Restent ouverts dans cet audit : N-01, N-18, N-20, et les points « plus tard ».
+- Restent ouverts dans cet audit : N-18, N-20, et les points « plus tard ».
+
+## Mise à jour — N-01, N-03, N-04
+
+- **N-01 est corrigé et déjà dans `master`** (PR #43, commits `3d6cdb2`, `ef56de6`, `fe51374`). Le présent audit le comptait encore ouvert à tort : `writeNoteSection` recalcule la section dans `Vault#process`, une section disparue n'est ni revendiquée ni recréée, un brouillon inchangé n'écrase pas une édition concurrente et `commPluginsNotesFolder` est normalisé par `.trim()`. `reopenModals` attrape déjà le rejet de `onOpen()`.
+- **N-04 corrigé** : « Show/hide group content » est proposé sur desktop comme sur mobile dans `groupMenuCPM`, et le compteur `All(n)` du filtre **By Group** compte désormais les identifiants officiels présents dans `commPlugins` (`getOfficialCommunityPluginIds`), au lieu de toutes les clés — les plugins retirés du catalogue ne gonflent plus le compteur.
+- **N-03 corrigé** : la couleur du nom de plugin passe par une variable `--qps-origin-text` et une règle `.theme-light`. Contrastes mesurés sur fond blanc : officiel **10,3:1** (ancienne valeur 1,6:1), non officiel **7,0:1** (ancienne valeur 2,8:1), au-delà du seuil AAA de 7:1 pour le texte normal. Le rendu réel (thème clair d'Obsidian, thèmes tiers) reste à contrôler visuellement.
 
 ---
 
@@ -149,10 +155,10 @@ Total mesuré : ≈ 25 s.
 
 | Id | Constat | Preuve (fichier / fonction) | Gravité | Coût | Décision |
 |---|---|---|---|---|---|
-| N-01 | Écritures concurrentes perdues sur les notes partagées ; `updateNotes` ne fait pas `.trim()` du dossier ; `reopenModals` ignore le rejet de `onOpen()` | `src/community_notes.ts` : `cb`, `deletePluginNote`, `updateNotes`, `reopenModals` | haute | moyen | corriger maintenant |
+| N-01 | Écritures concurrentes perdues sur les notes partagées ; `updateNotes` ne fait pas `.trim()` du dossier ; `reopenModals` ignore le rejet de `onOpen()` | `src/community_notes.ts` : `cb`, `deletePluginNote`, `updateNotes`, `reopenModals` | haute | moyen | **corrigé dans `master`** (PR #43 : `3d6cdb2`, `ef56de6`, `fe51374`) |
 | N-02 | Retrait d'entrées de `community-plugins.json` cible fondé sur les règles de la **source** et sur la simple présence du dossier QPS, sans annonce | `src/vault_export.ts` : `runExport`, `computeExportTargetEnabledState`, `syncTargetCommunityPlugins` | haute | moyen | **corrigé dans la PR #44** (`qpsRulesWillBeInTarget`) |
-| N-03 | Contraste thème clair : couleur de texte forcée, aucune règle `.theme-light` | `src/styles.css`, `.qps-official-plugin input` | faible/moyenne (visuel = hypothèse) | faible | corriger maintenant |
-| N-04 | « Show/hide group content » absent du menu de groupe communauté sur desktop, alors qu'il existe côté installés ; compteur « By Group » basé sur `Object.keys(commPlugins)` | `src/groups.ts` : `groupMenuCPM`, `byGroupDropdowns` | faible | faible | corriger maintenant |
+| N-03 | Contraste thème clair : couleur de texte forcée, aucune règle `.theme-light` | `src/styles.css`, `.qps-official-plugin input` | faible/moyenne (visuel = hypothèse) | faible | **corrigé** : `--qps-origin-text` + `.theme-light` (10,3:1 / 7,0:1) |
+| N-04 | « Show/hide group content » absent du menu de groupe communauté sur desktop, alors qu'il existe côté installés ; compteur « By Group » basé sur `Object.keys(commPlugins)` | `src/groups.ts` : `groupMenuCPM`, `byGroupDropdowns` | faible | faible | **corrigé**, testé par mutation |
 | N-05 | Minuteurs bruts non rattachés au cycle de vie (`setTimeout` nus) | `src/groups.ts` `editGroupName`, `src/modal_utils.ts` `pressDelay`, `focusSearchInput` | moyenne | faible | plus tard |
 | N-06 | `openTabById` utilisé comme test de présence, avec effet de bord d'onglet | `src/context_menus.ts` `pluginFeatureSubmenu`, `src/secondary_modals.ts` `ReadMeModal.onOpen` | faible | faible | plus tard |
 | N-07 | `onExternalSettingsChange` recharge sans reconstruire commandes/minuteurs | `src/main.ts` `onExternalSettingsChange` | moyenne | faible | plus tard |
