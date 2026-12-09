@@ -41,6 +41,9 @@ jobs:
       - name: Lint
         run: yarn lint
 
+      - name: Version files agree
+        run: yarn check:versions
+
       - name: Test - plugin batch operations
         run: yarn test:plugin-batch
 
@@ -91,3 +94,6 @@ jobs:
 
       - name: Test - action-errors
         run: yarn test:action-errors
+
+      - name: Test - release checks
+        run: yarn test:release-checks

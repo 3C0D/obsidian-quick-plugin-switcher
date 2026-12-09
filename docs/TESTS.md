@@ -1,10 +1,18 @@
 # Tests — Quick Plugin Switcher
 
-Les dix-huit scripts de `scripts/` dont le nom commence par `test-` ou `check-` (17 suites `test:*` plus la vérification réseau `check:plugin-ids`) servent à vérifier le plugin sans ouvrir Obsidian. Chacun dure quelques secondes.
+Les 18 suites `test:*` plus la vérification réseau `check:plugin-ids` servent à vérifier le plugin sans ouvrir Obsidian. Chacun dure quelques secondes.
 
 ## Lancer les tests
 
-Dans le dossier du dépôt, une commande à la fois :
+Tout d'un coup, dans l'ordre, avec un récapitulatif à la fin :
+
+```
+yarn test:all
+```
+
+La liste est lue dans `package.json` : ajouter une suite suffit, il n'y a qu'un seul endroit à mettre à jour. Le lanceur s'arrête à la fin, pas au premier échec, et affiche tous les noms des suites cassées.
+
+Une suite à la fois :
 
 ```
 yarn test:plugin-batch
@@ -24,10 +32,16 @@ yarn test:desktop-filter
 yarn test:repository-history
 yarn test:group-menus
 yarn test:action-errors
+yarn test:release-checks
+yarn check:versions
 yarn check:plugin-ids
 ```
 
-À chaque pull request, GitHub Actions exécute aussi `yarn build`, `yarn lint` et les 17 suites `test:*` (`.github/workflows/ci.yml`). `yarn check:plugin-ids` en est exclu : il a besoin du réseau.
+À chaque pull request, GitHub Actions exécute `yarn build`, `yarn lint`, `yarn check:versions` et les 18 suites `test:*`, une étape nommée par suite (`.github/workflows/ci.yml`) : un échec se localise d'un coup d'œil. `yarn check:plugin-ids` en est exclu : il a besoin du réseau.
+
+À chaque tag (`release.yml`), la même chose s'exécute **avant** la publication : `yarn check:versions`, `yarn lint`, `yarn test:all` puis `yarn build`. Le script local `yarn release` lance les mêmes contrôles avant de créer le tag. Un tag ne peut donc plus publier un code que la CI aurait refusé.
+
+`test:release-checks` garde ces deux outils : `check-versions.ts` compare `manifest.json`, `package.json` et `versions.json` (une version à moitié mise à jour est signalée), et le lanceur vérifie que la liste des suites vient bien de `package.json` sans doublon.
 
 ## Ce que teste chaque script
 

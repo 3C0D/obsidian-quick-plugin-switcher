@@ -57,9 +57,32 @@ async function handleExistingTag(tag: string): Promise<boolean> {
   return true;
 }
 
+/**
+ * Same gate as .github/workflows/release.yml: never create a tag locally for a
+ * version that lint, the version files or the suites would refuse.
+ */
+function runReleaseChecks(): void {
+  const steps: [string, string][] = [
+    ['version files', 'yarn check:versions'],
+    ['lint', 'yarn lint'],
+    ['build', 'yarn build'],
+    ['test suites', 'yarn test:all']
+  ];
+  for (const [label, command] of steps) {
+    console.log(`\nRelease check: ${label}`);
+    try {
+      gitExec(command);
+    } catch {
+      throw new Error(`Release check failed (${label}). No tag was created.`);
+    }
+  }
+}
+
 async function createTag(): Promise<void> {
   const currentVersion = process.env.npm_package_version;
   const tag = `${currentVersion}`;
+
+  runReleaseChecks();
 
   await checkOrCreateFile(body);
   const exists = gitOutput('git ls-remote --tags origin').includes(`refs/tags/${tag}`);
@@ -119,4 +142,7 @@ async function doNextSteps(message: string, tag: string): Promise<void> {
     `);
 }
 
-createTag().catch(console.error);
+createTag().catch((error: unknown) => {
+  console.error(error instanceof Error ? error.message : String(error));
+  process.exitCode = 1;
+});

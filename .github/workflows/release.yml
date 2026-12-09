@@ -24,12 +24,22 @@ jobs:
           corepack enable
           yarn --version
 
-      # Build the plugin
+      - name: Install
+        run: yarn install --frozen-lockfile
+
+      # A tag must never publish code that lint or the suites would have refused.
+      - name: Lint
+        run: yarn lint
+
+      - name: Version files agree
+        run: yarn check:versions
+
+      - name: Test suites
+        run: yarn test:all
+
       - name: Build
         id: build
-        run: |
-          yarn install --frozen-lockfile
-          yarn build
+        run: yarn build
 
       # Create the release on GitHub
       - name: Create Release
