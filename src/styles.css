@@ -40,27 +40,39 @@
 }
 
 .qps-item-line.qps-official-plugin {
+  --qps-origin-text: rgba(193, 205, 226, 0.98);
   border-color: rgba(129, 146, 179, 0.44);
   border-left-color: rgba(129, 146, 179, 0.72);
   background-color: rgba(129, 146, 179, 0.03);
 }
 
-.qps-official-plugin input {
-  background-color: transparent;
-  border-color: transparent;
-  color: rgba(193, 205, 226, 0.98);
-}
-
 .qps-item-line.qps-unofficial-plugin {
+  --qps-origin-text: rgba(94, 165, 169, 0.98);
   border-color: rgba(58, 130, 139, 0.42);
   border-left-color: rgba(75, 154, 162, 0.7);
   background-color: rgba(45, 113, 122, 0.05);
 }
 
+/* The plugin name sits in a read-only input: tint it by origin, never with a fixed
+   light colour. The default values above are the dark-theme ones. */
+.qps-official-plugin input,
 .qps-unofficial-plugin input {
   background-color: transparent;
   border-color: transparent;
-  color: rgba(94, 165, 169, 0.98);
+  color: var(--qps-origin-text);
+}
+
+/* Light theme: same tint, dark enough to stay readable on a white background. */
+.theme-light .qps-item-line.qps-official-plugin {
+  --qps-origin-text: #33415a;
+  border-color: rgba(90, 105, 130, 0.38);
+  border-left-color: rgba(74, 89, 115, 0.6);
+}
+
+.theme-light .qps-item-line.qps-unofficial-plugin {
+  --qps-origin-text: #176269;
+  border-color: rgba(38, 100, 108, 0.38);
+  border-left-color: rgba(32, 92, 99, 0.6);
 }
 
 .qps-item-line .checkbox-container {
@@ -678,6 +690,17 @@
 
 .qps-export-modal {
   width: min(600px, 92vw);
+  /* The list scrolls, the modal itself never does: no second scrollbar. */
+  max-height: min(85vh, 760px);
+  overflow: hidden;
+}
+
+.qps-export-modal .modal-content {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  max-height: inherit;
+  overflow: hidden;
 }
 
 .qps-export-target {
@@ -710,9 +733,10 @@
 }
 
 .qps-export-toolbar {
+  flex: 0 0 auto;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
   gap: 8px;
   padding: 6px 8px;
   border: 1px solid var(--background-modifier-border);
@@ -730,16 +754,50 @@
   cursor: pointer;
 }
 
+.qps-export-data-all {
+  margin-left: 12px;
+  white-space: nowrap;
+}
+
+/* Second toolbar row: headers aligned on the columns of the list below. */
+.qps-import-headers {
+  box-sizing: border-box;
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  /* Lines up with .qps-export-row content: list border (1) + list padding (4) + row padding (8). */
+  padding: 2px 13px;
+  border: 1px solid var(--background-modifier-border);
+  border-top: none;
+  border-bottom: none;
+  background-color: var(--background-secondary);
+}
+
+.qps-import-header-spacer {
+  flex: 1 1 auto;
+}
+
 .qps-export-count {
+  flex: 1 1 auto;
   color: var(--text-muted);
+  text-align: right;
+  white-space: nowrap;
 }
 
 .qps-export-list {
+  flex: 0 1 auto;
+  min-height: 0;
   max-height: 360px;
   overflow-y: auto;
+  overflow-x: hidden;
   border: 1px solid var(--background-modifier-border);
   border-radius: 0 0 var(--radius-s) var(--radius-s);
   padding: 4px;
+}
+
+.qps-import-headers + .qps-export-list {
+  border-top: 1px solid var(--background-modifier-border);
 }
 
 .qps-export-row {
@@ -748,7 +806,50 @@
   gap: 8px;
   padding: 6px 8px;
   border-radius: var(--radius-s);
+}
+
+/* The selectable zone keeps the pointer and hover; the Data column does not. */
+.qps-export-row-select {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 auto;
+  min-width: 0;
   cursor: pointer;
+}
+
+.qps-export-data {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+}
+
+.qps-export-data-label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+/* Only-QPS dialog: the data question sits between the message and the buttons. */
+.qps-confirm-data {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 12px 0 4px;
+  font-size: var(--font-ui-small);
+  cursor: pointer;
+}
+
+.qps-export-data-disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.qps-export-data-disabled .qps-export-data-label {
+  cursor: default;
 }
 
 .qps-export-row:hover {
@@ -825,6 +926,7 @@
 }
 
 .qps-export-actions {
+  flex: 0 0 auto;
   display: flex;
   justify-content: flex-end;
   gap: 8px;
@@ -842,12 +944,6 @@
   flex: 1 1 auto;
   min-width: 0;
   cursor: pointer;
-}
-
-.qps-import-toolbar-right {
-  display: flex;
-  align-items: center;
-  gap: 12px;
 }
 
 .qps-import-source-header,
@@ -871,6 +967,19 @@
   text-align: center;
 }
 
+.qps-import-data-header {
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+  font-weight: var(--font-medium);
+  text-align: center;
+  min-width: 52px;
+}
+
+.qps-import-data {
+  min-width: 52px;
+  justify-content: center;
+}
+
 .qps-import-source-dot {
   display: inline-block;
   width: 8px;
@@ -889,6 +998,7 @@
 }
 
 .qps-import-footer {
+  flex: 0 0 auto;
   display: flex;
   align-items: center;
   justify-content: space-between;

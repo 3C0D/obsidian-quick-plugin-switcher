@@ -1,10 +1,18 @@
 # Tests — Quick Plugin Switcher
 
-Les dix-huit scripts de `scripts/` dont le nom commence par `test-` ou `check-` (17 suites `test:*` plus la vérification réseau `check:plugin-ids`) servent à vérifier le plugin sans ouvrir Obsidian. Chacun dure quelques secondes.
+Les 18 suites `test:*` plus la vérification réseau `check:plugin-ids` servent à vérifier le plugin sans ouvrir Obsidian. Chacun dure quelques secondes.
 
 ## Lancer les tests
 
-Dans le dossier du dépôt, une commande à la fois :
+Tout d'un coup, dans l'ordre, avec un récapitulatif à la fin :
+
+```
+yarn test:all
+```
+
+La liste est lue dans `package.json` : ajouter une suite suffit, il n'y a qu'un seul endroit à mettre à jour. Le lanceur s'arrête à la fin, pas au premier échec, et affiche tous les noms des suites cassées.
+
+Une suite à la fois :
 
 ```
 yarn test:plugin-batch
@@ -24,10 +32,16 @@ yarn test:desktop-filter
 yarn test:repository-history
 yarn test:group-menus
 yarn test:action-errors
+yarn test:release-checks
+yarn check:versions
 yarn check:plugin-ids
 ```
 
-À chaque pull request, GitHub Actions exécute aussi `yarn build`, `yarn lint` et les 17 suites `test:*` (`.github/workflows/ci.yml`). `yarn check:plugin-ids` en est exclu : il a besoin du réseau.
+À chaque pull request, GitHub Actions exécute `yarn build`, `yarn lint`, `yarn check:versions` et les 18 suites `test:*`, une étape nommée par suite (`.github/workflows/ci.yml`) : un échec se localise d'un coup d'œil. `yarn check:plugin-ids` en est exclu : il a besoin du réseau.
+
+À chaque tag (`release.yml`), la même chose s'exécute **avant** la publication : `yarn check:versions`, `yarn lint`, `yarn test:all` puis `yarn build`. Le script local `yarn release` lance les mêmes contrôles avant de créer le tag. Un tag ne peut donc plus publier un code que la CI aurait refusé.
+
+`test:release-checks` garde ces deux outils : `check-versions.ts` compare `manifest.json`, `package.json` et `versions.json` (une version à moitié mise à jour est signalée), et le lanceur vérifie que la liste des suites vient bien de `package.json` sans doublon.
 
 ## Ce que teste chaque script
 
@@ -191,6 +205,8 @@ Les suggestions sont maintenant spécifiques au champ : URL = fiche complète et
 
 ## Menus de groupes : isolation entre fenêtres
 
+`yarn test:group-menus` vérifie aussi l'entrée **Show/hide group content** présente dans le menu de groupe communauté **desktop** (et son état actif sur un groupe non vide), ainsi que le compteur `All(n)` du filtre **By Group** : il ne compte que les identifiants officiels encore présents dans `commPlugins`, donc une fiche retirée du catalogue ne le gonfle plus. Les deux assertions ont été validées par mutation (revenir à l'ancien code fait échouer la suite).
+
 `yarn test:group-menus` couvre quatre parcours (installed/community × desktop/mobile) sur les fonctions réelles : noms et nombres de groupes différents, ajout au groupe communautaire supplémentaire, propagation de son état masqué uniquement à la fiche communautaire, entrée déjà membre grisée sur desktop/omise sur mobile, retrait depuis le bon groupe et absence d'effet sur la fiche de même identifiant dans l'autre fenêtre. Les menus sans appartenance sont vides et chaque action rafraîchit sa fenêtre.
 
 Correctif A5 : choisir Groups ou GroupsComm pour l'énumération des menus Add to group / Remove from group. Le callback utilisait déjà la bonne collection d'appartenances ; le défaut ne démontrait pas de contamination des données entre fenêtres. Le retrait lisait déjà le bon nom, mais pouvait manquer les groupes supplémentaires. Ce changement ne concerne pas Install plugins in group, la sélection du filtre de groupe ni le recalcul de visibilité après retrait.
@@ -234,6 +250,8 @@ Les lots produisent désormais une notice récapitulative plutôt que des notice
 Le test couvre aussi le pré-remplissage des switches Enable (activé = source, désactivé = état local), la transmission du **délai de démarrage** lu dans le `data.json` QPS source lorsque « Sync enabled state » est activé (et non en mode désactivé, ni pour un plugin non sélectionné), et `readVaultDelayedPluginIds` (délais en secondes, y compris pour les plugins désactivés côté source).
 
 ### Choix parmi les vaults connus (desktop)
+
+Il vérifie aussi le raccourci **Export only QPS** : une seule boîte de dialogue quel que soit l'état de la cible, case « exporter les données » cochée d'avance, **aucune liste de plugins ouverte** (ni après confirmation, ni après annulation), « avec données » ⇒ `data.json` source recopié, « sans données » ⇒ `data.json` cible conservé (ou absent pour une installation neuve), et la notice finale annonçant l'export. Il couvre aussi Échap / clic extérieur (la boîte se ferme = annulation, aucun export), l'avertissement « coffre cible ouvert » reporté sur son propre paragraphe, les trois messages de version (installation neuve, `ancienne → nouvelle`, `same version`) et le cas d'un dossier source sans `data.json` (case affichée mais indisponible, aucun `data.json` cible écrasé), et l'export de QPS avec un plugin différé vers un coffre **sans** QPS : le plugin différé reste hors `community-plugins.json` puisque QPS y est activé par le même passage (ce scénario échoue si la présence de QPS exporté n'est pas prise en compte). Il vérifie aussi `qpsRulesWillBeInTarget` (règles de démarrage appliquées seulement si QPS est présent **et** listé comme activé dans la cible) et un export bout en bout où un plugin différé reste une entrée normale quand QPS est installé mais désactivé dans la cible. Le même script vérifie la symétrie côté import : `hasSourceData` par candidat, cases Data amorcées avec les seuls dossiers source contenant un `data.json`, boîte grisée mais valeur conservée hors sélection, boîte figée pendant l'import, confirmation qui compte les `data.json` locaux remplacés et conservés, et ré-import mixte où seul le plugin coché côté Data écrase le `data.json` local. Le même script instancie le modal d'export avec un DOM simulé minimal et vérifie la case **Data** par plugin : une case par ligne et hors de la zone de sélection (cocher/décocher les données ne change pas la sélection de la ligne), cochée d'avance uniquement si le dossier source contient un `data.json`, désactivée avec une infobulle sinon, grisée tout en gardant sa valeur tant que la ligne n'est pas sélectionnée, compteur et libellé `Export (N, data for M)` recalculés sur l'intersection, et message de confirmation qui distingue les `data.json` remplacés des conservés. Le rendu réel (alignement de la colonne, contrastes, mobile) reste à vérifier dans Obsidian.
 
 `yarn test:vault-import` vérifie aussi la lecture défensive du registre `obsidian.json`, les entrées absentes/invalides, les chemins périmés, les doublons et liens symboliques, l'exclusion du vault courant et la conservation de vaults homonymes. Le sélecteur affiche nom et chemin ; le choix manuel reste toujours disponible. Tests de recherche, sélection, annulation et fermeture avant callback avec `SuggestModal` simulé. Le chemin de configuration global provient d'Electron `app.getPath('userData')`, avec repli sur les emplacements Windows/macOS/Linux usuels. Toute erreur de lecture laisse l'import manuel disponible. Aucun registre n'est écrit. Dialogue natif et rendu à vérifier dans Obsidian desktop.
 

@@ -6,6 +6,7 @@ import type { QPSModal } from './main_modal.ts';
 import {
 	createInput,
 	finishPluginBatch,
+	getKnownCommunityPluginIds,
 	reOpenModal,
 	capturePluginRuntimeState,
 	runPluginBatchForModal,
@@ -60,7 +61,9 @@ export const byGroupDropdowns = (
 		modal.modalKind === 'community' &&
 		settings.filtersComm === CommFilters.byGroup
 	) {
-		getDropdownOptions(GroupsComm, Object.keys(settings.commPlugins).length);
+		// Same count as the modal filter: counting every key of commPlugins also counted
+		// plugins that were removed from the catalogue but kept for their customizations.
+		getDropdownOptions(GroupsComm, getKnownCommunityPluginIds(settings).length);
 	}
 
 	function getDropdownOptions(groups: StringString, length: number): void {
@@ -379,17 +382,16 @@ const groupMenuCPM = async (
 				await uninstallAllPluginsInGroup(modal, groupNumber);
 			});
 	});
-	if (modal.app.isMobile) {
-		menu.addSeparator();
-		menu.addItem((item) =>
-			item
-				.setTitle('Show/hide group content')
-				.setDisabled(!inGroup.length && !settings.groupsComm[groupNumber]?.hidden)
-				.onClick(async () => {
-					await hideOnCLick(modal, groupNumber, inGroup);
-				})
-		);
-	}
+	// Available on desktop too: the installed list already offers it everywhere.
+	menu.addSeparator();
+	menu.addItem((item) =>
+		item
+			.setTitle('Show/hide group content')
+			.setDisabled(!inGroup.length && !settings.groupsComm[groupNumber]?.hidden)
+			.onClick(async () => {
+				await hideOnCLick(modal, groupNumber, inGroup);
+			})
+	);
 
 	menu.addSeparator();
 	createClearGroupsMenuItem(modal, menu, groupNumber);

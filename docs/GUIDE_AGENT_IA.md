@@ -76,8 +76,8 @@
 ## Vérifications avant de terminer
 
 1. Repérer les appels et comportements existants avant de modifier une fonction partagée ; conserver les commentaires existants. Les nouveaux commentaires et le code restent en anglais.
-2. Exécuter `yarn build`, `yarn lint`, `git diff --check` et les suites de tests concernées par la modification (17 au total, liste dans [Tests](TESTS.md)).
-3. Il n'y a pas de script `test` global. Une intégration continue (`.github/workflows/ci.yml`) exécute `yarn build`, `yarn lint` et les 17 suites `test:*` sur chaque pull request et sur chaque push vers `master` ; lancer quand même les suites concernées avant de pousser, pour ne pas laisser une PR rouge. Le contenu de chaque suite est décrit dans [Tests](TESTS.md).
+2. Exécuter `yarn build`, `yarn lint`, `git diff --check` et les suites de tests concernées par la modification (18 au total, liste dans [Tests](TESTS.md)).
+3. `yarn test:all` lance les 18 suites `test:*` lues dans `package.json` ; `yarn check:versions` compare `manifest.json`, `package.json` et `versions.json`. Une intégration continue (`.github/workflows/ci.yml`) exécute `yarn build`, `yarn lint`, `yarn check:versions` et les suites sur chaque pull request et sur chaque push vers `master` ; la publication (`release.yml`) exécute les mêmes contrôles avant de publier un tag. Lancer `yarn test:all` avant de pousser, pour ne pas laisser une PR rouge. Le contenu de chaque suite est décrit dans [Tests](TESTS.md).
 4. Pour une logique de plateforme, vérifier au minimum les parcours desktop et mobile dans Obsidian ou un environnement mobile fiable. Tester les menus tactiles, pas seulement les raccourcis.
 5. Pour une modification d’installation/mise à jour, tester une source réelle, les refus/erreurs réseau et le rollback avant d’affirmer que le parcours est validé.
 

@@ -37,7 +37,10 @@
     "test:action-errors": "tsx scripts/test-plugin-action-errors.ts",
     "test:vault-import": "tsx scripts/test-vault-import.ts",
     "test:settings": "tsx scripts/test-settings.ts",
-    "test:modal-lifecycle": "tsx scripts/test-modal-lifecycle.ts"
+    "test:modal-lifecycle": "tsx scripts/test-modal-lifecycle.ts",
+    "test:all": "tsx scripts/test-suites.ts",
+    "test:release-checks": "tsx scripts/test-release-checks.ts",
+    "check:versions": "tsx scripts/check-versions.ts"
   },
   "keywords": [],
   "author": "3C0D",

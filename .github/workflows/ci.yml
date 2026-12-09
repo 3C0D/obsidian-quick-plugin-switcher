@@ -1,7 +1,8 @@
 name: CI
 
-# Runs on every pull request and on pushes to master: type-check + bundle, lint, and the
-# regression test suites. The release workflow (release.yml) only builds on tags.
+# Runs on every pull request and on pushes to master: type-check + bundle, lint, the
+# version-file check and the regression test suites. The release workflow (release.yml)
+# runs the same checks, in the same order, before publishing a tag.
 on:
   pull_request:
   push:
@@ -40,6 +41,9 @@ jobs:
 
       - name: Lint
         run: yarn lint
+
+      - name: Version files agree
+        run: yarn check:versions
 
       - name: Test - plugin batch operations
         run: yarn test:plugin-batch
@@ -91,3 +95,6 @@ jobs:
 
       - name: Test - action-errors
         run: yarn test:action-errors
+
+      - name: Test - release checks
+        run: yarn test:release-checks

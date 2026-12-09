@@ -278,8 +278,16 @@ try {
       ['u-unofficial', 'unofficial', false]
     ]
   );
-  assert.equal(openedImportModal.copyPluginData, true);
   assert.equal(openedImportModal.syncEnabledState, true);
+  // Data is per plugin: only source folders with a data.json start checked.
+  assert.deepEqual([...openedImportModal.dataIds].sort(), ['p', 'u-unofficial']);
+  assert.deepEqual(
+    openedImportModal.config.candidates.map((c: any) => [c.id, c.hasSourceData]),
+    [
+      ['p', true],
+      ['u-unofficial', true]
+    ]
+  );
   assert.equal(openedImportModal.enabledStates.get('p'), true);
   assert.equal(openedImportModal.enabledStates.get('u-unofficial'), false);
 
@@ -299,6 +307,10 @@ try {
   openedImportModal.enabledStates.set('u-unofficial', true);
 
   // Execute live import: copies both official & unofficial folders, reloads manifests, applies per-row switches, shows rocket notice.
+  // Like the export modal, the import starts with nothing selected.
+  assert.deepEqual([...openedImportModal.selectedIds], [], 'the import pre-selects nothing');
+  openedImportModal.selectedIds.add('p');
+  openedImportModal.selectedIds.add('u-unofficial');
   await openedImportModal.runImport();
   const curPlugins = path.join(current, '.custom', 'plugins');
   assert.equal(fs.readFileSync(path.join(curPlugins, 'p', 'data.json'), 'utf8'), '{"src":true}');
@@ -309,14 +321,15 @@ try {
   assert.equal(reOpenCalls, 1);
   assert.ok(String(notices[0]).includes('🚀'));
 
-  // Re-import existing plugin with copyPluginData=false preserves local data.json and asks overwrite confirmation.
+  // Re-import an existing plugin with its Data box unchecked keeps the local data.json and asks for confirmation.
   fs.writeFileSync(path.join(curPlugins, 'p', 'data.json'), '{"local":true}');
   modal.app.plugins.manifests.p = { id: 'p', name: 'Plugin P', version: '2.0.0' };
   await run([[source]], path.join(source, '.custom'));
   assert.deepEqual([...openedImportModal.selectedIds], []); // Both already exist in target.
   assert.equal(openedImportModal.config.candidates[0].status, 'downgrade');
   openedImportModal.selectedIds.add('p');
-  openedImportModal.copyPluginData = false;
+  openedImportModal.dataIds.delete('p');
+  openedImportModal.syncDataRowStates();
   openedImportModal.enabledStates.set('p', false);
   disableAndSaveCalls.length = 0;
   clearedTempSwitches.length = 0;
@@ -329,6 +342,91 @@ try {
   assert.deepEqual(disableAndSaveCalls, ['p']);
   assert.deepEqual(clearedTempSwitches, ['p']);
   assert.deepEqual(cancelledDelays, ['p']);
+
+  // Re-import an existing plugin with its Data box unchecked keeps the local data.json and asks for confirmation.
+  fs.writeFileSync(path.join(curPlugins, 'p', 'data.json'), '{"local":true}');
+  modal.app.plugins.manifests.p = { id: 'p', name: 'Plugin P', version: '2.0.0' };
+  await run([[source]], path.join(source, '.custom'));
+  assert.deepEqual([...openedImportModal.selectedIds], []); // Both already exist in target.
+  assert.equal(openedImportModal.config.candidates[0].status, 'downgrade');
+  openedImportModal.selectedIds.add('p');
+  openedImportModal.dataIds.delete('p');
+  openedImportModal.syncDataRowStates();
+  openedImportModal.enabledStates.set('p', false);
+  disableAndSaveCalls.length = 0;
+  clearedTempSwitches.length = 0;
+  cancelledDelays.length = 0;
+  await openedImportModal.runImport();
+  assert.equal(importConfirms.length, 1);
+  assert.ok(importConfirms[0].includes('downgraded'));
+  assert.equal(fs.readFileSync(path.join(curPlugins, 'p', 'data.json'), 'utf8'), '{"local":true}');
+  assert.equal(enabledInCurrent.has('p'), false);
+  assert.deepEqual(disableAndSaveCalls, ['p']);
+  assert.deepEqual(clearedTempSwitches, ['p']);
+  assert.deepEqual(cancelledDelays, ['p']);
+
+  // A row that is not selected shows an inactive Data box but keeps the user's choice.
+  const fakeDataRows = new Map<string, any>();
+  const makeRow = (id: string, hasSourceData: boolean) => {
+    const classes = new Set<string>();
+    const entry = {
+      hasSourceData,
+      input: { disabled: hasSourceData ? false : true, checked: true },
+      wrapper: {
+        toggleClass: (cls: string, on: boolean) => {
+          if (on) classes.add(cls);
+          else classes.delete(cls);
+        },
+        hasClass: (cls: string) => classes.has(cls)
+      }
+    };
+    fakeDataRows.set(id, entry);
+    return entry;
+  };
+  const realDataRows = openedImportModal.dataRows;
+  const pRow = makeRow('p', true);
+  const uRow = makeRow('u-unofficial', true);
+  const noDataRow = makeRow('no-data', false);
+  openedImportModal.dataRows = fakeDataRows;
+  openedImportModal.selectedIds.add('p');
+  openedImportModal.selectedIds.delete('u-unofficial');
+  openedImportModal.syncDataRowStates();
+  assert.equal(pRow.input.disabled, false, 'selected row with data keeps its box active');
+  assert.equal(uRow.input.disabled, true, 'unselected row shows an inactive Data box');
+  assert.equal(uRow.wrapper.hasClass('qps-export-data-disabled'), true);
+  assert.equal(uRow.input.checked, true, 'the Data choice survives a deselection');
+  assert.equal(noDataRow.input.disabled, true, 'no data.json means a disabled Data box');
+  openedImportModal.selectedIds.delete('p');
+  openedImportModal.importing = true;
+  openedImportModal.syncDataRowStates();
+  assert.equal(pRow.input.disabled, true, 'Data boxes are frozen while importing');
+  openedImportModal.importing = false;
+  openedImportModal.dataRows = realDataRows;
+
+  // The import modal reuses the same master-box logic as the export modal.
+  assert.deepEqual(sharedExportMod.computeDataAllState(3, 3, false), { checked: true, indeterminate: false, disabled: false });
+  assert.deepEqual(sharedExportMod.computeDataAllState(3, 1, false), { checked: false, indeterminate: true, disabled: false });
+  assert.deepEqual(sharedExportMod.computeDataAllState(3, 0, false), { checked: false, indeterminate: false, disabled: false });
+  assert.deepEqual(sharedExportMod.computeDataAllState(0, 0, false), { checked: false, indeterminate: false, disabled: true });
+  assert.deepEqual(sharedExportMod.computeDataAllState(3, 3, true), { checked: true, indeterminate: false, disabled: true });
+
+  // Mixed re-import: only the plugin whose Data box is checked replaces the local data.json.
+  fs.writeFileSync(path.join(curPlugins, 'u-unofficial', 'data.json'), '{"local-u":true}');
+  await run([[source]], path.join(source, '.custom'));
+  openedImportModal.selectedIds.add('p');
+  openedImportModal.selectedIds.add('u-unofficial');
+  openedImportModal.dataIds.delete('u-unofficial');
+  importConfirms.length = 0;
+  await openedImportModal.runImport();
+  assert.equal(importConfirms.length, 1);
+  assert.ok(
+    (importConfirms[0] ?? '').includes(
+      'Data will be replaced for 1 of them (1 will keep the existing data.json).'
+    ),
+    importConfirms[0]
+  );
+  assert.equal(fs.readFileSync(path.join(curPlugins, 'p', 'data.json'), 'utf8'), '{"src":true}');
+  assert.equal(fs.readFileSync(path.join(curPlugins, 'u-unofficial', 'data.json'), 'utf8'), '{"local-u":true}');
 
   // readVaultEnabledPluginIds merges delayed & platform-bound enabled plugins from source QPS data.json.
   const qpsCfg = path.join(root, 'qps-source-cfg');
@@ -765,12 +863,97 @@ try {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
   }).outputText;
 
+  class MockElement {
+    children: MockElement[] = [];
+    checked = false;
+    disabled = false;
+    text = '';
+    listeners = new Map<string, () => void>();
+    constructor(public tag = 'div', public cls = '') {}
+    createEl(tag: string, opts?: { cls?: string; type?: string }): MockElement {
+      const child = new MockElement(tag, opts?.cls ?? '');
+      this.children.push(child);
+      return child;
+    }
+    createDiv(opts?: { cls?: string }): MockElement {
+      return this.createEl('div', opts);
+    }
+    createSpan(): MockElement {
+      return this.createEl('span');
+    }
+    empty(): void { this.children = []; }
+    addClass(): void {}
+    setAttribute(): void {}
+    setText(value: string): void { this.text = value; }
+    getText(): string { return this.text; }
+    toggleClass(cls: string, on?: boolean): void {
+      const names = new Set(this.cls.split(' ').filter(Boolean));
+      if (on) names.add(cls);
+      else names.delete(cls);
+      this.cls = [...names].join(' ');
+    }
+    hasClass(cls: string): boolean { return this.cls.split(' ').includes(cls); }
+    addEventListener(name: string, cb: () => void): void { this.listeners.set(name, cb); }
+    fire(name: string): void { this.listeners.get(name)?.(); }
+    querySelectorAll(): MockElement[] { return []; }
+    getByClass(cls: string): MockElement[] {
+      const found: MockElement[] = [];
+      const walk = (node: MockElement): void => {
+        if (node.cls.split(' ').includes(cls)) found.push(node);
+        node.children.forEach(walk);
+      };
+      this.children.forEach(walk);
+      return found;
+    }
+  }
+
+  // The only-QPS confirmation is a Modal too: answer it as soon as it opens.
+  let qpsDialogs: {
+    includeData: boolean | null;
+    dataAvailable: boolean | null;
+    answer: boolean | null;
+    message?: string;
+    warning?: string;
+  }[] = [];
+  let qpsDialogAnswer: boolean | null = true;
+  let qpsEscapeOnOpen = false;
+  const closes: unknown[] = [];
   class MockModal {
-    contentEl = { empty() {} };
-    modalEl = { addClass() {} };
+    contentEl = new MockElement();
+    modalEl = new MockElement();
     constructor(public app: unknown) {}
-    open() { openedExportModal = this; }
-    close() {}
+    open() {
+      const dialog = this as unknown as {
+        options?: {
+          onResolve?: (v: boolean | null) => void;
+          message?: string;
+          warning?: string;
+          dataAvailable?: boolean;
+        };
+        includeData?: boolean;
+        onClose?: () => void;
+      };
+      if (dialog.options?.onResolve) {
+        qpsDialogs.push({
+          includeData: dialog.includeData ?? null,
+          dataAvailable: dialog.options?.dataAvailable ?? null,
+          answer: qpsDialogAnswer,
+          message: dialog.options?.message,
+          warning: dialog.options?.warning
+        });
+        if (qpsEscapeOnOpen) {
+          // Escape or an outside click: no button pressed, the modal just closes.
+          dialog.onClose?.();
+          return;
+        }
+        dialog.options.onResolve(qpsDialogAnswer);
+        return;
+      }
+      openedExportModal = this;
+    }
+    close() {
+      closes.push(this as unknown);
+    }
   }
 
   let openedConfigChooser: any = null;
@@ -786,7 +969,15 @@ try {
     (id: string) => {
       if (id === 'obsidian') {
         return {
-          ButtonComponent: class {},
+          ButtonComponent: class {
+            text = '';
+            disabled = false;
+            constructor(_el?: unknown) {}
+            setButtonText(value: string) { this.text = value; return this; }
+            setCta() { return this; }
+            setDisabled(value: boolean) { this.disabled = value; return this; }
+            onClick(_cb: () => void) { return this; }
+          },
           FileSystemAdapter,
           Modal: MockModal,
           Setting: class {
@@ -891,7 +1082,7 @@ try {
     '.git/HEAD': 'ref: refs/heads/main'
   });
   writePlugin(srcPlugins, 'alpha-newer-in-target', '1.0.0');
-  writePlugin(srcPlugins, 'beta-upgrade', '1.5.0');
+  writePlugin(srcPlugins, 'beta-upgrade', '1.5.0', { 'data.json': '{"beta":1}' });
   writePlugin(srcPlugins, 'quick-plugin-switcher', '9.5.0', {
     'data.json': '{"saved":true}',
     'community-catalog.json': '{"cached":true}',
@@ -967,6 +1158,11 @@ try {
   assert.equal(exportMod.computeExportTargetEnabledState('plat', { enabled: true, delayed: false, time: 0 }, true, false, false), true);
   assert.equal(exportMod.computeExportTargetEnabledState('quick-plugin-switcher', { enabled: true, delayed: false, time: 0 }, false, false, true), true);
 
+  // Startup rules only apply when QPS itself is enabled in the target vault.
+  assert.equal(exportMod.qpsRulesWillBeInTarget(true, new Set(['quick-plugin-switcher'])), true);
+  assert.equal(exportMod.qpsRulesWillBeInTarget(true, new Set(['other-plugin'])), false);
+  assert.equal(exportMod.qpsRulesWillBeInTarget(false, new Set(['quick-plugin-switcher'])), false);
+
   // syncTargetCommunityPlugins preserves untouched entries, applies enabled/disabled, creates file if absent, rejects malformed JSON.
   const syncCfgDir = path.join(exportRoot, 'sync-cfg');
   fs.mkdirSync(syncCfgDir, { recursive: true });
@@ -1013,38 +1209,283 @@ try {
   assert.deepEqual(exportMod.findVaultConfigFolders(fs, path, dstVault), [
     path.join(dstVault, '.obsidian')
   ]);
+  // Only-QPS is a shortcut: cancel opens nothing and writes nothing.
+  // Put an older QPS in the target so the dialog has two versions to compare.
+  writePlugin(dstPlugins, 'quick-plugin-switcher', '9.4.0', { 'data.json': '{"oldQps":true}' });
   exportConfirms.length = 0;
   openedExportModal = null;
-  confirmAnswer = false;
+  qpsDialogs = [];
+  qpsDialogAnswer = null;
   exportDialogAnswers = [[dstVault]];
   await exportMod.exportPluginsToOtherVault(exportApp, exportPlugin, { onlyQps: true });
   assert.equal(exportDialogAnswers.length, 0);
-  assert.equal(exportConfirms.length, 1);
-  assert.ok(exportConfirms[0].includes('Quick Plugin Switcher'));
-  assert.equal(openedExportModal, null, 'cancelling QPS overwrite confirmation must not open export modal');
+  assert.equal(qpsDialogs.length, 1, 'the only-QPS dialog asks for the overwrite');
+  assert.equal(qpsDialogs[0].includeData, true, 'the dialog pre-checks the data copy');
+  assert.equal(qpsDialogs[0].dataAvailable, true, 'the source has a data.json to offer');
+  assert.ok(
+    qpsDialogs[0].message?.includes('already installed in "dst-vault"'),
+    qpsDialogs[0].message
+  );
+  // Both versions are shown when QPS is already there: the target one first, the exported one second.
+  assert.equal(
+    qpsDialogs[0].message,
+    'Quick Plugin Switcher is already installed in "dst-vault" (9.4.0 → 9.5.0).',
+    'the overwrite message compares the two versions'
+  );
+  assert.equal(
+    qpsDialogs[0].message?.includes('Continue?'),
+    false,
+    'the buttons already ask for the choice'
+  );
+  assert.equal(
+    qpsDialogs[0].message?.includes('settings'),
+    false,
+    'data is described once, by the checkbox'
+  );
+  assert.equal(openedExportModal, null, 'the only-QPS shortcut never opens the plugin list');
 
-  exportConfirms.length = 0;
+  // Escape / outside click closes the dialog: it resolves to "cancel" instead of hanging.
   openedExportModal = null;
-  confirmAnswer = true;
+  qpsDialogs = [];
+  qpsEscapeOnOpen = true;
+  exportDialogAnswers = [[dstVault]];
+  await exportMod.exportPluginsToOtherVault(exportApp, exportPlugin, { onlyQps: true });
+  assert.equal(qpsDialogs.length, 1, 'the escape path still opens the dialog');
+  assert.equal(openedExportModal, null, 'closing the dialog exports nothing');
+  assert.equal(fs.existsSync(path.join(dstPlugins, 'quick-plugin-switcher', 'main.js')), true, 'no copy on escape');
+  qpsEscapeOnOpen = false;
+
+  // Confirm with data: the copy runs right away, without any modal.
+  qpsDialogs = [];
+  qpsDialogAnswer = true;
   targetVaultOpen = true;
   exportDialogAnswers = [[dstVault]];
   await exportMod.exportPluginsToOtherVault(exportApp, exportPlugin, { onlyQps: true });
-  assert.equal(exportConfirms.length, 1);
-  assert.ok(openedExportModal !== null);
-  assert.deepEqual([...openedExportModal.selectedIds], ['quick-plugin-switcher']);
-  assert.equal(openedExportModal.config.qpsOverwritePreConfirmed, true);
-  assert.equal(openedExportModal.config.targetIsOpen, true);
+  assert.equal(qpsDialogs.length, 1);
+  assert.equal(openedExportModal, null, 'no plugin list after the only-QPS confirmation');
+  assert.equal(
+    qpsDialogs[0].message?.includes('The target vault is open'),
+    false,
+    'the warning is not glued to the question'
+  );
+  assert.ok(
+    qpsDialogs[0].warning?.includes('The target vault is open'),
+    'the open-target warning is its own paragraph'
+  );
+  assert.equal(
+    fs.readFileSync(path.join(dstPlugins, 'quick-plugin-switcher', 'data.json'), 'utf8'),
+    '{"saved":true}',
+    'accepting the data copy replaces the target QPS data.json'
+  );
+  assert.ok(
+    exportNotices.some((msg) => msg.startsWith('Exported 1 plugin')),
+    'the only-QPS export reports itself in a notice'
+  );
 
-  // Full export mode leaves already-installed plugins unchecked by default and labels Official / Unofficial.
+  // Confirm without data: the same shortcut keeps the target QPS settings.
+  fs.writeFileSync(path.join(dstPlugins, 'quick-plugin-switcher', 'data.json'), '{"oldQps":true}');
+  openedExportModal = null;
+  qpsDialogs = [];
+  qpsDialogAnswer = false;
+  exportDialogAnswers = [[dstVault]];
+  await exportMod.exportPluginsToOtherVault(exportApp, exportPlugin, { onlyQps: true });
+  assert.equal(qpsDialogs.length, 1);
+  assert.equal(openedExportModal, null);
+  assert.equal(
+    fs.readFileSync(path.join(dstPlugins, 'quick-plugin-switcher', 'data.json'), 'utf8'),
+    '{"oldQps":true}',
+    'declining the data copy keeps the target QPS data.json'
+  );
+
+  // QPS absent from the target: the same dialog asks about data, no overwrite wording.
+  fs.rmSync(path.join(dstPlugins, 'quick-plugin-switcher'), { recursive: true, force: true });
+  openedExportModal = null;
+  qpsDialogs = [];
+  qpsDialogAnswer = false;
+  exportDialogAnswers = [[dstVault]];
+  await exportMod.exportPluginsToOtherVault(exportApp, exportPlugin, { onlyQps: true });
+  assert.equal(qpsDialogs.length, 1, 'a fresh install also asks about data');
+  assert.equal(
+    qpsDialogs[0].message,
+    'Quick Plugin Switcher will be installed in "dst-vault" (9.5.0).',
+    'a fresh install shows the exported version only'
+  );
+  assert.equal(openedExportModal, null);
+  assert.equal(
+    fs.existsSync(path.join(dstPlugins, 'quick-plugin-switcher', 'data.json')),
+    false,
+    'a fresh install without data ships no data.json'
+  );
+  assert.equal(fs.existsSync(path.join(dstPlugins, 'quick-plugin-switcher', 'main.js')), true);
+
+  // Same version on both sides: the message says so instead of a pointless "9.5.0 → 9.5.0".
+  fs.rmSync(path.join(dstPlugins, 'quick-plugin-switcher'), { recursive: true, force: true });
+  writePlugin(dstPlugins, 'quick-plugin-switcher', '9.5.0', { 'data.json': '{"oldQps":true}' });
+  qpsDialogs = [];
+  qpsDialogAnswer = false;
+  exportDialogAnswers = [[dstVault]];
+  await exportMod.exportPluginsToOtherVault(exportApp, exportPlugin, { onlyQps: true });
+  assert.equal(
+    qpsDialogs[0].message,
+    'Quick Plugin Switcher is already installed in "dst-vault" (9.5.0, same version).',
+    're-exporting the same version is said plainly'
+  );
+
+  // No data.json in the source: the box is still offered in the dialog, but flagged unavailable.
+  const srcQpsData = path.join(srcPlugins, 'quick-plugin-switcher', 'data.json');
+  const parkedQpsData = `${srcQpsData}.parked`;
+  fs.renameSync(srcQpsData, parkedQpsData);
+  qpsDialogs = [];
+  qpsDialogAnswer = true;
+  exportDialogAnswers = [[dstVault]];
+  await exportMod.exportPluginsToOtherVault(exportApp, exportPlugin, { onlyQps: true });
+  assert.equal(qpsDialogs.length, 1, 'the box is still shown without a data.json');
+  assert.equal(qpsDialogs[0].dataAvailable, false, 'the box cannot be ticked without a source data.json');
+  assert.equal(qpsDialogs[0].includeData, false, 'nothing to copy, so nothing is pre-checked');
+  assert.equal(
+    fs.readFileSync(path.join(dstPlugins, 'quick-plugin-switcher', 'data.json'), 'utf8'),
+    '{"oldQps":true}',
+    'an unavailable data box never overwrites the target data.json'
+  );
+  fs.renameSync(parkedQpsData, srcQpsData);
+  fs.rmSync(path.join(dstPlugins, 'quick-plugin-switcher'), { recursive: true, force: true });
+  writePlugin(dstPlugins, 'quick-plugin-switcher', '9.4.0', { 'data.json': '{"oldQps":true}' });
+
+  // Full export mode pre-selects nothing (QPS is already in the target here) and labels Official / Unofficial.
   fs.rmSync(path.join(dstPlugins, 'zeta-zip'), { recursive: true, force: true });
   exportConfirms.length = 0;
   openedExportModal = null;
   exportDialogAnswers = [[dstVault]];
   await exportMod.exportPluginsToOtherVault(exportApp, exportPlugin);
   assert.equal(exportConfirms.length, 0);
-  assert.deepEqual([...openedExportModal.selectedIds], ['zeta-zip']);
-  assert.equal(openedExportModal.copyPluginData, true);
+  assert.deepEqual([...openedExportModal.selectedIds], [], 'nothing is pre-selected');
   assert.equal(openedExportModal.syncEnabledState, true);
+  // Data is per plugin now: only plugins whose source folder has a data.json start checked.
+  assert.deepEqual([...openedExportModal.dataIds].sort(), [
+    'beta-upgrade',
+    'quick-plugin-switcher',
+    'zeta-zip'
+  ]);
+  assert.deepEqual(
+    openedExportModal.config.candidates
+      .map((c: any) => [c.id, c.hasSourceData])
+      .sort((left: any[], right: any[]) => left[0].localeCompare(right[0])),
+    [
+      ['alpha-newer-in-target', false],
+      ['beta-upgrade', true],
+      ['quick-plugin-switcher', true],
+      ['zeta-zip', true]
+    ]
+  );
+  // A folder without data.json is reported as such, and an unreadable file does not throw.
+  assert.equal(exportMod.hasSourceDataFile(fs, path, path.join(srcPlugins, 'alpha-newer-in-target')), false);
+  fs.writeFileSync(path.join(srcPlugins, 'alpha-newer-in-target', 'data.json'), '{}');
+  assert.equal(exportMod.hasSourceDataFile(fs, path, path.join(srcPlugins, 'alpha-newer-in-target')), true);
+  assert.equal(exportMod.hasSourceDataFile(fs, path, path.join(srcPlugins, 'does-not-exist')), false);
+
+  // Render the modal: one Data box per plugin, outside the selection label.
+  openedExportModal.onOpen();
+  const dataBoxes: Map<string, any> = openedExportModal.dataRows;
+  assert.deepEqual([...dataBoxes.keys()], [
+    'quick-plugin-switcher',
+    'alpha-newer-in-target',
+    'beta-upgrade',
+    'zeta-zip'
+  ]);
+  assert.equal(openedExportModal.contentEl.getByClass('qps-export-data').length, 4);
+  // A plugin without data.json can never carry data, even once selected.
+  assert.equal(dataBoxes.get('alpha-newer-in-target').input.disabled, true);
+  assert.equal(dataBoxes.get('alpha-newer-in-target').wrapper.hasClass('qps-export-data-disabled'), true);
+  // Nothing is pre-selected, so every Data box is inactive but keeps its default state.
+  assert.equal(dataBoxes.get('zeta-zip').input.disabled, true);
+  assert.equal(dataBoxes.get('zeta-zip').input.checked, true);
+  assert.equal(dataBoxes.get('zeta-zip').wrapper.hasClass('qps-export-data-disabled'), true);
+  assert.equal(openedExportModal.dataIds.has('zeta-zip'), true);
+  assert.equal(dataBoxes.get('quick-plugin-switcher').input.disabled, true);
+  assert.equal(dataBoxes.get('quick-plugin-switcher').input.checked, true);
+  assert.equal(openedExportModal.countEl.getText(), '0 / 4 selected · 3 already installed');
+  assert.equal(openedExportModal.exportButton.text, 'Export');
+  assert.equal(openedExportModal.exportButton.disabled, true, 'Export stays disabled with no selection');
+
+  // Master Data box: off/indeterminate/on, ignoring the plugins that have no data.json.
+  const dataAll = openedExportModal.dataAllCheckbox;
+  assert.ok(dataAll, 'the toolbar carries a master Data box');
+  assert.equal(dataAll.disabled, false);
+  assert.equal(dataAll.checked, true, 'every eligible plugin has data by default');
+  assert.equal(dataAll.indeterminate, false);
+  dataAll.checked = false;
+  dataAll.fire('change');
+  assert.deepEqual([...openedExportModal.dataIds], []);
+  assert.equal(dataBoxes.get('zeta-zip').input.checked, false);
+  assert.equal(dataAll.indeterminate, false);
+  openedExportModal.dataIds.add('zeta-zip');
+  openedExportModal.syncDataAllState();
+  assert.equal(dataAll.indeterminate, true, 'a partial selection is indeterminate');
+  dataAll.checked = true;
+  dataAll.fire('change');
+  assert.deepEqual(
+    [...openedExportModal.dataIds].sort(),
+    ['beta-upgrade', 'quick-plugin-switcher', 'zeta-zip'],
+    'the master box never adds a plugin without data.json'
+  );
+  assert.equal(dataAll.checked, true);
+  assert.equal(dataAll.indeterminate, false);
+
+  // Selecting a row activates its Data box.
+  openedExportModal.checkboxes.get('zeta-zip').checked = true;
+  openedExportModal.checkboxes.get('zeta-zip').fire('change');
+  assert.equal(dataBoxes.get('zeta-zip').input.disabled, false);
+  assert.equal(dataBoxes.get('zeta-zip').wrapper.hasClass('qps-export-data-disabled'), false);
+  assert.equal(openedExportModal.countEl.getText(), '1 / 4 selected · 3 already installed · data for 1');
+  assert.equal(openedExportModal.exportButton.text, 'Export (1, data for 1)');
+
+  // Unchecking Data must not unselect the plugin (the box lives outside the label).
+  dataBoxes.get('zeta-zip').input.checked = false;
+  dataBoxes.get('zeta-zip').input.fire('change');
+  assert.equal(openedExportModal.dataIds.has('zeta-zip'), false);
+  assert.equal(openedExportModal.selectedIds.has('zeta-zip'), true);
+  assert.equal(openedExportModal.countEl.getText(), '1 / 4 selected · 3 already installed');
+  assert.equal(openedExportModal.exportButton.text, 'Export (1)');
+
+  // Deselecting keeps the Data choice, so re-selecting restores it.
+  dataBoxes.get('zeta-zip').input.checked = true;
+  dataBoxes.get('zeta-zip').input.fire('change');
+  openedExportModal.checkboxes.get('zeta-zip').checked = false;
+  openedExportModal.checkboxes.get('zeta-zip').fire('change');
+  assert.equal(dataBoxes.get('zeta-zip').input.disabled, true);
+  assert.equal(openedExportModal.dataIds.has('zeta-zip'), true);
+  openedExportModal.checkboxes.get('zeta-zip').checked = true;
+  openedExportModal.checkboxes.get('zeta-zip').fire('change');
+  assert.equal(dataBoxes.get('zeta-zip').input.checked, true);
+
+  // Confirm dialog counts replaced vs kept data on the selected existing plugins.
+  exportConfirms.length = 0;
+  confirmAnswer = false;
+  openedExportModal.checkboxes.get('zeta-zip').checked = false;
+  openedExportModal.checkboxes.get('zeta-zip').fire('change');
+  // Two installed plugins selected: QPS keeps its data, beta-upgrade does not.
+  openedExportModal.checkboxes.get('quick-plugin-switcher').checked = true;
+  openedExportModal.checkboxes.get('quick-plugin-switcher').fire('change');
+  openedExportModal.checkboxes.get('beta-upgrade').checked = true;
+  openedExportModal.checkboxes.get('beta-upgrade').fire('change');
+  dataBoxes.get('beta-upgrade').input.checked = false;
+  dataBoxes.get('beta-upgrade').input.fire('change');
+  assert.equal(
+    openedExportModal.countEl.getText(),
+    '2 / 4 selected · 3 already installed · data for 1'
+  );
+  openedExportModal.runExport();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(exportConfirms.length, 1);
+  assert.ok(
+    (exportConfirms[0] ?? '').includes(
+      'Data will be replaced for 1 of them (1 will keep the target data.json).'
+    ),
+    exportConfirms[0]
+  );
+  // Both selections are dropped from the payload when the confirmation is declined.
+  assert.equal(fs.existsSync(path.join(dstPlugins, 'beta-upgrade', 'data.json')), false);
+  confirmAnswer = true;
 
   // copyPluginDirectoryAtomic with copyData: false copies ZIP subfolders/assets while keeping target data.json.
   fs.writeFileSync(path.join(dstPlugins, 'beta-upgrade', 'data.json'), '{"keepTarget":true}');
@@ -1070,6 +1511,93 @@ try {
       ['zeta-zip', 'unofficial']
     ]
   );
+
+  // QPS exported in the same run into a vault without QPS: the delayed plugin must stay out of
+  // community-plugins.json, because the sync below enables QPS in the target right after.
+  fs.writeFileSync(communityPluginsFile, '["existing-same"]');
+  fs.rmSync(path.join(dstPlugins, 'quick-plugin-switcher'), { recursive: true, force: true });
+  exportPlugin.settings.installed['beta-upgrade'] = { id: 'beta-upgrade', enabled: true, delayed: true, time: 30 };
+  openedExportModal = null;
+  exportConfirms.length = 0;
+  exportDialogAnswers = [[dstVault]];
+  await exportMod.exportPluginsToOtherVault(exportApp, exportPlugin);
+  openedExportModal.selectedIds.add('quick-plugin-switcher');
+  openedExportModal.selectedIds.add('beta-upgrade');
+  openedExportModal.dataIds.add('quick-plugin-switcher');
+  closes.length = 0;
+  await openedExportModal.runExport();
+  assert.equal(closes.length, 1, 'a successful export closes the modal');
+  // A throw after the copy must not swallow the outcome: files are copied, the notice fires,
+  // and the modal still closes.
+  closes.length = 0;
+  const noticesBefore = exportNotices.length;
+  // An unreadable settings entry used to throw outside any guard.
+  const originalIsPlatformDependent = exportPlugin.isPlatformDependent;
+  exportPlugin.isPlatformDependent = () => {
+    throw new Error('simulated platform policy failure');
+  };
+  fs.writeFileSync(communityPluginsFile, '["existing-same"]');
+  fs.rmSync(path.join(dstPlugins, 'zeta-zip'), { recursive: true, force: true });
+  fs.rmSync(path.join(dstPlugins, 'quick-plugin-switcher'), { recursive: true, force: true });
+  openedExportModal = null;
+  exportDialogAnswers = [[dstVault]];
+  await exportMod.exportPluginsToOtherVault(exportApp, exportPlugin);
+  // Nothing is pre-selected any more, so pick QPS explicitly.
+  openedExportModal.selectedIds.add('quick-plugin-switcher');
+  await openedExportModal.runExport();
+  exportPlugin.isPlatformDependent = originalIsPlatformDependent;
+  assert.equal(closes.length, 1, 'the modal closes even when the state sync fails');
+  assert.ok(
+    exportNotices.length > noticesBefore && exportNotices.some((m) => m.startsWith('Exported')),
+    'the export notice is still reported'
+  );
+  assert.equal(
+    fs.existsSync(path.join(dstPlugins, 'quick-plugin-switcher', 'main.js')),
+    true,
+    'the files are there'
+  );
+  // The state sync still ran: a failing platform lookup does not block it.
+  assert.equal(
+    JSON.parse(fs.readFileSync(communityPluginsFile, 'utf8')).includes('quick-plugin-switcher'),
+    true,
+    'the enabled state is still synced'
+  );
+  fs.rmSync(path.join(dstPlugins, 'quick-plugin-switcher'), { recursive: true, force: true });
+  writePlugin(dstPlugins, 'quick-plugin-switcher', '9.4.0', { 'data.json': '{"oldQps":true}' });
+  // Restore the "not installed yet" state the next scenario relies on.
+  fs.rmSync(path.join(dstPlugins, 'zeta-zip'), { recursive: true, force: true });
+
+  // QPS installed but disabled in the target: startup rules stay untouched by QPS
+  // (the delayed plugin is exported as a plain enabled entry instead of being removed).
+  fs.writeFileSync(communityPluginsFile, '["existing-same"]');
+  exportPlugin.settings.installed['beta-upgrade'] = { id: 'beta-upgrade', enabled: true, delayed: true, time: 30 };
+  openedExportModal = null;
+  exportConfirms.length = 0;
+  exportDialogAnswers = [[dstVault]];
+  await exportMod.exportPluginsToOtherVault(exportApp, exportPlugin);
+  assert.deepEqual([...openedExportModal.selectedIds], []);
+  openedExportModal.selectedIds.add('zeta-zip');
+  openedExportModal.selectedIds.add('beta-upgrade');
+  await openedExportModal.runExport();
+  assert.deepEqual(JSON.parse(fs.readFileSync(communityPluginsFile, 'utf8')), [
+    'existing-same',
+    'beta-upgrade',
+    'zeta-zip'
+  ]);
+  // Once QPS is enabled there, the same export leaves the delayed plugin to QPS.
+  fs.writeFileSync(communityPluginsFile, '["existing-same","quick-plugin-switcher"]');
+  openedExportModal = null;
+  exportConfirms.length = 0;
+  exportDialogAnswers = [[dstVault]];
+  await exportMod.exportPluginsToOtherVault(exportApp, exportPlugin);
+  openedExportModal.selectedIds.add('beta-upgrade');
+  openedExportModal.selectedIds.add('zeta-zip');
+  await openedExportModal.runExport();
+  assert.deepEqual(JSON.parse(fs.readFileSync(communityPluginsFile, 'utf8')), [
+    'existing-same',
+    'quick-plugin-switcher',
+    'zeta-zip'
+  ]);
 
   // Offline / unloaded catalog keeps origin neutral ('unknown') without blocking export.
   exportCatalogLoaded = false;
