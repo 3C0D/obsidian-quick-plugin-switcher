@@ -99,8 +99,10 @@ new Function('exports', 'require', code)(exports, (id: string) => {
   if (id === './modal_utils.ts')
     return {
       createInput: () => delayInput,
-      getOfficialCommunityPluginIds: (settings: any) =>
-        Array.isArray(settings.plugins) ? settings.plugins : [],
+      getKnownCommunityPluginIds: (settings: any) =>
+        (Array.isArray(settings.plugins) ? settings.plugins : []).filter(
+          (id: string) => settings.commPlugins[id]
+        ),
       capturePluginRuntimeState: runtimeStateHelpers.capturePluginRuntimeState,
       restorePluginRuntimeState: runtimeStateHelpers.restorePluginRuntimeState,
       reOpenModal: async () => {
@@ -781,7 +783,8 @@ console.log('6 Delete group-removal visibility and menu-hint checks passed.');
   new Function(
     'exports',
     'CommFilters',
-    'getCommunityPluginIds',
+    // Same helper name as the module now imports, so the extracted method resolves.
+    'getKnownCommunityPluginIds',
     'getCommunityPluginState',
     'doSearchCPM',
     'sortItemsBy',

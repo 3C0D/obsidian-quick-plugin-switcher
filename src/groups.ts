@@ -6,7 +6,7 @@ import type { QPSModal } from './main_modal.ts';
 import {
 	createInput,
 	finishPluginBatch,
-	getOfficialCommunityPluginIds,
+	getKnownCommunityPluginIds,
 	reOpenModal,
 	capturePluginRuntimeState,
 	runPluginBatchForModal,
@@ -61,11 +61,9 @@ export const byGroupDropdowns = (
 		modal.modalKind === 'community' &&
 		settings.filtersComm === CommFilters.byGroup
 	) {
-		// Same list as the modal itself: official catalog ids that this vault still knows.
-		// Counting every key of commPlugins also counted plugins removed from the catalog.
-		const officialIds = getOfficialCommunityPluginIds(settings);
-		const communityCount = officialIds.filter((id) => settings.commPlugins[id]).length;
-		getDropdownOptions(GroupsComm, communityCount);
+		// Same count as the modal filter: counting every key of commPlugins also counted
+		// plugins that were removed from the catalogue but kept for their customizations.
+		getDropdownOptions(GroupsComm, getKnownCommunityPluginIds(settings).length);
 	}
 
 	function getDropdownOptions(groups: StringString, length: number): void {
