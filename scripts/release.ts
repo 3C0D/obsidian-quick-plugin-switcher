@@ -62,6 +62,7 @@ async function handleExistingTag(tag: string): Promise<boolean> {
  * version that lint, the version files or the suites would refuse.
  */
 function runReleaseChecks(): void {
+  // Same order as .github/workflows/release.yml and ci.yml.
   const steps: [string, string][] = [
     ['version files', 'yarn check:versions'],
     ['lint', 'yarn lint'],

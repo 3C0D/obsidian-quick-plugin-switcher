@@ -34,12 +34,13 @@ jobs:
       - name: Version files agree
         run: yarn check:versions
 
-      - name: Test suites
-        run: yarn test:all
-
+      # Same order as ci.yml and yarn release: build first, then the suites.
       - name: Build
         id: build
         run: yarn build
+
+      - name: Test suites
+        run: yarn test:all
 
       # Create the release on GitHub
       - name: Create Release

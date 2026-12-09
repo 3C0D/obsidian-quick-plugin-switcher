@@ -52,6 +52,29 @@ try {
   fs.rmSync(root, { recursive: true, force: true });
 }
 
+// ci.yml names one step per suite. A suite added to package.json but forgotten there
+// would stay silent on every pull request and only be caught at the first tag.
+{
+  const ci = fs.readFileSync('.github/workflows/ci.yml', 'utf8');
+  // ci.yml writes these scripts as `yarn test:foo`, so normalise to the script names.
+  const runLines = [...ci.matchAll(/^\s*- name: Test[^\n]*\n\s*run: yarn (test:[\w-]+)$/gm)].map(
+    (match) => match[1]
+  );
+  for (const suite of listTestSuites()) {
+    assert.equal(
+      runLines.includes(suite.name),
+      true,
+      `${suite.name} is missing from .github/workflows/ci.yml`
+    );
+  }
+  assert.equal(runLines.length, listTestSuites().length, 'ci.yml runs exactly the declared suites');
+  const release = fs.readFileSync('.github/workflows/release.yml', 'utf8');
+  for (const command of ['yarn check:versions', 'yarn lint', 'yarn build', 'yarn test:all']) {
+    assert.equal(release.includes(command), true, `release.yml must run ${command}`);
+  }
+  console.log(`ci.yml lists all ${runLines.length} suites, release.yml runs the same checks.`);
+}
+
 // The suite list comes from package.json, so it cannot silently miss a script.
 const suites = listTestSuites();
 const scripts = JSON.parse(fs.readFileSync('package.json', 'utf8')).scripts as Record<

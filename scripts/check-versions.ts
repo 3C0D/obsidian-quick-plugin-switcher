@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { isMainModule } from './main-module.ts';
 
 /**
  * The version lives in three files that nothing compared until now: the manifest
@@ -51,7 +52,7 @@ export function checkVersions(root = process.cwd()): string[] {
   return problems;
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (isMainModule(import.meta.url)) {
   const problems = checkVersions();
   if (problems.length > 0) {
     for (const problem of problems) console.error(`✗ ${problem}`);

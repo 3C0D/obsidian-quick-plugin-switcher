@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { isMainModule } from './main-module.ts';
 
 /**
  * One place that knows what "the test suites" are: the `test:` scripts of package.json.
@@ -18,9 +19,9 @@ export function listTestSuites(): { name: string; command: string }[] {
 }
 
 /**
- * Runs every suite in its own process, one after the other, and stops at the first
- * failure. Sequential on purpose: the suites write temporary vaults and reuse ports
- * of the same tmp tree, so running them in parallel would race.
+ * Runs every suite in its own process, one after the other, and keeps going after a
+ * failure so a single run lists every broken suite. Sequential on purpose: the suites
+ * write temporary vaults of the same tmp tree, so running them in parallel would race.
  */
 export function runAllTestSuites(): boolean {
   const suites = listTestSuites();
@@ -29,12 +30,18 @@ export function runAllTestSuites(): boolean {
   for (const suite of suites) {
     const label = `▶ ${suite.name}`;
     console.log(label);
+    // Put node_modules/.bin on PATH so the suites run the same way with or without yarn
+    // (`yarn test:all` and a direct `tsx scripts/test-suites.ts` behave identically).
+    const localBin = path.join(process.cwd(), 'node_modules', '.bin');
     const result = spawnSync(suite.command, {
       stdio: 'inherit',
-      shell: process.platform === 'win32' ? 'cmd.exe' : '/bin/sh'
+      shell: process.platform === 'win32' ? 'cmd.exe' : '/bin/sh',
+      env: {
+        ...process.env,
+        PATH: `${localBin}${path.delimiter}${process.env.PATH ?? ''}`
+      }
     });
     if (result.status !== 0) failed.push(suite.name);
-    // Keep going after a failure: one run should report every broken suite, not the first.
   }
   const seconds = ((Date.now() - startedAt) / 1000).toFixed(1);
   if (failed.length > 0) {
@@ -46,6 +53,6 @@ export function runAllTestSuites(): boolean {
   return true;
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (isMainModule(import.meta.url)) {
   process.exitCode = runAllTestSuites() ? 0 : 1;
 }
