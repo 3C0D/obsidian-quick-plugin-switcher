@@ -405,4 +405,9 @@ QPS provides desktop and touch interfaces. Mobile improvements have been tested 
 - **`yarn real`**: build and install QPS in the main vault configured with `REAL_VAULT`.
 - **`yarn lint`**: check TypeScript code with ESLint.
 
+### Tests
+
+- **`yarn test`** runs all test files in `tests/`.
+- **`yarn tsx --test tests/platform.test.ts`** runs one test file; replace `platform.test.ts` with the file you want to run.
+
 See [Testing](docs/TESTS.md) for automated checks and manual verification in Obsidian.
