@@ -40,7 +40,7 @@ jobs:
         run: yarn build
 
       - name: Test suites
-        run: yarn test:all
+        run: yarn test
 
       # Create the release on GitHub
       - name: Create Release

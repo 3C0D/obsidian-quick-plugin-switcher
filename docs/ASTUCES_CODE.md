@@ -60,9 +60,9 @@ input.inputMode = 'decimal';
 
 ## 4. Comprendre les tests et les *mocks* (en bref)
 
-- Les scripts `yarn test:*` s’exécutent dans Node.js **sans lancer Obsidian** (via `tsx` et `node:assert`).
+- La commande `yarn test` exécute les fichiers `tests/*.test.ts` dans Node.js **sans lancer Obsidian** (via `tsx` et `node:assert`).
 - Un **mock** n’est pas un Obsidian virtuel : c’est juste un petit objet JavaScript factice (quelques lignes) qui enregistre les appels (ex. un faux `Notice` qui range les textes dans un tableau) pour vérifier le résultat en quelques millisecondes.
-- **Préférer les modules purs importés directement** plutôt que les tests `new Function()` qui injectent des faux symboles : injecter un faux `Notice` dans `test-startup.ts` avait masqué l’oubli d’`import { Notice } from 'obsidian'` dans `src/main.ts`.
+- **Préférer les modules purs importés directement** plutôt que les tests `new Function()` qui injectent des faux symboles : injecter un faux `Notice` dans `tests/startup.test.ts` avait masqué l’oubli d’`import { Notice } from 'obsidian'` dans `src/main.ts`.
 
 ---
 

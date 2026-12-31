@@ -6,7 +6,7 @@
  * missing/corrupted caches, concurrent loads, saves during a load, external settings
  * reloads and the invariants the UI relies on with and without a loaded catalog.
  *
- * Run with: yarn test:catalog
+ * Run with: yarn tsx --test tests/community-catalog.test.ts
  */
 import assert from 'node:assert/strict';
 import {

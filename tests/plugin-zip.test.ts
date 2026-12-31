@@ -5,7 +5,7 @@
  * files (data.json, community-catalog.json) must never be overwritten, and the existing
  * rollback of the core plugin files must keep working.
  *
- * Run with: yarn test:plugin-zip
+ * Run with: yarn tsx --test tests/plugin-zip.test.ts
  */
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

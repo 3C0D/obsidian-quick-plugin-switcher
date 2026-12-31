@@ -209,7 +209,7 @@ Exécute automatiquement les vérifications sur les serveurs GitHub (`pull_reque
 5. **Build** (`yarn build`) : typecheck TypeScript + bundle esbuild.
 6. **Lint** (`yarn lint`) : vérification ESLint.
 7. **Cohérence des versions** (`yarn check:versions`) : `manifest.json`, `package.json` et `versions.json` doivent concorder.
-8. **18 suites de tests (`yarn test:*`)** : liste complète dans [Tests](TESTS.md) ; `yarn test:all` les lance toutes d'un coup (exécutées en CI et avant chaque publication).
+8. **Tests regroupés dans `tests/`** : `yarn test` les exécute tous, et `yarn tsx --test tests/platform.test.ts` en exécute un seul en adaptant le chemin. Liste complète dans [Tests](TESTS.md) ; les tests sont aussi exécutés en CI et avant chaque publication.
 
 La publication d'un tag (`release.yml`) exécute les mêmes contrôles, dans le même ordre, avant de publier les trois artefacts.
 

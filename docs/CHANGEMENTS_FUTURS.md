@@ -40,7 +40,7 @@ Une mise à jour peut révéler des API dépréciées ou des incompatibilités, 
 ### 1. Établir le point de départ
 
 - Partir d'un état propre et sauvegardé dans Git.
-- Exécuter `yarn build`, `yarn lint` et chaque suite `test:*` de `package.json` pour disposer d'un résultat de référence. `yarn test:*` n'est pas une commande générique garantissant l'exécution de toutes les suites.
+- Exécuter `yarn build`, `yarn lint` et `yarn test` pour disposer d'un résultat de référence. `yarn test` lance tous les fichiers `tests/*.test.ts`.
 - Vérifier les versions de Node/Yarn utilisées localement et en CI.
 
 ### 2. Actualiser les dépendances
