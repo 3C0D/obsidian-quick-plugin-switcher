@@ -485,8 +485,9 @@ export default class QuickPluginSwitcher extends Plugin implements CommunityCata
 
 					if (
 						pluginItem &&
-						(((pluginItem.delayed && pluginItem.time > 0) &&
-							!plugin.immediatePluginEnables.has(pluginId)) || plugin.isPlatformDependent(pluginItem))
+						!plugin.immediatePluginEnables.has(pluginId) &&
+						((pluginItem.delayed && pluginItem.time > 0) ||
+							plugin.isPlatformDependent(pluginItem))
 					) {
 						if (plugin.isPlatformMismatch(pluginItem)) return;
 						await manager.enablePlugin(pluginId);

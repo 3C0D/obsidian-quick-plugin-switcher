@@ -70,7 +70,8 @@ async function createBuildContext(
     {
       name: 'copy-to-plugins-folder',
       setup: (build: esbuild.PluginBuild): void => {
-        build.onEnd(async () => {
+        build.onEnd(async (result) => {
+          if (result.errors.length > 0) return;
           // if real or build
           if (isProd) {
             if (process.argv.includes('-r') || process.argv.includes('real')) {

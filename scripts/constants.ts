@@ -3,6 +3,7 @@ import builtins from 'builtin-modules';
 export const EXTERNAL_DEPS = [
   'obsidian',
   'electron',
+  '@electron/remote',
   '@codemirror/autocomplete',
   '@codemirror/collab',
   '@codemirror/commands',

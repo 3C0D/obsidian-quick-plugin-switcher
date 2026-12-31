@@ -68,7 +68,7 @@ async function updateJsonFile(
   try {
     const content = JSON.parse(await readFile(filename, 'utf8'));
     updateFn(content);
-    await writeFile(filename, JSON.stringify(content, null, '  '));
+    await writeFile(filename, JSON.stringify(content, null, '  ') + '\n');
   } catch (error) {
     console.error(
       `Error updating ${filename}:`,
@@ -100,7 +100,11 @@ async function updateManifestVersions(targetVersion: string): Promise<void> {
 
 async function updateVersion(): Promise<void> {
   try {
-    const currentVersion = process.env.npm_package_version || '1.0.0';
+    // Synchronize before reading the version or modifying files
+    await ensureGitSync();
+
+    const pkg = JSON.parse(await readFile('package.json', 'utf8'));
+    const currentVersion = pkg.version || process.env.npm_package_version || '1.0.0';
     const targetVersion = await getTargetVersion(currentVersion);
 
     if (!targetVersion) {
@@ -127,9 +131,6 @@ async function updateVersion(): Promise<void> {
     }
 
     try {
-      // Ensure Git is synchronized before pushing
-      await ensureGitSync();
-
       gitExec('git push');
       console.log(`Version successfully updated to ${targetVersion} and pushed.`);
     } catch (pushError) {

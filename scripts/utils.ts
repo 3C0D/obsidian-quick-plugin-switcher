@@ -169,16 +169,17 @@ export async function ensureGitSync(): Promise<void> {
     const status = gitOutput('git status --porcelain -b');
 
     if (status.includes('behind')) {
-      console.log('📥 Branch behind remote. Pulling changes...');
-      gitExec('git pull');
-      console.log('✅ Successfully pulled remote changes');
+      console.log('📥 Branch behind remote. Fast-forwarding...');
+      gitExec('git pull --ff-only');
+      console.log('✅ Successfully synchronized with remote');
     } else {
       console.log('✅ Repository is synchronized with remote');
     }
   } catch (error: unknown) {
     console.error(
-      `❌ Git sync failed: ${error instanceof Error ? error.message : String(error)}`
+      `❌ Git sync failed (fast-forward not possible): ${error instanceof Error ? error.message : String(error)}`
     );
+    console.error("💡 Run 'git status' and sync your branch manually before retrying.");
     throw error;
   }
 }

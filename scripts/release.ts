@@ -1,4 +1,4 @@
-import { writeFile, stat } from 'fs/promises';
+import { readFile, writeFile, stat } from 'fs/promises';
 import dedent from 'dedent';
 import { join } from 'path';
 import {
@@ -80,7 +80,16 @@ function runReleaseChecks(): void {
 }
 
 async function createTag(): Promise<void> {
-  const currentVersion = process.env.npm_package_version;
+  // Synchronize before reading the version or running release checks
+  try {
+    await ensureGitSync();
+  } catch (error) {
+    rl.close();
+    throw error;
+  }
+
+  const pkg = JSON.parse(await readFile('package.json', 'utf8'));
+  const currentVersion = pkg.version || process.env.npm_package_version;
   const tag = `${currentVersion}`;
 
   runReleaseChecks();
@@ -115,10 +124,6 @@ async function doNextSteps(message: string, tag: string): Promise<void> {
     const status = gitOutput('git status --porcelain');
     if (status) {
       gitExec('git commit -m "update tag description"');
-
-      // Ensure Git is synchronized before pushing
-      await ensureGitSync();
-
       gitExec('git push');
     }
   } catch (error: unknown) {
@@ -132,9 +137,6 @@ async function doNextSteps(message: string, tag: string): Promise<void> {
     console.log('Fixed');
     gitExec(`git tag -a ${tag} ${tagMessage}`);
   }
-  // Ensure Git is synchronized before pushing tag
-  await ensureGitSync();
-
   gitExec(`git push origin ${tag}`);
   console.log(`Release ${tag} pushed to repo.`);
   console.log(dedent`

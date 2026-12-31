@@ -11,6 +11,9 @@ const rl = createReadlineInterface();
 
 async function main(): Promise<void> {
   try {
+    // Synchronize before building or committing so we never commit on an outdated branch
+    await ensureGitSync();
+
     if (process.argv.includes('-b')) {
       console.log('Building...');
       gitExec('yarn build');
@@ -31,9 +34,6 @@ async function main(): Promise<void> {
 
     // get current branch name
     const currentBranch = gitOutput('git rev-parse --abbrev-ref HEAD');
-
-    // Ensure Git is synchronized before pushing
-    await ensureGitSync();
 
     try {
       gitExec(`git push origin ${currentBranch}`);

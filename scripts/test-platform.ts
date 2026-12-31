@@ -47,6 +47,7 @@ const main = ts.createSourceFile(
 const cls = main.statements.find(ts.isClassDeclaration)!;
 const names = [
   'wrapDisableEnablePluginAndSave',
+  'enablePluginNow',
   'isPlatformMismatch',
   'isPlatformDependent',
   'syncEnabled',
@@ -163,6 +164,21 @@ for (const mobile of [false, true]) {
             const before = item.target;
             await utils.setPluginTarget(modal, item, TargetPlatform.Mobile);
             assert.equal(item.target, before);
+          }
+          if (!isPluginPlatformMismatch(item, Platform.isMobile)) {
+            item.delayed = true;
+            item.time = 5;
+            item.enabled = false;
+            loaded = false;
+            const beforeImmediateEnable = savedNative;
+            await utils.runPluginBatchForModal(modal, ['p'], true);
+            assert.equal(loaded, true, 'Immediate restore must not wait for a startup delay');
+            assert.equal(item.enabled, true);
+            assert.equal(
+              savedNative,
+              beforeImmediateEnable + 1,
+              'Immediate restore must use the native saved enable operation'
+            );
           }
           passed++;
         } finally {
