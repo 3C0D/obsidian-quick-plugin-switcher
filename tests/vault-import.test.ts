@@ -33,6 +33,8 @@ const clearedTempSwitches: string[] = [];
 const disableAndSaveCalls: string[] = [];
 const cancelledDelays: string[] = [];
 const Platform = { isDesktop: true, isWin: process.platform === 'win32' };
+// Junctions avoid the elevation requirement for directory symlinks on Windows.
+const directoryLinkType = process.platform === 'win32' ? 'junction' : 'dir';
 
 class MockImportModal {
   contentEl = { empty() {} };
@@ -502,7 +504,7 @@ try {
   assert.equal(dialogs.length, 1);
   assert.equal(openedImportModal, null);
   const alias = path.join(root, 'alias');
-  fs.symlinkSync(current, alias, 'dir');
+  fs.symlinkSync(current, alias, directoryLinkType);
   await run([[alias]]);
   assert.equal(dialogs.length, 1);
   assert.equal(openedImportModal, null);
@@ -719,7 +721,7 @@ try {
   for (const directory of [current, first, second])
     fs.mkdirSync(directory, { recursive: true });
   const alias = path.join(registryRoot, 'alias');
-  fs.symlinkSync(first, alias, 'dir');
+  fs.symlinkSync(first, alias, directoryLinkType);
   fs.writeFileSync(path.join(registryRoot, 'file'), 'not a directory');
   const registry = path.join(registryRoot, 'obsidian.json');
   const platform = { isDesktop: true, isWin: false };
@@ -1118,14 +1120,21 @@ try {
   // Atomic copy keeps subfolders + extra JSON files + data.json, skips .git & QPS cache/backups & symlinks.
   const externalSecret = path.join(exportRoot, 'secret.txt');
   fs.writeFileSync(externalSecret, 'do-not-copy');
-  fs.symlinkSync(externalSecret, path.join(srcPlugins, 'zeta-zip', 'linked.txt'));
+  // Windows file symlinks may require elevation; use a directory junction there.
+  const linkedEntry = process.platform === 'win32' ? 'linked-directory' : 'linked.txt';
+  const linkedTarget = process.platform === 'win32' ? exportRoot : externalSecret;
+  fs.symlinkSync(
+    linkedTarget,
+    path.join(srcPlugins, 'zeta-zip', linkedEntry),
+    process.platform === 'win32' ? 'junction' : 'file'
+  );
 
   exportMod.copyPluginDirectoryAtomic(fs, path, path.join(srcPlugins, 'zeta-zip'), path.join(dstPlugins, 'zeta-zip'), 'zeta-zip');
   assert.equal(fs.existsSync(path.join(dstPlugins, 'zeta-zip', 'formatters', 'fmt.js')), true);
   assert.equal(fs.existsSync(path.join(dstPlugins, 'zeta-zip', 'monaco-themes', 'dark.json')), true);
   assert.equal(fs.existsSync(path.join(dstPlugins, 'zeta-zip', 'data.json')), true);
   assert.equal(fs.existsSync(path.join(dstPlugins, 'zeta-zip', '.git')), false);
-  assert.equal(fs.existsSync(path.join(dstPlugins, 'zeta-zip', 'linked.txt')), false);
+  assert.equal(fs.existsSync(path.join(dstPlugins, 'zeta-zip', linkedEntry)), false);
 
   exportMod.copyPluginDirectoryAtomic(fs, path, path.join(srcPlugins, 'quick-plugin-switcher'), path.join(dstPlugins, 'quick-plugin-switcher'), 'quick-plugin-switcher');
   assert.equal(fs.readFileSync(path.join(dstPlugins, 'quick-plugin-switcher', 'data.json'), 'utf8'), '{"saved":true}');
