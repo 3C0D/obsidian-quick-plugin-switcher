@@ -76,8 +76,8 @@
 ## Vérifications avant de terminer
 
 1. Repérer les appels et comportements existants avant de modifier une fonction partagée ; conserver les commentaires existants. Les nouveaux commentaires et le code restent en anglais.
-2. Exécuter `yarn build`, `yarn lint`, `git diff --check` et les suites de tests concernées par la modification (18 au total, liste dans [Tests](TESTS.md)).
-3. `yarn test` exécute tous les fichiers `tests/*.test.ts` ; pour un seul test, utilise `yarn tsx --test tests/platform.test.ts` en adaptant le chemin. `yarn check:versions` compare `manifest.json`, `package.json` et `versions.json`. La CI (`.github/workflows/ci.yml`) exécute `yarn build`, `yarn lint`, `yarn check:versions` et `yarn test` sur chaque pull request et push vers `master` ; la publication (`release.yml`) exécute les mêmes contrôles avant un tag. Le contenu de chaque test est décrit dans [Tests](TESTS.md).
+2. Exécuter `yarn check:versions`, `yarn lint`, `yarn test`, `yarn build` et `git diff --check` (18 suites au total, liste dans [Tests](TESTS.md)).
+3. `yarn test` exécute tous les fichiers `tests/*.test.ts` ; pour un seul test, utilise `yarn tsx --test tests/platform.test.ts` en adaptant le chemin. `yarn check:versions` compare `manifest.json`, `package.json` et `versions.json`. La CI (`.github/workflows/ci.yml`) exécute `yarn check:versions`, `yarn lint`, `yarn test` puis `yarn build` sur chaque pull request et push vers `master` ; la publication (`release.yml`) et le script local `yarn release` exécutent les mêmes contrôles dans le même ordre avant un tag. Le contenu de chaque test est décrit dans [Tests](TESTS.md).
 4. Pour une logique de plateforme, vérifier au minimum les parcours desktop et mobile dans Obsidian ou un environnement mobile fiable. Tester les menus tactiles, pas seulement les raccourcis.
 5. Pour une modification d’installation/mise à jour, tester une source réelle, les refus/erreurs réseau et le rollback avant d’affirmer que le parcours est validé.
 

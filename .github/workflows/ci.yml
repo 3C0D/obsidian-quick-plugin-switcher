@@ -1,8 +1,8 @@
 name: CI
 
-# Runs on every pull request and on pushes to master: type-check + bundle, lint, the
-# version-file check and the regression test suites. The release workflow (release.yml)
-# runs the same checks, in the same order, before publishing a tag.
+# Runs on every pull request and on pushes to master: version-file check, lint,
+# regression test suites and type-check + bundle. The release workflow (release.yml)
+# and local release script run the same checks, in the same order, before publishing a tag.
 on:
   pull_request:
   push:
@@ -36,14 +36,14 @@ jobs:
       - name: Install
         run: yarn install --frozen-lockfile
 
-      - name: Build (type-check + bundle)
-        run: yarn build
+      - name: Version files agree
+        run: yarn check:versions
 
       - name: Lint
         run: yarn lint
 
-      - name: Version files agree
-        run: yarn check:versions
-
       - name: Test suites
         run: yarn test
+
+      - name: Build (type-check + bundle)
+        run: yarn build

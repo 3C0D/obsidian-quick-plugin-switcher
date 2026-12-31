@@ -27,9 +27,9 @@ yarn check:plugin-ids
 
 `check:plugin-ids` demande Internet. `check:versions` compare `manifest.json`, `package.json` et `versions.json`.
 
-À chaque pull request, GitHub Actions exécute `yarn build`, `yarn lint`, `yarn check:versions` et `yarn test` (`.github/workflows/ci.yml`).
+À chaque pull request, GitHub Actions exécute les contrôles dans cet ordre : `yarn check:versions`, `yarn lint`, `yarn test` puis `yarn build` (`.github/workflows/ci.yml`).
 
-À chaque tag (`release.yml`), les contrôles sont exécutés **avant la publication** : `yarn check:versions`, `yarn lint`, `yarn build` puis `yarn test`. Le script local `yarn release` lance les mêmes contrôles avant de créer le tag.
+À chaque tag (`release.yml`), les contrôles sont exécutés **dans le même ordre et avant la publication** : `yarn check:versions`, `yarn lint`, `yarn test` puis `yarn build`. Le script local `yarn release` lance les mêmes contrôles avant de créer le tag.
 
 `tests/release-checks.test.ts` vérifie les versions, la présence de ces contrôles dans la CI et la release, ainsi que l'organisation des tests dans `tests/`.
 

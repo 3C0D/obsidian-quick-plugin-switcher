@@ -13,9 +13,11 @@ DEVELOPMENT:
   yarn build                       # Build production
   yarn real                        # Build + install in real vault
   yarn lint, lint:fix             # ESLint check/fix
+  yarn test                        # Run all tests in tests/
+  yarn check:versions              # Check manifest/package/versions consistency
 
 VERSION & RELEASE:
-  yarn v, update-version           # Update version (package.json + manifest.json)
+  yarn v, update-version           # Update manifest.json, package.json and versions.json
   yarn release, r                  # Create GitHub release with tag
 
 GIT OPERATIONS:

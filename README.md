@@ -404,6 +404,7 @@ QPS provides desktop and touch interfaces. Mobile improvements have been tested 
 - **`yarn build`**: type-check and build the plugin in the repository folder.
 - **`yarn real`**: build and install QPS in the main vault configured with `REAL_VAULT`.
 - **`yarn lint`**: check TypeScript code with ESLint.
+- **`yarn check:versions`**: verify that `manifest.json`, `package.json` and `versions.json` agree.
 
 ### Tests
 

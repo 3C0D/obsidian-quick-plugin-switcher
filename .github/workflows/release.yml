@@ -27,20 +27,20 @@ jobs:
       - name: Install
         run: yarn install --frozen-lockfile
 
-      # A tag must never publish code that lint or the suites would have refused.
-      - name: Lint
-        run: yarn lint
-
+      # A tag must never publish code that version files, lint or the suites would have refused.
       - name: Version files agree
         run: yarn check:versions
 
-      # Same order as ci.yml and yarn release: build first, then the suites.
-      - name: Build
-        id: build
-        run: yarn build
+      - name: Lint
+        run: yarn lint
 
       - name: Test suites
         run: yarn test
+
+      # Same order as ci.yml and yarn release: tests before the final build.
+      - name: Build
+        id: build
+        run: yarn build
 
       # Create the release on GitHub
       - name: Create Release

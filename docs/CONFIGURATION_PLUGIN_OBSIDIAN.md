@@ -186,7 +186,7 @@ En plus de `module` / `moduleResolution` (section 10), certaines options assuren
 
 ### CI sur les Pull Requests (`ci.yml`)
 
-Exécute automatiquement les vérifications sur les serveurs GitHub (`pull_request` et `push` sur la branche principale) : installation (`yarn install --frozen-lockfile`), `yarn build`, `yarn lint` et les tests.
+Exécute automatiquement les vérifications sur les serveurs GitHub (`pull_request` et `push` sur la branche principale) : installation (`yarn install --frozen-lockfile`), puis `yarn check:versions`, `yarn lint`, `yarn test` et `yarn build`, dans cet ordre.
 
 - **Par défaut, purement indicatif :** si le workflow échoue, GitHub affiche une croix rouge mais **n'empêche pas de merger** la PR — même via l'interface web de GitHub, le bouton *Merge* reste cliquable.
 - **Pour bloquer physiquement le bouton Merge** (interface web ET `git`/API), créer un Ruleset sur GitHub :

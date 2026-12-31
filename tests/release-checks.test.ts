@@ -56,20 +56,36 @@ assert.deepEqual(
   'test suites must use the single test command, not individual test:* scripts'
 );
 
+const expectedChecks = ['yarn check:versions', 'yarn lint', 'yarn test', 'yarn build'];
+const workflowCommands = (content: string): string[] =>
+  [...content.matchAll(/^\s*run:\s*(yarn (?:check:versions|lint|test|build))\s*$/gm)].map(
+    (match) => match[1]
+  );
+
 const ci = fs.readFileSync('.github/workflows/ci.yml', 'utf8');
 const ciTestRuns = [...ci.matchAll(/^\s*run: yarn test\s*$/gm)];
 assert.equal(ciTestRuns.length, 1, 'ci.yml must run the single test command once');
 assert.equal(ci.includes('yarn test:all'), false, 'ci.yml must not use the old aggregator');
+assert.deepEqual(workflowCommands(ci), expectedChecks, 'ci.yml must run the checks in order');
 
 const release = fs.readFileSync('.github/workflows/release.yml', 'utf8');
-for (const command of ['yarn check:versions', 'yarn lint', 'yarn build', 'yarn test']) {
-  assert.equal(release.includes(command), true, `release.yml must run ${command}`);
-}
+assert.deepEqual(
+  workflowCommands(release),
+  expectedChecks,
+  'release.yml must run the checks in order'
+);
 assert.equal(release.includes('yarn test:all'), false, 'release.yml must not use the old aggregator');
 
 const localRelease = fs.readFileSync('scripts/release.ts', 'utf8');
-assert.equal(localRelease.includes("['test suites', 'yarn test']"), true);
+const localCommands = [...localRelease.matchAll(/\['[^']+', '(yarn [^']+)'\]/g)].map(
+  (match) => match[1]
+);
+assert.deepEqual(localCommands, expectedChecks, 'local release must run the checks in order');
 assert.equal(localRelease.includes('yarn test:all'), false);
+
+const help = fs.readFileSync('scripts/help.ts', 'utf8');
+assert.ok(help.includes('yarn test'), 'help must document yarn test');
+assert.ok(help.includes('yarn check:versions'), 'help must document yarn check:versions');
 
 const remainingScriptTests = fs
   .readdirSync('scripts')

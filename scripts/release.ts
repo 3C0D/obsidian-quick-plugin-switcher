@@ -66,8 +66,8 @@ function runReleaseChecks(): void {
   const steps: [string, string][] = [
     ['version files', 'yarn check:versions'],
     ['lint', 'yarn lint'],
-    ['build', 'yarn build'],
-    ['test suites', 'yarn test']
+    ['test suites', 'yarn test'],
+    ['build', 'yarn build']
   ];
   for (const [label, command] of steps) {
     console.log(`\nRelease check: ${label}`);
