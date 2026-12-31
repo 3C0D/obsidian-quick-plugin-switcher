@@ -16,7 +16,7 @@ import {
 } from './utils.ts';
 import {
 	pressDelay,
-	getOfficialCommunityPluginIds,
+	getKnownCommunityPluginIds,
 	isCommunityPluginCatalogLoaded,
 	isOfficialCommunityPlugin,
 	reOpenModal,
@@ -60,10 +60,6 @@ import { handleNote, updateNotes } from './community_notes.ts';
 import type { KeyToSettingsMapType } from './types/global.ts';
 import { translation } from './translate.ts';
 
-function getCommunityPluginIds(settings: QPSSettings): string[] {
-	return getOfficialCommunityPluginIds(settings).filter((id) => settings.commPlugins[id]);
-}
-
 function getCommunityPluginState(
 	app: App,
 	settings: QPSSettings
@@ -71,7 +67,7 @@ function getCommunityPluginState(
 	const installedIds = new Set<string>();
 	const enabledIds = new Set<string>();
 
-	for (const id of getCommunityPluginIds(settings)) {
+	for (const id of getKnownCommunityPluginIds(settings)) {
 		const installedManifest = app.plugins.manifests[id];
 		if (
 			!isOfficialCommunityPlugin(
@@ -273,7 +269,7 @@ export class CPModal extends Modal {
 
 	addHeader = (contentEl: HTMLElement): void => {
 		const { settings } = this.plugin;
-		const commPluginIds = getCommunityPluginIds(settings);
+		const commPluginIds = getKnownCommunityPluginIds(settings);
 		const { installedIds, enabledIds } = getCommunityPluginState(
 			this.app,
 			settings
@@ -461,7 +457,7 @@ export class CPModal extends Modal {
 		const { settings } = this.plugin;
 		const { commPlugins, filtersComm } = settings;
 		const { installedIds, enabledIds } = getCommunityPluginState(this.app, settings);
-		const communityPluginIds = new Set(getCommunityPluginIds(settings));
+		const communityPluginIds = new Set(getKnownCommunityPluginIds(settings));
 
 		let listItems = doSearchCPM(value, commPlugins).filter((id) =>
 			communityPluginIds.has(id)

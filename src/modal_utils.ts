@@ -469,6 +469,14 @@ export function getOfficialCommunityPluginIds(settings: QPSSettings): string[] {
 	return Array.isArray(settings.plugins) ? settings.plugins : [];
 }
 
+/**
+ * Official community-plugin ids this vault still knows: present in the official catalogue
+ * AND still customized locally. Removed plugins keep their settings but are not listed.
+ */
+export function getKnownCommunityPluginIds(settings: QPSSettings): string[] {
+	return getOfficialCommunityPluginIds(settings).filter((id) => settings.commPlugins[id]);
+}
+
 /** Reports whether an official community-plugin catalog is available for classification. */
 export function isCommunityPluginCatalogLoaded(settings: QPSSettings): boolean {
 	return getOfficialCommunityPluginIds(settings).length > 0;

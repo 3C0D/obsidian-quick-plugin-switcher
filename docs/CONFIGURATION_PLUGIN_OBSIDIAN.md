@@ -208,7 +208,10 @@ Exécute automatiquement les vérifications sur les serveurs GitHub (`pull_reque
 4. **Installation des dépendances** (`yarn install --frozen-lockfile`) : échoue si `yarn.lock` n'est pas synchronisé avec `package.json`.
 5. **Build** (`yarn build`) : typecheck TypeScript + bundle esbuild.
 6. **Lint** (`yarn lint`) : vérification ESLint.
-7. **17 suites de tests (`yarn test:*`)** : liste complète dans [Tests](TESTS.md) (exécutées dans `.github/workflows/ci.yml`).
+7. **Cohérence des versions** (`yarn check:versions`) : `manifest.json`, `package.json` et `versions.json` doivent concorder.
+8. **18 suites de tests (`yarn test:*`)** : liste complète dans [Tests](TESTS.md) ; `yarn test:all` les lance toutes d'un coup (exécutées en CI et avant chaque publication).
+
+La publication d'un tag (`release.yml`) exécute les mêmes contrôles, dans le même ordre, avant de publier les trois artefacts.
 
 Si une étape échoue, les suivantes sont annulées et le job est marqué ❌.
 
